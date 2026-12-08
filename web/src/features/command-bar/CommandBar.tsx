@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Command } from 'cmdk'
-import { Box, Command as CommandIcon, CornerDownLeft, Globe, Layers, Server, ShieldAlert, TerminalSquare } from 'lucide-react'
+import { Box, Command as CommandIcon, CornerDownLeft, Globe, LayoutPanelLeft, Layers, Server, ShieldAlert, TerminalSquare } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
@@ -21,6 +21,7 @@ import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
 import { openProblems } from '@/features/problems/problems'
 import { findProblemSummary } from '@/features/problems/store'
+import { layoutPaletteItems } from '@/features/layout/menu'
 
 const RECENT_KEY = 'ketui.recent'
 function loadRecents(): Recents {
@@ -199,6 +200,8 @@ export function CommandBar() {
     } else {
       out.push(cmd('rename', 'Rename Tab…', () => ui.open({ type: 'command', initial: 'rename ' }), ['rename']))
     }
+    // Layout menu (user-specs §16.4)
+    out.push(...layoutPaletteItems(tab, parsed.type === 'layout' ? parsed.arg : null))
     // Resources (only when searching, to keep the empty state calm)
     for (const s of found) {
       if (!s.ref || s.ref.context !== ctx) continue
@@ -216,8 +219,8 @@ export function CommandBar() {
 
   const ranked = useMemo(() => {
     const q = query.trim().replace(/^:/, '')
-    const pool = parsed.type === 'context' ? items.filter((i) => i.group === 'Contexts') : items
-    return rankItems(pool, parsed.type === 'context' ? '' : q, recents).filter((r) => r.score > -1e5)
+    const pool = parsed.type === 'context' ? items.filter((i) => i.group === 'Contexts') : parsed.type === 'layout' ? items.filter((i) => i.group === 'Layout') : items
+    return rankItems(pool, parsed.type === 'context' || (parsed.type === 'layout' && !parsed.arg) ? '' : q, recents).filter((r) => r.score > -1e5)
   }, [items, query, parsed, recents])
 
   const run = (item: PaletteItem) => {
@@ -236,17 +239,17 @@ export function CommandBar() {
 
   // Group in display order, keeping rank order within groups; with an empty query show recents first.
   const groups = useMemo(() => {
-    const order = query.trim() ? ['Best match', 'Kinds', 'Resources', 'Commands', 'Contexts', 'Namespaces'] : ['Recent', 'Kinds', 'Commands', 'Contexts', 'Namespaces']
+    const order = query.trim() ? ['Best match', 'Layout', 'Kinds', 'Resources', 'Commands', 'Contexts', 'Namespaces'] : ['Recent', 'Kinds', 'Commands', 'Layout', 'Contexts', 'Namespaces']
     const g = new Map<string, PaletteItem[]>()
     ranked.forEach((r, i) => {
       let name: string = r.item.group
       if (!query.trim() && recents[r.item.id]) name = 'Recent'
-      if (query.trim() && i === 0) name = 'Best match'
+      if (query.trim() && i === 0 && parsed.type !== 'layout') name = 'Best match'
       if (!g.has(name)) g.set(name, [])
       g.get(name)!.push(r.item)
     })
     return order.filter((n) => g.has(n)).map((n) => ({ name: n, items: g.get(n)!.slice(0, n === 'Kinds' && !query.trim() ? 12 : 30) }))
-  }, [ranked, query, recents])
+  }, [ranked, query, recents, parsed.type])
 
   const icon = (it: PaletteItem) => {
     const s = resourceById.get(it.id)
@@ -258,6 +261,8 @@ export function CommandBar() {
         return contexts.find((c) => `ctx:${c.name}` === it.id)?.protected ? <ShieldAlert className="text-protected" /> : <Server />
       case 'Namespaces':
         return <Globe />
+      case 'Layout':
+        return <LayoutPanelLeft />
       case 'Commands':
         return it.id.startsWith('cmd:action:') ? <TerminalSquare /> : <CommandIcon />
       default:

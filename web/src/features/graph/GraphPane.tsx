@@ -272,9 +272,10 @@ function GraphInner(props: DockPaneProps) {
     (uid: string) => {
       const n = byUid.get(uid)
       if (!n?.summary || uid === rootUid) return
-      tabActions.updateDock(tab.id, pane.id, {}, selFromSummary(n.summary))
+      if (props.onUpdate) props.onUpdate({}, selFromSummary(n.summary))
+      else tabActions.updateDock(tab.id, pane.id, {}, selFromSummary(n.summary))
     },
-    [byUid, rootUid, tab.id, pane.id],
+    [byUid, rootUid, tab.id, pane.id, props],
   )
 
   const ensureVisible = (uid: string) => {

@@ -88,44 +88,6 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
-func TestLayoutsMerge(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, LayoutsFile, `
-layouts:
-  - kind: { group: apps, kind: Deployment }
-    panes: [ { relation: events }, { relation: pods, title: My Pods } ]
-  - kind: { group: example.com, kind: Widget }
-    panes: [ { relation: owned } ]
-`)
-	s, err := Open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ls := s.Layouts()
-	if len(ls) != len(BuiltinLayouts())+1 {
-		t.Fatalf("got %d layouts", len(ls))
-	}
-	if ls[0].Kind.Kind != "Deployment" || ls[0].Builtin || ls[0].Panes[0].Relation != "events" ||
-		ls[0].Panes[0].Title != "Events" || ls[0].Panes[1].Title != "My Pods" {
-		t.Fatalf("override not applied in place: %v", ls[0])
-	}
-	if !ls[1].Builtin {
-		t.Fatal("StatefulSet should stay builtin")
-	}
-	last := ls[len(ls)-1]
-	if last.Kind.Kind != "Widget" || last.Kind.Group != "example.com" {
-		t.Fatalf("custom layout not appended: %v", last)
-	}
-}
-
-func TestInvalidLayoutsRejected(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, LayoutsFile, "layouts:\n  - kind: {kind: X}\n    panes: [ {title: no relation} ]\n")
-	if _, err := Open(dir, nil); err == nil {
-		t.Fatal("expected error")
-	}
-}
-
 func TestLiveReload(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Open(dir, nil)
@@ -140,7 +102,7 @@ func TestLiveReload(t *testing.T) {
 	writeFile(t, dir, LayoutsFile, "layouts:\n  - kind: {kind: Pod}\n    panes: [ {relation: node} ]\n")
 	waitFor(t, layoutsCh)
 	for _, l := range s.Layouts() {
-		if l.Kind.Kind == "Pod" && l.Panes[0].Relation != "node" {
+		if l.Kind.Kind == "Pod" && l.Presets[len(l.Presets)-1].GetName() != "default" {
 			t.Fatalf("not reloaded: %v", l)
 		}
 	}
@@ -189,61 +151,4 @@ func waitFor(t *testing.T, ch <-chan struct{}) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for notification")
 	}
-}
-
-func TestBuiltinLayoutsDrivesNext(t *testing.T) {
-	want := map[string]bool{"pods": true, "owned": true, "events": false, "pv": false}
-	for _, l := range BuiltinLayouts() {
-		for _, p := range l.Panes {
-			w, ok := want[p.Relation]
-			if !ok {
-				t.Fatalf("unexpected builtin relation %q", p.Relation)
-			}
-			if p.DrivesNext != w {
-				t.Errorf("%s pane %s: drivesNext=%v, want %v", l.Kind.Kind, p.Relation, p.DrivesNext, w)
-			}
-		}
-	}
-}
-
-func TestLayoutsDrivesNext(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, LayoutsFile, `
-layouts:
-  - kind: { group: apps, kind: Deployment }
-    panes:
-      - { relation: pods, drivesNext: false }
-      - { relation: events, drivesNext: true }
-  - kind: { kind: Pod }
-    panes: [ { relation: services }, { relation: configmaps }, { relation: secrets }, { relation: pvcs }, { relation: owned }, { relation: node }, { relation: events }, { relation: pods } ]
-  - kind: { kind: PersistentVolumeClaim }
-    panes: [ { relation: pv } ]
-`)
-	s, err := Open(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string][]bool{}
-	for _, l := range s.Layouts() {
-		if l.Builtin {
-			continue
-		}
-		for _, p := range l.Panes {
-			got[l.Kind.Kind] = append(got[l.Kind.Kind], p.DrivesNext)
-		}
-	}
-	check := func(kind string, want ...bool) {
-		t.Helper()
-		if len(got[kind]) != len(want) {
-			t.Fatalf("%s: got %v, want %v", kind, got[kind], want)
-		}
-		for i := range want {
-			if got[kind][i] != want[i] {
-				t.Fatalf("%s: got %v, want %v", kind, got[kind], want)
-			}
-		}
-	}
-	check("Deployment", false, true)                               // explicit values win
-	check("Pod", true, true, true, true, true, false, false, true) // defaults by relation
-	check("PersistentVolumeClaim", false)
 }

@@ -280,6 +280,9 @@ service StateService {
   rpc GetLayouts(GetLayoutsRequest) returns (GetLayoutsResponse);
   // Sends the full set each time layouts.yaml changes.
   rpc WatchLayouts(GetLayoutsRequest) returns (stream GetLayoutsResponse);
+  // Writes layouts.yaml (validated; InvalidArgument with the reason when invalid).
+  rpc SaveLayoutPreset(SaveLayoutPresetRequest) returns (SaveLayoutPresetResponse);
+  rpc DeleteLayoutPreset(DeleteLayoutPresetRequest) returns (DeleteLayoutPresetResponse);
 }
 
 message GetStateRequest {}
@@ -289,17 +292,74 @@ message GetStateResponse {
 message SaveStateRequest { string ui_state_json = 1; }
 message SaveStateResponse {}
 
+// One Pane of a Layout (a leaf of the Layout tree). See GLOSSARY: Layout, Pane View.
 message LayoutPane {
-  string relation = 1; // Relation name
-  string title = 2;
-  bool drives_next = 3; // selecting a row in this Linked Pane drives the panes after it
+  string relation = 1;    // for view "relation": the Relation name
+  string title = 2;       // optional; defaults from the view/relation
+  bool drives_next = 3;   // selecting a row here drives the Panes whose source is this Pane
+  string id = 4;          // stable within the preset; referenced by `source`
+  string view = 5;        // primary | relation | containers | logs | yaml | describe | graph | metrics (technical-specs §5.1)
+  string source = 6;      // id of the Pane whose selection this Pane follows; "" = default (technical-specs §5.1)
+  repeated string columns = 7; // table views: visible column keys in order; empty = the kind's defaults
+  LayoutSort sort = 8;    // table views: default sort
+  string filter = 9;      // table views: default filter
+}
+
+message LayoutSort {
+  string column = 1;
+  bool desc = 2;
+}
+
+enum SplitDirection {
+  SPLIT_DIRECTION_UNSPECIFIED = 0;
+  SPLIT_DIRECTION_ROW = 1;    // children side by side
+  SPLIT_DIRECTION_COLUMN = 2; // children stacked
+}
+
+message LayoutSplit {
+  SplitDirection direction = 1;
+  repeated double sizes = 2;          // percentages, one per child, summing to 100
+  repeated LayoutNode children = 3;   // at least 2
+}
+
+message LayoutNode {
+  oneof node {
+    LayoutSplit split = 1;
+    LayoutPane pane = 2;
+  }
+}
+
+message LayoutPreset {
+  string name = 1;
+  LayoutNode root = 2;
+  bool builtin = 3;     // shipped with KETUI (and not overridden)
+  bool overridden = 4;  // a built-in preset replaced by the user's version
 }
 
 message Layout {
-  KindRef kind = 1;            // empty kind = default Layout for kinds with no Layout of their own
-  repeated LayoutPane panes = 2;
-  bool builtin = 3;
+  KindRef kind = 1;                    // empty kind = default Layout for kinds with no Layout of their own
+  reserved 2;                          // v1 `panes`, replaced by presets
+  bool builtin = 3;                    // true when every preset is built-in
+  repeated LayoutPreset presets = 4;   // first = default
 }
 
+message SaveLayoutPresetRequest {
+  KindRef kind = 1;             // empty = the default Layout
+  LayoutPreset preset = 2;      // replaces the preset with the same name, or adds it
+  bool create = 3;              // true: fail with AlreadyExists if the name is taken
+}
+message SaveLayoutPresetResponse { Layout layout = 1; }
+
+message DeleteLayoutPresetRequest {
+  KindRef kind = 1;
+  string name = 2;              // user preset: removed; overridden built-in: back to built-in
+}
+message DeleteLayoutPresetResponse { Layout layout = 1; }
+
 message GetLayoutsRequest {}
-message GetLayoutsResponse { repeated Layout layouts = 1; }
+message GetLayoutsResponse {
+  repeated Layout layouts = 1;
+  // Non-empty while layouts.yaml on disk is invalid: the Layouts are the last valid ones, and
+  // this is the reason (shown as an error toast). Cleared by a valid edit or a save.
+  string load_error = 2;
+}

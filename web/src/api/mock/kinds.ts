@@ -181,6 +181,9 @@ const REL_TITLES: Record<string, [title: string, target: string]> = {
   pv: ["PersistentVolume", "PersistentVolume"],
 };
 
+/** Every Relation name the engine knows (layout validation). */
+export const RELATION_NAMES: ReadonlySet<string> = new Set(Object.keys(REL_TITLES));
+
 export function relationsFor(kind: string): string[] {
   const rels = ["owner", "owned", "events"];
   if (isWorkload(kind)) rels.push("pods", "configmaps", "secrets", "pvcs");

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { FileText, SquareTerminal } from 'lucide-react'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
@@ -19,13 +19,43 @@ function stateHealth(state: string, ready: boolean): HealthName {
   return 'unknown'
 }
 
-/** "Containers & logs" Linked Pane for a Pod primary (user-specs §5.2). */
-export function ContainersPane({ tab, pod, focused, active }: { tab: Tab; pod: Summary | undefined; focused: boolean; active: boolean }) {
-  const scope = `pane:${tab.id}:linked:1`
+/**
+ * `containers` Pane View: a pod's containers (user-specs §16.1). Its selection is the pod plus the
+ * container under the cursor (`SelRef.container`), which a following `logs` Pane uses.
+ */
+export function ContainersPane({
+  tab,
+  paneKey,
+  title = 'Containers',
+  pod,
+  focused,
+  active,
+  headerExtra,
+}: {
+  tab: Tab
+  paneKey: string
+  title?: string
+  pod: Summary | undefined
+  focused: boolean
+  active: boolean
+  headerExtra?: React.ReactNode
+}) {
+  const scope = `pane:${tab.id}:${paneKey}`
   const containers = useMemo(() => (pod?.detail.case === 'pod' ? pod.detail.value.containers : []), [pod])
-  const [cursor, setCursor] = useState(0)
-  useEffect(() => setCursor(0), [pod?.ref?.uid])
+  const selName = tab.selection[paneKey]?.uid === pod?.ref?.uid ? tab.selection[paneKey]?.container : undefined
+  const found = containers.findIndex((c) => c.name === selName)
+  const cursor = found >= 0 ? found : Math.max(0, containers.findIndex((c) => !c.init))
   const cur = containers[clamp(cursor, 0, containers.length - 1)]
+  const setCursor = (fn: (c: number) => number) => {
+    const next = containers[clamp(fn(cursor), 0, containers.length - 1)]
+    if (pod && next) tabActions.select(tab.id, paneKey, { ...selFromSummary(pod), container: next.name })
+  }
+  // Keep the selection on this pod (a new pod starts on its first app container).
+  useEffect(() => {
+    if (!pod || !cur) return
+    const sel = tab.selection[paneKey]
+    if (sel?.uid !== pod.ref?.uid || sel?.container !== cur.name) tabActions.select(tab.id, paneKey, { ...selFromSummary(pod), container: cur.name })
+  }, [pod, cur, tab.id, tab.selection, paneKey])
 
   const openLogs = (name: string) => {
     if (!pod) return
@@ -40,17 +70,19 @@ export function ContainersPane({ tab, pod, focused, active }: { tab: Tab; pod: S
 
   useScope(scope, LEVEL.pane, focused && active)
   useKeys(scope, [
-    { keys: ['j', 'arrowdown'], description: 'Next container', group: 'Navigation', handler: () => setCursor((c) => clamp(c + 1, 0, containers.length - 1)) },
-    { keys: ['k', 'arrowup'], description: 'Previous container', group: 'Navigation', handler: () => setCursor((c) => clamp(c - 1, 0, containers.length - 1)) },
+    { keys: ['j', 'arrowdown'], description: 'Next container', group: 'Navigation', handler: () => setCursor((c) => c + 1) },
+    { keys: ['k', 'arrowup'], description: 'Previous container', group: 'Navigation', handler: () => setCursor((c) => c - 1) },
     { keys: ['enter', 'l'], description: 'Logs of the container', group: 'Actions', handler: () => cur && openLogs(cur.name) },
     { keys: ['s'], description: 'Shell into the container', group: 'Actions', handler: () => cur && !cur.init && openShell(cur.name) },
   ])
 
   return (
-    <div className={cn('pane-frame flex h-full min-h-0 flex-col', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, 'linked:1')}>
+    <div className={cn('pane-frame flex h-full min-h-0 flex-col', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, paneKey)}>
       <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
         <span className={cn('size-1.5 rounded-full', focused ? 'bg-accent' : 'bg-transparent')} />
-        <span className={cn('text-sm font-semibold tracking-[-0.01em]', focused ? 'text-accent' : 'text-fg-muted')}>Containers</span>
+        <span className={cn('text-sm font-semibold tracking-[-0.01em]', focused ? 'text-accent' : 'text-fg-muted')}>{title}</span>
+        {headerExtra}
+        {pod && <span className="mono truncate text-xs text-fg-subtle">pod/{pod.ref?.name}</span>}
         <span className="text-xs text-fg-subtle tabular-nums">{containers.length}</span>
         <div className="flex-1" />
         {focused && <span className="text-2xs text-fg-subtle">↵ logs · s shell</span>}
@@ -65,7 +97,7 @@ export function ContainersPane({ tab, pod, focused, active }: { tab: Tab; pod: S
               <div
                 key={c.name + (c.init ? ':init' : '')}
                 className={cn('group relative grid h-[30px] grid-cols-[minmax(120px,1.2fr)_minmax(90px,1fr)_48px_minmax(120px,1.6fr)_auto] items-center gap-3 px-3 text-sm', sel ? (focused ? 'bg-row-selected-focus' : 'bg-row-selected') : 'hover:bg-row-hover')}
-                onMouseDown={() => setCursor(i)}
+                onMouseDown={() => setCursor(() => i)}
                 onDoubleClick={() => openLogs(c.name)}
               >
                 {sel && <span className={cn('absolute inset-y-0 left-0 w-[2px]', focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}

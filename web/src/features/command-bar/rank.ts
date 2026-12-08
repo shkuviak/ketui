@@ -2,7 +2,7 @@ import { fuzzyScore } from '@/lib/fuzzy'
 import type { Kind } from '@/gen/ketui/v1/types_pb'
 import { findKind } from '@/lib/k8s'
 
-export type ItemGroup = 'Recent' | 'Kinds' | 'Resources' | 'Commands' | 'Contexts' | 'Namespaces'
+export type ItemGroup = 'Recent' | 'Kinds' | 'Resources' | 'Commands' | 'Layout' | 'Contexts' | 'Namespaces'
 
 export interface PaletteItem {
   /** Stable id, also the recency key. */
@@ -27,7 +27,7 @@ export interface Ranked {
 /** Recency: id → last-used time. */
 export type Recents = Record<string, number>
 
-const groupWeight: Record<PaletteItem['group'], number> = { Kinds: 30, Commands: 20, Contexts: 15, Namespaces: 10, Resources: 0 }
+const groupWeight: Record<PaletteItem['group'], number> = { Kinds: 30, Commands: 20, Layout: 18, Contexts: 15, Namespaces: 10, Resources: 0 }
 
 /**
  * Ranks palette items for a query: best fuzzy score over title and keywords,
@@ -76,11 +76,12 @@ export type ParsedCommand =
   | { type: 'rename'; name: string }
   | { type: 'theme'; theme: string }
   | { type: 'protect'; on: boolean; readOnly?: boolean }
+  | { type: 'layout'; arg: string }
   | { type: 'none' }
 
 /**
  * Parses k9s-style input: `:pods`, `:deploy payments`, `:ctx staging`,
- * `:ns payments`, `:rename name`, `:theme dark`, `:protect`, `:unprotect`.
+ * `:ns payments`, `:rename name`, `:theme dark`, `:protect`, `:unprotect`, `:layout [preset|edit|save-as name]`.
  * The leading colon is optional.
  */
 export function parseCommand(input: string, kinds: Kind[]): ParsedCommand {
@@ -94,6 +95,7 @@ export function parseCommand(input: string, kinds: Kind[]): ParsedCommand {
   if (h === 'theme' && arg) return { type: 'theme', theme: arg.toLowerCase() }
   if (h === 'protect') return { type: 'protect', on: true, readOnly: /read-?only|ro/.test(arg) }
   if (h === 'unprotect') return { type: 'protect', on: false }
+  if (h === 'layout' || h === 'layouts') return { type: 'layout', arg }
   if ((h === 'ns' || h === 'namespace') && rest.length === 1) return { type: 'namespace', namespace: rest[0] }
   const kind = findKindExact(kinds, h)
   if (kind) return { type: 'kind', kind, namespace: rest[0] }

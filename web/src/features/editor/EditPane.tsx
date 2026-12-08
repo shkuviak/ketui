@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 import { editorOptions, monaco, setModelSchema, clearModelSchema } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useMonacoTheme } from './hooks'
+import { useEditorFocusMode } from './focusMode'
+import { EditorFocusHint } from './EditorFocusHint'
 import { mergeEdits } from './merge'
 import { confirmDiscard, setDockPaneDirty } from './dirty'
 import { api } from '@/api/client'
@@ -205,15 +207,14 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
     if (confirmDiscard(pane.id)) onClose()
   }
 
-  const escapeEditor = () => {
-    ;(document.activeElement as HTMLElement | null)?.blur()
-    tabActions.focus(tab.id, 'primary')
-  }
+  // Esc leaves the editor but stays on this pane; a second Esc goes back to the Primary Pane.
+  const focusMode = useEditorFocusMode(() => tabActions.focus(tab.id, 'dock'))
 
   // ---- keys ----
   const scope = dockScope(pane)
   useScope(scope, LEVEL.panel, focused)
   useKeys(scope, [
+    { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'Edit', handler: () => focusMode.enter() },
     { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inInput: true, handler: () => void applyRef.current() },
     { keys: ['D'], description: 'Toggle diff view', group: 'Edit', handler: toggleDiff },
     { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: reload },
@@ -221,7 +222,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
 
   const onMountCommon = (ed: monaco.editor.IStandaloneCodeEditor) => {
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void applyRef.current())
-    ed.addCommand(monaco.KeyCode.Escape, escapeEditor, '!suggestWidgetVisible && !findWidgetVisible')
+    focusMode.attach(ed)
   }
 
   if (loadState.error) return <ErrorState message={loadState.error} onRetry={() => setNonce((n) => n + 1)} />
@@ -244,6 +245,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
           }
         />
         <div className="ml-auto flex items-center gap-1.5">
+          {!conflict && <EditorFocusHint inEditor={focusMode.inEditor} onEnter={focusMode.enter} label="edit" />}
           {syntaxErrors > 0 ? (
             <span className="inline-flex items-center gap-1 text-xs text-error">
               <CircleX className="size-3.5" /> {syntaxErrors} syntax error{syntaxErrors > 1 ? 's' : ''}

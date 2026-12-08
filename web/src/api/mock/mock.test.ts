@@ -4,6 +4,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { ContextService, LogService, ResourceService, StateService, WatchEvent_Type, StreamStatus_Code } from "../../gen/ketui/v1/services_pb";
 import { KindRefSchema, ResourceRefSchema, type Summary } from "../../gen/ketui/v1/types_pb";
 import { createMockTransport, mockControl } from "./index";
+import { leaves } from "../../features/layout/tree";
 
 const transport = createMockTransport();
 const resources = createClient(ResourceService, transport);
@@ -151,7 +152,8 @@ describe("mock transport", () => {
     expect(vols.find((v) => v.name === "ca-bundle")?.namespace).toBe("shared");
     const layouts = (await createClient(StateService, transport).getLayouts({})).layouts;
     const dep = layouts.find((l) => l.kind?.kind === "Deployment")!;
-    expect(dep.panes.map((p) => [p.relation, p.drivesNext])).toEqual([["pods", true], ["events", false]]);
+    expect(dep.presets.map((p) => p.name)).toEqual(["overview", "debug"]);
+    expect(leaves(dep.presets[0].root).map((p) => [p.id, p.drivesNext])).toEqual([["main", true], ["pods", true], ["events", false]]);
   });
 
   it("pre-flights exec", async () => {

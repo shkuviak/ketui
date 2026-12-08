@@ -135,29 +135,55 @@ contexts:
   prod-eu: { protected: true, readOnly: false }   # explicit entries override protectPattern
 ```
 
-**`layouts.yaml`**, overriding or adding to the built-in Layouts:
-```yaml
-layouts:
-  - kind: { group: apps, kind: Deployment }
-    panes: [ { relation: pods, title: Pods, drivesNext: true }, { relation: events, title: Events } ]
-```
-`drivesNext` (→ `LayoutPane.drives_next`) says whether selecting a row in that Linked Pane drives the Linked Panes after it. If omitted it defaults by relation: `true` for `pods, owned, services, configmaps, secrets, pvcs`; `false` for `events, pv, node` (and any other relation).
-
 **`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).
 
-**Built-in Layouts** (they must match user-specs §5.2). `drives_next` is `true` for the `pods` and `owned` panes, `false` for `events` and `pv`.
+### 5.1 Layouts (`layouts.yaml` v2, user-specs §16)
 
-| Kind | Panes (relations) |
-|---|---|
-| apps/Deployment, StatefulSet, DaemonSet, ReplicaSet | pods, events |
-| v1/Pod | events (the containers/logs view is a Frontend detail view, not a Relation) |
-| v1/Service | pods, events |
-| v1/Node | pods, events |
-| v1/ConfigMap, v1/Secret | pods |
-| v1/PersistentVolumeClaim | pods, pv |
-| batch/Job | pods, events |
-| batch/CronJob | owned, events |
-| default (empty kind) | owned, events |
+```yaml
+version: 2
+layouts:
+  - kind: { group: apps, kind: Deployment }    # kind: {} = default Layout
+    presets:
+      - name: overview
+        root:
+          split: row                # row = side by side, column = stacked
+          sizes: [60, 40]           # percentages; normalised to sum 100
+          children:
+            - pane: { id: main, view: primary, sort: { column: name } }
+            - split: column
+              sizes: [50, 50]
+              children:
+                - pane: { id: pods, view: relation, relation: pods, columns: [name, status, restarts, age] }
+                - pane: { id: logs, view: logs, source: pods }
+```
+
+**Pane Views**: `primary`, `relation` (needs `relation`), `containers` (a pod's containers, the current Pod detail view), `logs`, `yaml`, `describe`, `graph`, `metrics`. A terminal is not a Pane View.
+
+**Sources.** `source` is the id of another Pane in the same preset. Omitted = the nearest *table* Pane (`primary`, `relation`, `containers`) before it in depth-first order; for the first Linked Pane that is the Primary Pane. A `containers` source gives a container selection, which a following `logs` Pane uses as the container. `drives_next` stays in the API: it is derived as "some other Pane has this Pane as its source" and is ignored when read from v2 files.
+
+**Validation** (`internal/config`, shared by load and Save): exactly one `primary`; ids unique and non-empty (load assigns `p1, p2…` to missing ids); `relation` known to the engine's relation names for `relation` views; `source` exists, isn't itself, and sources form no cycle; splits have ≥2 children and `len(sizes) == len(children)`, every size > 0; at most 8 Panes per preset; preset names unique per kind, `[a-z0-9-]{1,32}`. Errors name the kind, preset and path (`apps/Deployment preset "debug": pane "logs": unknown source "pod"`). An invalid file on load keeps the previous Layouts; `GetLayoutsResponse.load_error` carries the reason (pushed by `WatchLayouts`, cleared by a valid edit or a save) and the Frontend shows it as an error toast. Save returns `InvalidArgument`. The Primary Pane can't have a `source`. `sizes` and `view` are required; `title` is optional (the Frontend derives it from the view/relation).
+
+**Sources from a `containers` Pane.** Its selection is a container of the pod; a `logs` Pane following it uses that container, and every other view following it takes the pod itself (so the Pod presets' `events` show the pod's events).
+
+**v1 files** (`panes:` lists, no `version`) load as one preset named `default`: a row split `[60, 40]` with the Primary Pane on the left and a column of the v1 panes (equal sizes) on the right, sources chained by the v1 `drivesNext` rules (a pane's source is the nearest earlier pane with `drivesNext`, else the Primary Pane). Saving writes the whole file as v2.
+
+**Merging.** For each kind, built-in presets come first in their order; a user preset with the same name as a built-in replaces it (`overridden: true`); other user presets follow in file order. `DeleteLayoutPreset` on an overridden built-in removes the override; on a built-in that isn't overridden it returns `FailedPrecondition`. Writes are atomic (temp + rename), keep any unknown top-level keys, and don't trigger the file watcher reload; `WatchLayouts` subscribers get the new set.
+
+**Built-in presets** (the Go and mock definitions must match; `P` = Primary Pane, sizes in %):
+
+| Kind | `overview` (default) | `debug` |
+|---|---|---|
+| apps/Deployment, StatefulSet, DaemonSet, ReplicaSet | P 60 \| (pods 55 / events 45) | P 45 \| (pods 35 / logs[src pods] 65) |
+| v1/Pod | P 60 \| (containers 50 / events 50) | P 45 \| (containers 25 / logs[src containers] 50 / events 25) |
+| v1/Service | P 60 \| (pods 55 / events 45) | P 45 \| (pods 35 / logs[src pods] 65) |
+| v1/Node | P 60 \| (pods 55 / events 45) | P 45 \| (pods 50 / metrics 50) |
+| v1/ConfigMap, v1/Secret | P 60 \| pods | – |
+| v1/PersistentVolumeClaim | P 60 \| (pods 50 / pv 50) | – |
+| batch/Job | P 60 \| (pods 55 / events 45) | P 45 \| (pods 35 / logs[src pods] 65) |
+| batch/CronJob | P 60 \| (owned 55 / events 45) | – |
+| default (empty kind) | P 60 \| (owned 55 / events 45) | – |
+
+`|` = row split, `/` = column split. No built-in Pane sets an explicit source, so each follows the nearest earlier table Pane: `events` under `pods` shows the selected pod's events, as in v1.
 
 ## 6. Cluster engine (`internal/kube`)
 
@@ -348,11 +374,24 @@ web/src/
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts
-{ v: 1, activeTab: string, tabs: Array<{ id, name?, context, namespaces: string[],
-  primary: { kind: KindRef, filter?: string }, overrides?: Record<paneIndex, {namespaces}>,
-  splitters?: Record<layoutKey, number[]> }>, theme?: 'light'|'dark'|'system' }
+{ v: 2, activeTab: string, tabs: Array<{ id, name?, context, namespaces: string[],
+  primary: { kind: KindRef, filter?: string }, overrides?: Record<paneId, {namespaces}>,
+  presets?: Record<kindKey, string>,                 // chosen preset per kind
+  drafts?: Record<kindKey, { preset: string, root: LayoutNode }> }>,  // unsaved Tab tweaks
+  theme?: 'light'|'dark'|'system' }
 ```
-It is saved, debounced by 1s, through `StateService.SaveState`.
+It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
+
+### 8.4.1 Layout rendering and edit mode (`features/layout`, user-specs §16)
+- `layout/tree.ts`: pure, tested operations on the proto `LayoutNode` tree: `split(id, dir)`, `remove(id)` (collapses single-child splits), `move(id, targetId, edge)`, `resize(path, delta)`, `setView`, `setSource`, `setColumns`, `effectiveSource(id)` (the default rule of §5.1), `validate` (mirror of the Go rules, so edit mode can show errors before Save), id generation.
+- `LayoutView.tsx` renders the tree recursively with resizable panel groups; each leaf renders its Pane View component (`ResourcePane` for primary/relation, `ContainersPane`, and dock-style `LogsPane`, `YamlPane` read-only, `DescribePane`, `GraphPane`, a metrics view) inside the common pane frame. Pane View components lazy-load as in the dock.
+- Selection flows by Pane key (`primary`, else the Pane id): `Tab.selection[key]` (a `SelRef`; a `containers` Pane's carries the pod plus `container`). A Pane's input is the selection of its effective source. Until that source is *engaged* (focused, or on the source chain of the focused Pane), or while its selection doesn't fit the view (e.g. `pv` for a Pod), the input falls back along the source chain to the Primary Pane: moving focus back to the Primary Pane goes back to its resource (US-5.3), and an unfocused `pods` Pane doesn't leave its followers empty. A container selection drives a `logs` Pane's container; every other view takes the pod. Logs Panes debounce input changes by 300ms; a Pane whose input doesn't fit its view shows the hint of user-specs §16.1.
+- The Layout in effect for a Tab and kind = the Tab's draft (when `draft.preset` is the chosen preset: a draft stays with its preset while `Alt+L` cycles), else the chosen preset, else the first preset. The Layout record is the kind's own, else the default Layout (`kind: {}`): Save / Save as on a kind without its own Layout write to the default Layout. Edit mode works on a copy and commits it to `drafts` on `Enter` (refused while `validate` reports errors; a draft equal to its preset is dropped); Save / Save as / Revert / Delete call the StateService RPCs and clear the draft. In the Problems view the Layout is the selected problem's kind.
+- Edit mode is a modal key scope above the Panes; pickers (`v` view, `f` source, `c` columns) are popovers over the focused Pane, the view / source ones cmdk lists. A split adds a Pane with no view and opens the view picker (`Esc` cancels the split); the new Pane is named after its view (`logs`, `pods-2`…). Mouse: splitters resize; dragging a Pane's edit header shows a drop preview on the nearest edge of the Pane under the pointer and moves it there (`tree.move`).
+- Layout menu = Command Bar entries in the `Layout` group: `:layout` lists Edit Layout…, Save preset, Save as new preset… (`:layout save-as <name>`), Revert, Delete preset / Reset to built-in, and the presets (`:layout <preset>` jumps). The Primary Pane header shows the preset name (with a "modified" dot) and opens `:layout` on click.
+- `GetLayoutsResponse.load_error`: one error toast per distinct message.
+- Splitter drags and table sort clicks write the draft too (no edit mode needed), so they show the "modified" dot and can be saved.
+- The dock remains for on-demand views (`l`, `s`, `y`, `e`, `g` on the cursor row).
 
 ### 8.5 Keyboard
 - One global key dispatcher with scoped keymaps; the deepest active scope wins.

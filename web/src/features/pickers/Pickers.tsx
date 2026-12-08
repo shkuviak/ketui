@@ -177,16 +177,11 @@ export function ContextPicker() {
 /** Shift+O sort picker. */
 export function SortPicker() {
   const overlay = useUi((s) => s.overlay)
-  const open = overlay?.type === 'sort'
-  const tabsState = useTabs()
-  if (!open || overlay?.type !== 'sort') return null
-  const [tabId, ...rest] = overlay.paneKey.split('|')
-  const sortKey = rest.join('|')
-  const tab = tabsState.tabs.find((t) => t.id === tabId)
-  const cur = tab?.sort[sortKey]
+  if (overlay?.type !== 'sort') return null
+  const cur = overlay.current
   const apply = (id: string) => {
-    tabActions.setSort(tabId, sortKey, { id, desc: cur?.id === id ? !cur.desc : false })
     ui.close()
+    overlay.onPick({ id, desc: cur?.id === id ? !cur.desc : false })
   }
   return (
     <Dialog open onOpenChange={(o) => !o && ui.close()} scope="overlay:sort" top label="Sort by" className="w-[min(360px,calc(100vw-32px))]">

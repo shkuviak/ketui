@@ -5,7 +5,7 @@ import { keys, useKeysVersion } from '@/keys/keys'
 import { ui, useUi } from '@/store/ui'
 import { fuzzyScore } from '@/lib/fuzzy'
 
-const GROUP_ORDER = ['Global', 'Tabs', 'Tab', 'Navigation', 'Pane', 'Selection', 'Actions', 'Dock', 'Logs', 'Terminal', 'Graph', 'Editor', 'YAML', 'Describe', 'Edit', 'General']
+const GROUP_ORDER = ['Global', 'Tabs', 'Tab', 'Edit layout', 'Columns', 'Layout', 'Navigation', 'Pane', 'Selection', 'Actions', 'Dock', 'Logs', 'Terminal', 'Graph', 'Editor', 'YAML', 'Describe', 'Edit', 'General']
 
 /** `?`: generated from the registered bindings of the active scopes (technical-specs §8.5). */
 export function HelpOverlay() {

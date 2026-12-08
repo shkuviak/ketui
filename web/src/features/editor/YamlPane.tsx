@@ -1,10 +1,11 @@
-import { useRef } from 'react'
 import Editor from '@monaco-editor/react'
 import { Copy, Pencil, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { editorOptions, monaco } from './monaco'
+import { editorOptions } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useAsync, useMonacoTheme } from './hooks'
+import { useEditorFocusMode } from './focusMode'
+import { EditorFocusHint } from './EditorFocusHint'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { refFromSel } from '@/features/actions/navigate'
@@ -16,11 +17,11 @@ import { Tip } from '@/components/ui/tooltip'
 import { copyText } from '@/lib/utils'
 
 /** Read-only YAML of one resource (`y`). */
-export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
+export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: DockPaneProps) {
   const theme = useMonacoTheme()
   const { target } = pane
   const obj = useAsync(() => api().resources.getObject({ ref: refFromSel(tab.context, target) }), [tab.context, target.uid, target.name, target.namespace])
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const focusMode = useEditorFocusMode(() => tabActions.focus(tab.id, focusKey))
 
   const scope = dockScope(pane)
   useScope(scope, LEVEL.panel, focused)
@@ -29,6 +30,7 @@ export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
   }
   const edit = () => tabActions.openDock(tab.id, { type: 'edit', target, opts: {} })
   useKeys(scope, [
+    { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'YAML', handler: () => focusMode.enter() },
     { keys: ['R'], description: 'Refresh YAML', group: 'YAML', handler: () => obj.reload() },
     { keys: ['e'], description: 'Edit this resource', group: 'YAML', handler: edit },
     { keys: ['ctrl+shift+c', 'Y'], description: 'Copy YAML', group: 'YAML', handler: () => void copy() },
@@ -37,7 +39,7 @@ export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
       description: 'Find in YAML',
       group: 'YAML',
       handler: () => {
-        const ed = editorRef.current
+        const ed = focusMode.editorRef.current
         if (!ed) return false
         ed.focus()
         void ed.getAction('actions.find')?.run()
@@ -53,6 +55,7 @@ export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
           extra={obj.data && <span className="mono ml-1 text-2xs text-fg-subtle">rv {obj.data.resourceVersion}</span>}
         />
         <div className="ml-auto flex items-center gap-1">
+          {obj.data && <EditorFocusHint inEditor={focusMode.inEditor} onEnter={focusMode.enter} />}
           <Tip content="Refresh (R)">
             <Button size="icon" variant="ghost" onClick={() => obj.reload()} aria-label="Refresh">
               <RotateCw />
@@ -82,19 +85,11 @@ export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
             loading={<Spinner />}
             options={{ ...editorOptions, readOnly: true, domReadOnly: true, renderLineHighlight: 'none' }}
             onMount={(ed) => {
-              editorRef.current = ed
               // A read-only view must never take the keyboard away from the global
-              // key system when it mounts; only `/` (find) or a click focuses it.
+              // key system when it mounts; Enter / i / `/` or a click focus it.
               const active = document.activeElement
               if (active instanceof HTMLElement && ed.getContainerDomNode().contains(active)) active.blur()
-              ed.addCommand(
-                monaco.KeyCode.Escape,
-                () => {
-                  ;(document.activeElement as HTMLElement | null)?.blur()
-                  tabActions.focus(tab.id, 'dock')
-                },
-                '!suggestWidgetVisible && !findWidgetVisible',
-              )
+              focusMode.attach(ed)
             }}
           />
         )}

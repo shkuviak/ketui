@@ -1,5 +1,5 @@
 // Package config owns the user's files in $XDG_CONFIG_HOME/ketui: config.yaml (protection,
-// idle timeout), layouts.yaml (Layout overrides) and state.json (the Frontend's UI state).
+// idle timeout), layouts.yaml (Layout presets) and state.json (the Frontend's UI state).
 // Files are written atomically and reloaded live with fsnotify.
 package config
 
@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,7 +79,9 @@ type Store struct {
 	mu        sync.RWMutex
 	cfg       Config
 	protectRe *regexp.Regexp
-	layouts   []*ketuiv1.Layout
+	layouts   []*ketuiv1.Layout // merged (built-in + layouts.yaml)
+	layoutErr string            // why layouts.yaml on disk is invalid ("" = valid)
+	relations relationSet       // engine Relation names for Layout validation; nil = any
 	uiState   string
 	// known holds the last content read from or written to each file, so that our own writes
 	// (and no-op touches) don't trigger reloads.
@@ -92,9 +95,18 @@ type Store struct {
 	watcher *fsnotify.Watcher
 }
 
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRelations sets the engine's Relation names that relation Pane Views are validated against
+// (kube.RelationNames). Without it any non-empty Relation name is accepted.
+func WithRelations(names []string) Option {
+	return func(s *Store) { s.relations = newRelationSet(names) }
+}
+
 // Open loads the files in dir (missing files mean defaults). Invalid files are an error; use
 // Watch afterwards for live reload. The directory is created (0700) if it doesn't exist.
-func Open(dir string, log *slog.Logger) (*Store, error) {
+func Open(dir string, log *slog.Logger, opts ...Option) (*Store, error) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -102,6 +114,9 @@ func Open(dir string, log *slog.Logger) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{dir: dir, log: log, known: map[string][]byte{}, subs: map[chan struct{}]Topic{}}
+	for _, o := range opts {
+		o(s)
+	}
 	s.setConfig(Config{})
 	s.layouts = BuiltinLayouts()
 	var errs []error
@@ -181,6 +196,14 @@ func (s *Store) Layouts() []*ketuiv1.Layout {
 		out[i] = proto.Clone(l).(*ketuiv1.Layout)
 	}
 	return out
+}
+
+// LayoutsError returns why layouts.yaml on disk is invalid, or "" when it is valid. While it is
+// invalid, Layouts returns the last valid set.
+func (s *Store) LayoutsError() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.layoutErr
 }
 
 // UIState returns the Frontend's opaque state string ("" if none saved).
@@ -291,6 +314,7 @@ func (s *Store) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 				t, err := s.reload(name)
 				if err != nil {
 					s.log.Warn("config reload failed; keeping previous", "file", name, "err", err)
+					changed |= t // an invalid layouts.yaml still notifies, to report LayoutsError
 					continue
 				}
 				changed |= t
@@ -334,12 +358,23 @@ func (s *Store) reload(name string) (Topic, error) {
 		s.mu.Unlock()
 		return TopicConfig, nil
 	case LayoutsFile:
-		user, err := parseLayouts(data)
+		doc, err := parseLayouts(data, s.relations)
 		if err != nil {
+			if !strings.HasPrefix(err.Error(), name+":") {
+				err = fmt.Errorf("%s: %w", name, err)
+			}
+			s.mu.Lock()
+			changed := s.layoutErr != err.Error()
+			s.layoutErr = err.Error()
+			s.mu.Unlock()
+			if changed {
+				return TopicLayouts, err
+			}
 			return 0, err
 		}
 		s.mu.Lock()
-		s.layouts = MergeLayouts(BuiltinLayouts(), user)
+		s.layoutErr = ""
+		s.layouts = mergeLayouts(builtinPresets(), doc.user)
 		s.known[name] = data
 		s.mu.Unlock()
 		return TopicLayouts, nil

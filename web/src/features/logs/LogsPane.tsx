@@ -63,7 +63,7 @@ const statusTone: Record<LogStatus, { tone: 'ok' | 'warning' | 'error' | 'muted'
   error: { tone: 'error', label: 'error' },
 }
 
-export default function LogsPane({ tab, pane, focused, visible, onClose }: DockPaneProps) {
+export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdate }: DockPaneProps) {
   const scope = dockScope(pane)
   const context = tab.context
   const container = pane.opts.container ?? ''
@@ -193,7 +193,8 @@ export default function LogsPane({ tab, pane, focused, visible, onClose }: DockP
     scrollRef.current?.focus()
   }
   const setContainer = (c: string) => {
-    tabActions.updateDock(tab.id, pane.id, { container: c })
+    if (onUpdate) onUpdate({ container: c })
+    else tabActions.updateDock(tab.id, pane.id, { container: c })
     setMenuOpen(false)
   }
   const plainText = () =>

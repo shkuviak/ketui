@@ -93,3 +93,62 @@ describe('App against the mock transport', () => {
     await waitFor(() => expect(useTabs.getState().tabs[0].dock.panes).toHaveLength(0))
   }, 20000)
 })
+
+describe('Layout edit mode by keyboard', () => {
+  it('splits, sets the view to logs, keeps it, saves it as a preset and cycles presets with Alt+L', async () => {
+    const { resetUserLayouts } = await import('@/api/mock/layouts')
+    const { useCluster } = await import('@/store/cluster')
+    const { leaves } = await import('@/features/layout/tree')
+    resetUserLayouts()
+    render(<App />)
+    await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
+    const { tabActions } = await import('@/store/tabs')
+    const tab = () => useTabs.getState().tabs[0]
+    act(() => tabActions.setContext(tab().id, 'staging', ['payments']))
+    act(() => tabActions.setPrimaryKind(tab().id, { group: 'apps', version: 'v1', kind: 'Deployment' }))
+    await waitFor(() => expect(useCluster.getState().layouts.length).toBeGreaterThan(5), { timeout: 5000 })
+    await waitFor(() => expect(tab().selection.primary).toBeDefined(), { timeout: 5000 })
+    await waitFor(() => expect(screen.getAllByText('overview').length).toBeGreaterThan(0))
+
+    // Ctrl+L enters edit mode on the Primary Pane.
+    key('l', { ctrlKey: true })
+    await waitFor(() => expect(tab().edit).not.toBeNull())
+    expect(tab().edit!.focus).toBe('main')
+    expect(screen.getByText('Editing layout')).toBeInTheDocument()
+
+    // | splits to the right; the new Pane asks for its view.
+    key('|')
+    await waitFor(() => expect(tab().edit!.picker).toEqual({ type: 'view', fresh: true }))
+    const input = await screen.findByPlaceholderText('View for the new Pane…')
+    fireEvent.change(input, { target: { value: 'logs' } })
+    await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Choose the Pane View' })).getAllByRole('option')[0]).toHaveTextContent('Logs'))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(tab().edit!.picker).toBeNull())
+    expect(leaves(tab().edit!.root).map((p) => `${p.id}:${p.view}`)).toEqual(['main:primary', 'logs:logs', 'pods:relation', 'events:relation'])
+    expect(tab().edit!.focus).toBe('logs')
+
+    // Enter keeps the change for this Tab: a draft, shown as "modified".
+    key('Enter')
+    await waitFor(() => expect(tab().edit).toBeNull())
+    expect(tab().drafts['apps/Deployment'].preset).toBe('overview')
+    expect(screen.getByLabelText('modified')).toBeInTheDocument()
+
+    // Save as new preset from the Command Bar's Layout menu.
+    key('k', { ctrlKey: true })
+    const bar = await screen.findByPlaceholderText(/Kinds, resources/)
+    fireEvent.change(bar, { target: { value: 'layout save-as mine' } })
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('Save as new preset “mine”')).toBeInTheDocument())
+    fireEvent.keyDown(bar, { key: 'Enter' })
+    await waitFor(() => expect(tab().presets['apps/Deployment']).toBe('mine'), { timeout: 5000 })
+    expect(tab().drafts['apps/Deployment']).toBeUndefined()
+    await waitFor(() => expect(useCluster.getState().layouts.find((l) => l.kind?.kind === 'Deployment')!.presets.map((p) => p.name)).toEqual(['overview', 'debug', 'mine']))
+
+    // Alt+L cycles: mine → overview → debug.
+    key('l', { altKey: true, code: 'KeyL' })
+    await waitFor(() => expect(tab().presets['apps/Deployment']).toBe('overview'))
+    key('l', { altKey: true, code: 'KeyL' })
+    await waitFor(() => expect(tab().presets['apps/Deployment']).toBe('debug'))
+    await waitFor(() => expect(screen.getAllByText('debug').length).toBeGreaterThan(0))
+    resetUserLayouts()
+  }, 20000)
+})

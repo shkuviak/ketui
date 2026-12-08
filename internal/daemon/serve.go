@@ -70,7 +70,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	if cfgDir == "" {
 		cfgDir = config.Dir()
 	}
-	cfg, err := config.Open(cfgDir, log)
+	cfg, err := config.Open(cfgDir, log, config.WithRelations(kube.RelationNames()))
 	if cfg == nil {
 		return err
 	}

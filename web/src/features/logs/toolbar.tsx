@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 /** Thin toolbar row used by the Logs and Terminal panes. */
 export function PaneToolbar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex h-8 shrink-0 items-center gap-1 border-b border-border bg-bg-subtle px-2 text-xs', className)}>
+    <div className={cn('@container flex h-8 shrink-0 items-center gap-1 overflow-hidden border-b border-border bg-bg-subtle px-2 text-xs whitespace-nowrap', className)}>
       {children}
     </div>
   )
@@ -33,10 +33,11 @@ export function ToolbarToggle({
   icon?: ReactNode
 }) {
   return (
-    <Tip content={tip}>
+    <Tip content={tip ?? label}>
       <button
         type="button"
         aria-pressed={pressed}
+        aria-label={label}
         onClick={onClick}
         className={cn(
           'inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs transition-colors [&_svg]:size-3.5',
@@ -44,7 +45,8 @@ export function ToolbarToggle({
         )}
       >
         {icon}
-        <span>{label}</span>
+        {/* Narrow panes (a Layout's logs Pane) keep the icons and keys only. */}
+        <span className="@max-[60rem]:hidden">{label}</span>
         {hotkey && <Kbd className={cn('h-4 min-w-4 px-0.5 text-[10px]', pressed && 'border-accent/30 text-accent')}>{hotkey}</Kbd>}
       </button>
     </Tip>

@@ -14,6 +14,7 @@ import { metricsKey, type MetricsView } from '@/store/metrics'
 import type { SortSpec } from '@/store/tabs'
 import { isLabelFilter } from './rows'
 import { Sparkline } from './Sparkline'
+import { columnKeyOf } from './columns'
 
 export const ROW_HEIGHT = 26
 
@@ -53,6 +54,8 @@ export interface ResourceTableProps {
   dimmed?: boolean
   /** Row ids in the Pane's Selection (marked for bulk actions). Non-empty shows the marker column. */
   marked?: ReadonlySet<string>
+  /** Layout column keys to show, in order (`LayoutPane.columns`); empty = the kind's defaults. Name always shows. */
+  visible?: string[]
 }
 
 /** Modifier keys of a row click: Ctrl/⌘ toggles the row in the Selection, Shift extends a range. */
@@ -194,13 +197,14 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         },
       )
     }
-    if (p.mixedKinds) {
+    const want = new Set(p.visible ?? [])
+    if (p.mixedKinds || want.has('kind')) {
       add(
         { min: 80, max: 140, grow: 0.3, priority: 0.25 },
         { id: 'kind', meta: { sortId: 'kind', title: 'Kind' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span> },
       )
     }
-    if (p.showNamespace) {
+    if (p.showNamespace || want.has('namespace')) {
       add(
         { min: 90, max: 160, grow: 0.4, priority: 0.25 },
         { id: 'namespace', meta: { sortId: 'namespace', title: 'Namespace' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span> },
@@ -279,9 +283,12 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         { id: 'mem', meta: { align: 'right', sortId: 'mem', title: 'Memory' }, cell: ({ row }) => <MetricCell s={row.original} view={view} which="mem" nodes={nodes} /> },
       )
     }
-    return cols
+    if (!p.visible?.length) return cols
+    const order = new Map(p.visible.map((k, i) => [k, i]))
+    const rank = (c: TableCol) => (c.spec.id === 'name' ? (order.get('name') ?? -1) : (order.get(columnKeyOf(c.spec.id)) ?? 1e9))
+    return cols.filter((c) => c.spec.id === 'name' || order.has(columnKeyOf(c.spec.id))).sort((a, b) => rank(a) - rank(b))
     // `now` and metrics version are intentionally part of the deps to refresh cells.
-  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, scopeSet, now])
+  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, scopeSet, now, p.visible])
 
   const marked = p.marked ?? NO_MARKS
   const marking = marked.size > 0

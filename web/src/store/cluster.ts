@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { toast } from 'sonner'
 import type { ContextInfo } from '@/gen/ketui/v1/services_pb'
 import type { Kind, RelationInfo } from '@/gen/ketui/v1/types_pb'
 import type { Layout } from '@/gen/ketui/v1/services_pb'
@@ -20,6 +21,8 @@ interface ClusterState {
   namespaces: Record<string, string[]>
   relations: Record<string, RelationInfo[]>
   layouts: Layout[]
+  /** GetLayoutsResponse.load_error: layouts.yaml is invalid (previous Layouts kept). */
+  layoutsError: string
 }
 
 export const useCluster = create<ClusterState>(() => ({
@@ -33,6 +36,7 @@ export const useCluster = create<ClusterState>(() => ({
   namespaces: {},
   relations: {},
   layouts: [],
+  layoutsError: '',
 }))
 
 const inflight = new Map<string, Promise<unknown>>()
@@ -144,12 +148,20 @@ async function contextsLoop(signal: AbortSignal) {
   }
 }
 
+let lastLayoutsError = ''
+/** layouts.yaml is broken: one error toast per distinct message; cleared by a valid edit / save (US-16.6). */
+function reportLayoutsError(msg: string) {
+  if (msg && msg !== lastLayoutsError) toast.error('layouts.yaml is invalid, keeping the previous Layouts', { description: msg, duration: 10_000 })
+  lastLayoutsError = msg
+}
+
 async function layoutsLoop(signal: AbortSignal) {
   let attempt = 0
   while (!signal.aborted) {
     try {
       for await (const res of api().state.watchLayouts({}, { signal })) {
-        useCluster.setState({ layouts: res.layouts })
+        useCluster.setState({ layouts: res.layouts, layoutsError: res.loadError })
+        reportLayoutsError(res.loadError)
         attempt = 0
       }
     } catch (e) {

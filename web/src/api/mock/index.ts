@@ -1,12 +1,11 @@
 // In-browser mock Backend: a Connect router transport over fake clusters (VITE_MOCK=1).
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError, createRouterTransport, type HandlerContext, type Transport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport, type Transport } from "@connectrpc/connect";
 import {
   ConnectionState,
   ContextInfoSchema,
   ContextService,
-  GetLayoutsResponseSchema,
   ListContextsResponseSchema,
   LogService,
   MetricsService,
@@ -21,12 +20,13 @@ import {
   type ListContextsResponse,
   type WatchEvent,
 } from "../../gen/ketui/v1/services_pb";
-import { KindRefSchema, MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
+import { MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
 import { listKinds, relationInfos, resolveKind } from "./kinds";
 import { LogGen, logPods, nano } from "./logs";
 import { buildGraph, related } from "./relations";
 import { searchWorld } from "./search";
 import { watchProblems } from "./problems";
+import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
 import { Channel, guard, hashString, isBackendDown, latency, rng, setBackendDown, sleep } from "./util";
@@ -240,40 +240,7 @@ function loadState(): string {
   return uiState;
 }
 
-function layouts(): GetLayoutsResponse {
-  const L = (group: string, kind: string, panes: [string, string][]) => ({
-    kind: create(KindRefSchema, { group, version: kind ? "v1" : "", kind }),
-    // drives_next: built-ins drive the next panes from pods/owned rows only (events, pv are leaves).
-    panes: panes.map(([relation, title]) => ({ relation, title, drivesNext: relation === "pods" || relation === "owned" })),
-    builtin: true,
-  });
-  const PE: [string, string][] = [["pods", "Pods"], ["events", "Events"]];
-  return create(GetLayoutsResponseSchema, {
-    layouts: [
-      L("apps", "Deployment", PE),
-      L("apps", "StatefulSet", PE),
-      L("apps", "DaemonSet", PE),
-      L("apps", "ReplicaSet", PE),
-      L("", "Pod", [["events", "Events"]]),
-      L("", "Service", PE),
-      L("", "Node", PE),
-      L("", "ConfigMap", [["pods", "Pods"]]),
-      L("", "Secret", [["pods", "Pods"]]),
-      L("", "PersistentVolumeClaim", [["pods", "Pods"], ["pv", "PersistentVolume"]]),
-      L("batch", "Job", PE),
-      L("batch", "CronJob", [["owned", "Jobs"], ["events", "Events"]]),
-      L("", "", [["owned", "Owned"], ["events", "Events"]]),
-    ],
-  });
-}
-
 // ---------- the transport ----------
-
-/** Wait until the stream is aborted (or the mock backend goes down). */
-async function* hold<T>(ctx: HandlerContext): AsyncGenerator<T> {
-  const ch = new Channel<T>(ctx.signal);
-  for await (const v of ch) yield v;
-}
 
 export function createMockTransport(): Transport {
   return createRouterTransport(({ service }) => {
@@ -662,12 +629,24 @@ export function createMockTransport(): Transport {
       },
       async getLayouts(_req, ctx) {
         await latency(ctx.signal);
-        return layouts();
+        return layoutsResponse();
       },
       async *watchLayouts(_req, ctx) {
         guard();
-        yield layouts();
-        yield* hold<GetLayoutsResponse>(ctx);
+        const ch = new Channel<GetLayoutsResponse>(ctx.signal);
+        ch.finally(onLayoutsChanged((r) => ch.push(r)));
+        yield layoutsResponse();
+        yield* ch;
+      },
+      async saveLayoutPreset(req, ctx) {
+        await latency(ctx.signal);
+        guard();
+        return { layout: saveLayoutPreset(req.kind, req.preset, req.create) };
+      },
+      async deleteLayoutPreset(req, ctx) {
+        await latency(ctx.signal);
+        guard();
+        return { layout: deleteLayoutPreset(req.kind, req.name) };
       },
     });
   });

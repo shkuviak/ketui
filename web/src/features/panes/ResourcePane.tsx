@@ -8,7 +8,7 @@ import { useMetrics, metricsKey } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { cn, clamp } from '@/lib/utils'
-import { isPod, kindKey, NODE, sameKind } from '@/lib/k8s'
+import { isPod, NODE, sameKind } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
@@ -45,6 +45,15 @@ export interface ResourcePaneProps {
   onStatus?: (status: FeedStatus, message: string, shown: number, total: number) => void
   onRows?: (rows: Summary[]) => void
   placeholder?: React.ReactNode
+  /** Layout column keys to show (`LayoutPane.columns`). */
+  columnKeys?: string[]
+  /** Sort from the Layout (undefined = the kind's default); `onSort` writes the Tab's draft. */
+  sort?: SortSpec
+  onSort?: (s: SortSpec) => void
+  /** The Layout's default filter, used until the Pane's filter is changed. */
+  defaultFilter?: string
+  /** Extra header content (the Layout name on the Primary Pane). */
+  headerExtra?: React.ReactNode
 }
 
 function matchSel(s: Summary, sel: SelRef | undefined) {
@@ -65,10 +74,9 @@ export function ResourcePane(p: ResourcePaneProps) {
   const filterRef = useRef<HTMLInputElement>(null)
   const lastIdx = useRef(0)
 
-  const filter = paneId === 'primary' ? tab.primary.filter : (tab.filters[paneId] ?? '')
+  const filter = (paneId === 'primary' ? tab.primary.filter : tab.filters[paneId]) ?? p.defaultFilter ?? ''
   const columns = p.kind?.columns ?? genericColumns
-  const sortKey = `${paneId}:${p.kind ? kindKey(p.kind) : p.title}`
-  const sort: SortSpec = tab.sort[sortKey] ?? defaultSort(p.kind?.kind ?? '', columns)
+  const sort: SortSpec = p.sort ?? defaultSort(p.kind?.kind ?? '', columns)
 
   const isPodKind = !!p.kind && isPod(p.kind)
   const isNodeKind = !!p.kind && sameKind(p.kind, NODE)
@@ -177,6 +185,7 @@ export function ResourcePane(p: ResourcePaneProps) {
   const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
   const singleDefs = bulk ? actionDefs.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : actionDefs
 
+  const onSort = (s: SortSpec) => p.onSort?.(s)
   const bindings: Array<BindingSpec | false> = [
     { keys: ['j', 'arrowdown'], description: 'Next row', group: 'Navigation', handler: () => move(1) },
     { keys: ['k', 'arrowup'], description: 'Previous row', group: 'Navigation', handler: () => move(-1) },
@@ -246,7 +255,7 @@ export function ResourcePane(p: ResourcePaneProps) {
       group: 'Pane',
       handler: () => {
         const cols = [...document.querySelectorAll<HTMLElement>(`[data-pane="${scope}"] [data-sort-id]`)].map((el) => ({ id: el.dataset.sortId ?? '', title: el.textContent ?? '' }))
-        ui.open({ type: 'sort', paneKey: `${tab.id}|${sortKey}`, columns: cols })
+        ui.open({ type: 'sort', columns: cols, current: sort, onPick: onSort })
       },
     },
     ...singleDefs.map(
@@ -272,7 +281,6 @@ export function ResourcePane(p: ResourcePaneProps) {
   ]
   useKeys(scope, bindings)
 
-  const onSort = (s: SortSpec) => tabActions.setSort(tab.id, sortKey, s)
   const kindLabel = p.kind?.kind ? p.kind.resource : 'resources'
   const nsText = p.namespaces.length ? p.namespaces.join(', ') : 'all namespaces'
 
@@ -330,6 +338,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         metrics={isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined}
         filter={filter}
         dimmed={status === 'reconnecting'}
+        visible={p.columnKeys}
       />
     )
   }
@@ -354,6 +363,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         onFilter={(f) => tabActions.setFilter(tab.id, paneId, f)}
         onFilterDone={() => filterRef.current?.blur()}
         hints={paneId === 'primary' ? undefined : selectedRow && p.focused ? '↵ drill in' : undefined}
+        extra={p.headerExtra}
       />
       {bulk && (
         <SelectionBar
