@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { ContextService, LogService, ResourceService, StateService, WatchEvent_Type, StreamStatus_Code } from "../../gen/ketui/v1/services_pb";
 import { KindRefSchema, ResourceRefSchema, type Summary } from "../../gen/ketui/v1/types_pb";
-import { createMockTransport } from "./index";
+import { createMockTransport, mockControl } from "./index";
 
 const transport = createMockTransport();
 const resources = createClient(ResourceService, transport);
@@ -116,5 +116,44 @@ describe("mock transport", () => {
       expect(g.edges.length).toBeGreaterThan(2);
       break;
     }
+  });
+
+  it("searches the warm cache by name, ranked and scoped", async () => {
+    mockControl.addContext("cold-search");
+    expect((await resources.search({ context: "cold-search", query: "api" })).summaries).toEqual([]); // cold: nothing
+    await snapshot({ context: "staging", namespaces: ["payments"], selector: { case: "kind", value: { kind: create(KindRefSchema, { kind: "Pod" }) } } });
+    const res = await resources.search({ context: "staging", namespaces: ["payments"], query: "API", limit: 10 });
+    const names = res.summaries.map((s) => s.ref!.name);
+    expect(names[0]).toBe("api");
+    expect(names.length).toBeLessThanOrEqual(10);
+    expect(res.summaries.every((s) => s.ref!.kind!.kind !== "Event")).toBe(true);
+    expect(res.summaries.every((s) => !s.ref!.namespace || s.ref!.namespace === "payments")).toBe(true);
+    // prefix matches come before substring matches
+    const firstSub = names.findIndex((n) => !n.startsWith("api"));
+    if (firstSub >= 0) expect(names.slice(firstSub).every((n) => !n.startsWith("api"))).toBe(true);
+  });
+
+  it("fills VolumeRef.namespace and drives_next", async () => {
+    const pods = await snapshot({ context: "staging", namespaces: ["payments"], selector: { case: "kind", value: { kind: create(KindRefSchema, { kind: "Pod" }) } } });
+    const pod = pods.added.find((s) => s.ref?.name.startsWith("api-"))!;
+    const vols = pod.detail.case === "pod" ? pod.detail.value.volumes : [];
+    expect(vols.find((v) => v.name === "api-config")?.namespace).toBe("payments");
+    expect(vols.find((v) => v.name === "ca-bundle")?.namespace).toBe("shared");
+    const layouts = (await createClient(StateService, transport).getLayouts({})).layouts;
+    const dep = layouts.find((l) => l.kind?.kind === "Deployment")!;
+    expect(dep.panes.map((p) => [p.relation, p.drivesNext])).toEqual([["pods", true], ["events", false]]);
+  });
+
+  it("pre-flights exec", async () => {
+    const pods = await snapshot({ context: "prod-eu", namespaces: ["payments"], selector: { case: "kind", value: { kind: create(KindRefSchema, { kind: "Pod" }) } } });
+    const running = pods.added.find((s) => s.detail.case === "pod" && s.detail.value.phase === "Running" && s.detail.value.containers.every((c) => c.init || c.state === "running"))!;
+    const ok = await resources.checkExec({ ref: running.ref });
+    expect(ok.allowed).toBe(true);
+    expect(ok.needsConfirmation).toBe(true);
+    expect(ok.containers.length).toBeGreaterThan(0);
+    const bad = await resources.checkExec({ ref: running.ref, container: "nope" });
+    expect(bad.allowed).toBe(false);
+    const ro = await resources.checkExec({ ref: create(ResourceRefSchema, { context: "prod-us", kind: { kind: "Pod" }, namespace: "checkout", name: "x" }) });
+    expect(ro).toMatchObject({ allowed: false, reason: "context is read-only" });
   });
 });

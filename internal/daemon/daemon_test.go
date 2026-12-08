@@ -261,6 +261,9 @@ func (m *idleManager) ResolveKind(context.Context, string, *ketuiv1.KindRef) (sc
 	return schema.GroupVersionResource{}, nil, errors.New("none")
 }
 func (m *idleManager) Relations(*ketuiv1.KindRef) []*ketuiv1.RelationInfo { return nil }
+func (m *idleManager) Search(context.Context, *ketuiv1.SearchRequest) ([]*ketuiv1.Summary, error) {
+	return nil, nil
+}
 func (m *idleManager) Watch(context.Context, *ketuiv1.WatchRequest) (<-chan *ketuiv1.WatchEvent, error) {
 	return nil, errors.New("none")
 }

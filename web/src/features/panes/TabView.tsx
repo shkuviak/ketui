@@ -22,9 +22,9 @@ interface LinkedDef {
   type: 'relation' | 'containers'
   relation: string
   title: string
+  /** Selecting a row here drives the Linked Panes after it (LayoutPane.drives_next). */
+  drivesNext: boolean
 }
-
-const GENERIC = new Set(['events', 'owner', 'owned'])
 
 export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const kinds = useCluster((s) => s.kinds[tab.context])
@@ -55,12 +55,12 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const layout = layoutFor(layouts, tab.primary.kind)
   const linkedDefs: LinkedDef[] = useMemo(() => {
     const defs: LinkedDef[] = []
-    if (isPod(tab.primary.kind)) defs.push({ type: 'containers', relation: '', title: 'Containers' })
-    for (const p of layout?.panes ?? []) defs.push({ type: 'relation', relation: p.relation, title: p.title || p.relation })
+    if (isPod(tab.primary.kind)) defs.push({ type: 'containers', relation: '', title: 'Containers', drivesNext: false })
+    for (const p of layout?.panes ?? []) defs.push({ type: 'relation', relation: p.relation, title: p.title || p.relation, drivesNext: p.drivesNext })
     return defs
   }, [layout, tab.primary.kind])
 
-  // Relations available for kinds we may chain from.
+  // Relations of the source kinds, for the Linked Panes' column definitions.
   const focusIdx = tab.focus.startsWith('linked:') ? Number(tab.focus.slice(7)) : 0
   const focusSel = focusIdx ? tab.selection[tab.focus] : undefined
   useEffect(() => {
@@ -68,16 +68,20 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     if (focusSel) void loadRelations(focusSel.kind)
   }, [tab.primary.kind, focusSel])
 
-  const applies = (relation: string, sel: SelRef) => {
+  // Guard only: a pane whose Relation is known not to exist for the selected row's kind (e.g. `pv`
+  // after selecting a Pod) keeps following the Primary Pane instead of erroring.
+  const knownNotToApply = (relation: string, sel: SelRef) => {
     const rels = relationsCache[kindKey(sel.kind)]
-    if (!rels) return GENERIC.has(relation)
-    return rels.some((r) => r.name === relation)
+    return !!rels && !rels.some((r) => r.name === relation)
   }
 
-  /** Source resource of Linked Pane i (1-based): selection chains from the focused Linked Pane (US-5.3). */
+  /**
+   * Source resource of Linked Pane i (1-based): selection chains from the focused Linked Pane when
+   * its Layout pane drives the next ones (`drives_next`, from the Backend's Layouts) (US-5.3).
+   */
   const sourceOf = (i: number): SelRef | undefined => {
     const def = linkedDefs[i - 1]
-    if (focusIdx && focusIdx < i && focusSel && def.type === 'relation' && linkedDefs[focusIdx - 1]?.type === 'relation' && applies(def.relation, focusSel)) return focusSel
+    if (focusIdx && focusIdx < i && focusSel && def.type === 'relation' && linkedDefs[focusIdx - 1]?.drivesNext && !knownNotToApply(def.relation, focusSel)) return focusSel
     return primarySel?.uid ? primarySel : undefined
   }
 

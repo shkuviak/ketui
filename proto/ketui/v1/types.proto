@@ -113,6 +113,7 @@ message ContainerStatus {
 message VolumeRef {
   string kind = 1; // "ConfigMap", "Secret", "PersistentVolumeClaim"
   string name = 2;
+  string namespace = 3; // the pod's namespace
 }
 
 message ResourceAmounts {

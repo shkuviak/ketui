@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Command } from 'cmdk'
-import { create } from '@bufbuild/protobuf'
 import { Box, Command as CommandIcon, CornerDownLeft, Globe, Layers, Server, ShieldAlert, TerminalSquare } from 'lucide-react'
 import { toast } from 'sonner'
-import { WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
-import { acquireFeed, feedKey, findSummaryInFeeds, liveFeeds, type WatchFeed } from '@/store/feed'
+import { findSummaryInFeeds } from '@/store/feed'
 import { loadNamespaces, useCluster } from '@/store/cluster'
 import { activeTab, tabActions, useActiveTab, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
-import { kindLabel, toKindId, toKindRef } from '@/lib/k8s'
+import { kindLabel, toKindId } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
 import { HealthDot } from '@/components/HealthDot'
 import { healthName } from '@/lib/k8s'
@@ -38,52 +36,34 @@ function saveRecents(r: Recents) {
   }
 }
 
-/** Kinds indexed (in the Tab scope) while the bar is open so resources can be found by name. */
-const INDEX_KINDS = [
-  { group: 'apps', kind: 'Deployment' },
-  { group: 'apps', kind: 'StatefulSet' },
-  { group: 'apps', kind: 'DaemonSet' },
-  { group: '', kind: 'Service' },
-  { group: '', kind: 'Pod' },
-  { group: '', kind: 'ConfigMap' },
-  { group: '', kind: 'Secret' },
-  { group: '', kind: 'Node' },
-  { group: 'batch', kind: 'CronJob' },
-  { group: 'batch', kind: 'Job' },
-  { group: 'networking.k8s.io', kind: 'Ingress' },
-  { group: '', kind: 'PersistentVolumeClaim' },
-]
+const SEARCH_DEBOUNCE_MS = 150
+const SEARCH_LIMIT = 50
 
-function useIndexFeeds(tab: Tab | undefined, open: boolean): number {
-  const [tick, setTick] = useState(0)
-  const kinds = useCluster((s) => (tab ? s.kinds[tab.context] : undefined))
+/** Resource-name search for the Command Bar: debounced `ResourceService.Search` over the Backend's warm cache, in the Tab's Namespace Scope. */
+function useResourceSearch(tab: Tab | undefined, open: boolean, query: string): Summary[] {
+  const [results, setResults] = useState<Summary[]>([])
+  const context = tab?.context
+  const namespaces = tab?.namespaces
   useEffect(() => {
-    if (!open || !tab || !kinds) return
-    const handles: Array<{ feed: WatchFeed; release: () => void }> = []
-    for (const k of INDEX_KINDS) {
-      const kind = kinds.find((x) => x.group === k.group && x.kind === k.kind)
-      if (!kind || !kind.verbs.includes('watch')) continue
-      const ns = kind.namespaced ? tab.namespaces : []
-      const key = feedKey({ context: tab.context, namespaces: ns, selector: { kind: `${k.group}/${k.kind}` } })
-      handles.push(acquireFeed(key, () => create(WatchRequestSchema, { context: tab.context, namespaces: ns, selector: { case: 'kind', value: { kind: toKindRef(toKindId(kind)) } } }), 60_000))
+    if (!open || !context || !query) {
+      setResults([])
+      return
     }
-    let pending = false
-    const unsubs = handles.map((h) =>
-      h.feed.subscribe(() => {
-        if (pending) return
-        pending = true
-        setTimeout(() => {
-          pending = false
-          setTick((t) => t + 1)
-        }, 150)
-      }),
-    )
+    const ac = new AbortController()
+    const timer = setTimeout(() => {
+      api()
+        .resources.search({ context, namespaces, query, limit: SEARCH_LIMIT }, { signal: ac.signal })
+        .then((res) => setResults(res.summaries))
+        .catch(() => {
+          if (!ac.signal.aborted) setResults([])
+        })
+    }, SEARCH_DEBOUNCE_MS)
     return () => {
-      unsubs.forEach((u) => u())
-      handles.forEach((h) => h.release())
+      clearTimeout(timer)
+      ac.abort()
     }
-  }, [open, tab?.context, tab?.namespaces, kinds, tab])
-  return tick
+  }, [open, context, namespaces, query])
+  return results
 }
 
 const EMPTY_KINDS: import('@/gen/ketui/v1/types_pb').Kind[] = []
@@ -118,7 +98,6 @@ export function CommandBar() {
   const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
   const contexts = useCluster((s) => s.contexts)
   const namespaces = useCluster((s) => (tab ? s.namespaces[tab.context] : undefined))
-  const tick = useIndexFeeds(tab, open)
 
   useEffect(() => {
     if (open) {
@@ -129,6 +108,8 @@ export function CommandBar() {
   }, [open])
 
   const parsed = useMemo(() => parseCommand(query, kinds), [query, kinds])
+  const searchQuery = query.trim().replace(/^:/, '')
+  const found = useResourceSearch(tab, open, searchQuery.length >= 2 && parsed.type === 'none' ? searchQuery : '')
 
   const items = useMemo<PaletteItem[]>(() => {
     if (!open || !tab) return []
@@ -216,31 +197,19 @@ export function CommandBar() {
       out.push(cmd('rename', 'Rename Tab…', () => ui.open({ type: 'command', initial: 'rename ' }), ['rename']))
     }
     // Resources (only when searching, to keep the empty state calm)
-    const q = query.trim().replace(/^:/, '')
-    if (q.length >= 2 && parsed.type === 'none') {
-      const seen = new Set<string>()
-      for (const f of liveFeeds()) {
-        for (const s of f.state.items.values()) {
-          if (s.ref?.context !== ctx) continue
-          const uid = s.ref.uid
-          if (seen.has(uid)) continue
-          seen.add(uid)
-          if (s.ref.kind?.kind === 'Event') continue
-          out.push({
-            id: `res:${uid}`,
-            group: 'Resources',
-            title: s.ref.name,
-            subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}`,
-            keywords: [`${s.ref.namespace}/${s.ref.name}`],
-            run: () => selectInTab(tab.id, selFromSummary(s)),
-          })
-        }
-      }
+    for (const s of found) {
+      if (!s.ref || s.ref.context !== ctx) continue
+      out.push({
+        id: `res:${s.ref.uid}`,
+        group: 'Resources',
+        title: s.ref.name,
+        subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}`,
+        keywords: [`${s.ref.namespace}/${s.ref.name}`],
+        run: () => selectInTab(tab.id, selFromSummary(s)),
+      })
     }
     return out
-    // `tick` re-evaluates resources when index feeds update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tab, kinds, contexts, namespaces, parsed, query, tick])
+  }, [open, tab, kinds, contexts, namespaces, parsed, query, found])
 
   const ranked = useMemo(() => {
     const q = query.trim().replace(/^:/, '')
@@ -258,15 +227,9 @@ export function CommandBar() {
 
   const resourceById = useMemo(() => {
     const m = new Map<string, Summary>()
-    if (!open) return m
-    for (const r of ranked) {
-      if (r.item.group === 'Resources') {
-        const s = findSummaryInFeeds(r.item.id.slice(4))
-        if (s) m.set(r.item.id, s)
-      }
-    }
+    for (const s of found) if (s.ref) m.set(`res:${s.ref.uid}`, s)
     return m
-  }, [ranked, open])
+  }, [found])
 
   // Group in display order, keeping rank order within groups; with an empty query show recents first.
   const groups = useMemo(() => {

@@ -190,3 +190,60 @@ func waitFor(t *testing.T, ch <-chan struct{}) {
 		t.Fatal("timed out waiting for notification")
 	}
 }
+
+func TestBuiltinLayoutsDrivesNext(t *testing.T) {
+	want := map[string]bool{"pods": true, "owned": true, "events": false, "pv": false}
+	for _, l := range BuiltinLayouts() {
+		for _, p := range l.Panes {
+			w, ok := want[p.Relation]
+			if !ok {
+				t.Fatalf("unexpected builtin relation %q", p.Relation)
+			}
+			if p.DrivesNext != w {
+				t.Errorf("%s pane %s: drivesNext=%v, want %v", l.Kind.Kind, p.Relation, p.DrivesNext, w)
+			}
+		}
+	}
+}
+
+func TestLayoutsDrivesNext(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, LayoutsFile, `
+layouts:
+  - kind: { group: apps, kind: Deployment }
+    panes:
+      - { relation: pods, drivesNext: false }
+      - { relation: events, drivesNext: true }
+  - kind: { kind: Pod }
+    panes: [ { relation: services }, { relation: configmaps }, { relation: secrets }, { relation: pvcs }, { relation: owned }, { relation: node }, { relation: events }, { relation: pods } ]
+  - kind: { kind: PersistentVolumeClaim }
+    panes: [ { relation: pv } ]
+`)
+	s, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]bool{}
+	for _, l := range s.Layouts() {
+		if l.Builtin {
+			continue
+		}
+		for _, p := range l.Panes {
+			got[l.Kind.Kind] = append(got[l.Kind.Kind], p.DrivesNext)
+		}
+	}
+	check := func(kind string, want ...bool) {
+		t.Helper()
+		if len(got[kind]) != len(want) {
+			t.Fatalf("%s: got %v, want %v", kind, got[kind], want)
+		}
+		for i := range want {
+			if got[kind][i] != want[i] {
+				t.Fatalf("%s: got %v, want %v", kind, got[kind], want)
+			}
+		}
+	}
+	check("Deployment", false, true)                               // explicit values win
+	check("Pod", true, true, true, true, true, false, false, true) // defaults by relation
+	check("PersistentVolumeClaim", false)
+}

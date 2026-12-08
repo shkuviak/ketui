@@ -93,6 +93,14 @@ service ResourceService {
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   rpc Scale(ScaleRequest) returns (ScaleResponse);
   rpc Restart(RestartRequest) returns (RestartResponse);
+
+  // Name search for the Command Bar, over the already-warm cache of a Context (all running
+  // informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
+  rpc Search(SearchRequest) returns (SearchResponse);
+
+  // Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
+  // the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
+  rpc CheckExec(CheckExecRequest) returns (CheckExecResponse);
 }
 
 message ListKindsRequest { string context = 1; }
@@ -189,6 +197,25 @@ message ScaleResponse {}
 message RestartRequest { ResourceRef ref = 1; string confirm_name = 2; }
 message RestartResponse {}
 
+message SearchRequest {
+  string context = 1;
+  repeated string namespaces = 2; // Namespace Scope for namespaced kinds; empty = all
+  string query = 3;
+  int32 limit = 4;                // default 50
+}
+message SearchResponse { repeated Summary summaries = 1; } // best match first
+
+message CheckExecRequest {
+  ResourceRef ref = 1;   // a Pod
+  string container = 2;  // "" = default (first) container
+}
+message CheckExecResponse {
+  bool allowed = 1;
+  string reason = 2;               // why not allowed (empty when allowed)
+  bool needs_confirmation = 3;     // Protected Context: type the pod name before connecting
+  repeated string containers = 4;  // the pod's (non-init) containers
+}
+
 // ================= Logs & metrics =================
 
 service LogService {
@@ -251,6 +278,7 @@ message SaveStateResponse {}
 message LayoutPane {
   string relation = 1; // Relation name
   string title = 2;
+  bool drives_next = 3; // selecting a row in this Linked Pane drives the panes after it
 }
 
 message Layout {

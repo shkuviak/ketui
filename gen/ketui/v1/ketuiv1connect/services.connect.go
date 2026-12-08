@@ -82,6 +82,11 @@ const (
 	ResourceServiceScaleProcedure = "/ketui.v1.ResourceService/Scale"
 	// ResourceServiceRestartProcedure is the fully-qualified name of the ResourceService's Restart RPC.
 	ResourceServiceRestartProcedure = "/ketui.v1.ResourceService/Restart"
+	// ResourceServiceSearchProcedure is the fully-qualified name of the ResourceService's Search RPC.
+	ResourceServiceSearchProcedure = "/ketui.v1.ResourceService/Search"
+	// ResourceServiceCheckExecProcedure is the fully-qualified name of the ResourceService's CheckExec
+	// RPC.
+	ResourceServiceCheckExecProcedure = "/ketui.v1.ResourceService/CheckExec"
 	// LogServiceLogsProcedure is the fully-qualified name of the LogService's Logs RPC.
 	LogServiceLogsProcedure = "/ketui.v1.LogService/Logs"
 	// MetricsServiceWatchMetricsProcedure is the fully-qualified name of the MetricsService's
@@ -118,6 +123,8 @@ var (
 	resourceServiceDeleteMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Delete")
 	resourceServiceScaleMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Scale")
 	resourceServiceRestartMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("Restart")
+	resourceServiceSearchMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Search")
+	resourceServiceCheckExecMethodDescriptor     = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
 	logServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
 	logServiceLogsMethodDescriptor               = logServiceServiceDescriptor.Methods().ByName("Logs")
 	metricsServiceServiceDescriptor              = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
@@ -365,6 +372,12 @@ type ResourceServiceClient interface {
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	Scale(context.Context, *connect.Request[v1.ScaleRequest]) (*connect.Response[v1.ScaleResponse], error)
 	Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error)
+	// Name search for the Command Bar, over the already-warm cache of a Context (all running
+	// informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
+	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
+	// Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
+	// the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
+	CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error)
 }
 
 // NewResourceServiceClient constructs a client for the ketui.v1.ResourceService service. By
@@ -437,6 +450,18 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(resourceServiceRestartMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		search: connect.NewClient[v1.SearchRequest, v1.SearchResponse](
+			httpClient,
+			baseURL+ResourceServiceSearchProcedure,
+			connect.WithSchema(resourceServiceSearchMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		checkExec: connect.NewClient[v1.CheckExecRequest, v1.CheckExecResponse](
+			httpClient,
+			baseURL+ResourceServiceCheckExecProcedure,
+			connect.WithSchema(resourceServiceCheckExecMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -452,6 +477,8 @@ type resourceServiceClient struct {
 	delete        *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
 	scale         *connect.Client[v1.ScaleRequest, v1.ScaleResponse]
 	restart       *connect.Client[v1.RestartRequest, v1.RestartResponse]
+	search        *connect.Client[v1.SearchRequest, v1.SearchResponse]
+	checkExec     *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
 }
 
 // ListKinds calls ketui.v1.ResourceService.ListKinds.
@@ -504,6 +531,16 @@ func (c *resourceServiceClient) Restart(ctx context.Context, req *connect.Reques
 	return c.restart.CallUnary(ctx, req)
 }
 
+// Search calls ketui.v1.ResourceService.Search.
+func (c *resourceServiceClient) Search(ctx context.Context, req *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
+	return c.search.CallUnary(ctx, req)
+}
+
+// CheckExec calls ketui.v1.ResourceService.CheckExec.
+func (c *resourceServiceClient) CheckExec(ctx context.Context, req *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error) {
+	return c.checkExec.CallUnary(ctx, req)
+}
+
 // ResourceServiceHandler is an implementation of the ketui.v1.ResourceService service.
 type ResourceServiceHandler interface {
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
@@ -520,6 +557,12 @@ type ResourceServiceHandler interface {
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	Scale(context.Context, *connect.Request[v1.ScaleRequest]) (*connect.Response[v1.ScaleResponse], error)
 	Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error)
+	// Name search for the Command Bar, over the already-warm cache of a Context (all running
+	// informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
+	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
+	// Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
+	// the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
+	CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error)
 }
 
 // NewResourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -588,6 +631,18 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithSchema(resourceServiceRestartMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceSearchHandler := connect.NewUnaryHandler(
+		ResourceServiceSearchProcedure,
+		svc.Search,
+		connect.WithSchema(resourceServiceSearchMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceCheckExecHandler := connect.NewUnaryHandler(
+		ResourceServiceCheckExecProcedure,
+		svc.CheckExec,
+		connect.WithSchema(resourceServiceCheckExecMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/ketui.v1.ResourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResourceServiceListKindsProcedure:
@@ -610,6 +665,10 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceScaleHandler.ServeHTTP(w, r)
 		case ResourceServiceRestartProcedure:
 			resourceServiceRestartHandler.ServeHTTP(w, r)
+		case ResourceServiceSearchProcedure:
+			resourceServiceSearchHandler.ServeHTTP(w, r)
+		case ResourceServiceCheckExecProcedure:
+			resourceServiceCheckExecHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -657,6 +716,14 @@ func (UnimplementedResourceServiceHandler) Scale(context.Context, *connect.Reque
 
 func (UnimplementedResourceServiceHandler) Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.Restart is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.Search is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.CheckExec is not implemented"))
 }
 
 // LogServiceClient is a client for the ketui.v1.LogService service.

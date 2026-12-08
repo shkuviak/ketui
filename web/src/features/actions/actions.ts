@@ -8,7 +8,8 @@ import { useCluster } from '@/store/cluster'
 import { tabActions, type DockKind, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { refFromSel, selFromSummary } from './navigate'
-import { ensureWritable, protectionOf } from './protection'
+import { startShell } from '@/features/terminal/preflight'
+import { ensureWritable } from './protection'
 
 export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
 
@@ -75,12 +76,7 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     case 'shell':
     case 'shell-choose': {
       const containers = summary.detail.case === 'pod' ? summary.detail.value.containers.filter((c) => !c.init).map((c) => c.name) : []
-      const p = protectionOf(tab.context)
-      if (id === 'shell' && !p.protected) {
-        openDock(tab, 'exec', target, { container: containers[0] ?? '' })
-        return
-      }
-      ui.dialog({ type: 'exec', tabId: tab.id, context: tab.context, target, containers, chooseFirst: id === 'shell-choose' })
+      void startShell(tab, target, id === 'shell-choose', containers)
       return
     }
     case 'scale': {

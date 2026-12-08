@@ -87,7 +87,7 @@ function build(w: World, o: Obj): Summary {
           podIp: p.ip,
           restarts,
           containers: p.containers.map((c) => ({ $typeName: "ketui.v1.ContainerStatus", name: c.name, image: c.image, ready: c.ready, restarts: c.restarts, state: c.state, init: !!c.init })),
-          volumes: p.volumes.map((v) => ({ $typeName: "ketui.v1.VolumeRef", kind: v.kind, name: v.name })),
+          volumes: p.volumes.map((v) => ({ $typeName: "ketui.v1.VolumeRef", kind: v.kind, name: v.name, namespace: v.namespace ?? o.ns })),
           requests: { $typeName: "ketui.v1.ResourceAmounts", cpuMillis: BigInt(p.requests.cpu), memoryBytes: BigInt(p.requests.mem) },
           limits: { $typeName: "ketui.v1.ResourceAmounts", cpuMillis: BigInt(p.limits.cpu), memoryBytes: BigInt(p.limits.mem) },
         },

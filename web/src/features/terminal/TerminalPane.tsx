@@ -12,6 +12,7 @@ import { resolvedDark, useUi } from '@/store/ui'
 import { Kbd } from '@/components/ui/kbd'
 import type { ExecConnection, ExecParams, ExecStatus } from './execSocket'
 import { openExec } from './openExec'
+import { checkExec } from './preflight'
 import { xtermThemeFromCss } from './theme'
 
 type ConnState = 'connecting' | 'open' | 'ended'
@@ -48,6 +49,8 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
   }
   const paramsRef = useRef(params)
   paramsRef.current = params
+  const targetRef = useRef(pane.target)
+  targetRef.current = pane.target
 
   // ---------- terminal instance (lives as long as the pane) ----------
   useEffect(() => {
@@ -120,30 +123,49 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
     if (nonce > 0) term.write('\r\n\x1b[2m[reconnecting…]\x1b[0m\r\n')
     setState('connecting')
     setEndInfo('')
-    const conn = openExec(paramsRef.current)
-    connRef.current = conn
-    let status: ExecStatus | null = null
+    let conn: ExecConnection | null = null
     let done = false
-    conn.onOpen(() => {
-      setState('open')
-      conn.resize(term.cols, term.rows)
-    })
-    conn.onData((b) => term.write(b))
-    conn.onStatus((s) => {
-      status = s
-    })
-    conn.onClose((reason) => {
-      if (done) return
+    const ac = new AbortController()
+    const refuse = (reason: string) => {
       done = true
-      term.write(endLine(status, reason))
-      setEndInfo(status?.error ?? (status?.exitCode !== undefined && status.exitCode !== -1 ? `exit ${status.exitCode}` : reason))
+      term.write(`\r\n\x1b[31m[cannot open shell: ${reason}]\x1b[0m\r\n`)
+      setEndInfo(reason)
       setState('ended')
-      if (connRef.current === conn) connRef.current = null
+    }
+    const p = paramsRef.current
+    // Pre-flight (CheckExec) before the WebSocket connects: refusals show their reason here.
+    void checkExec(p.context, { ...targetRef.current }, p.container ?? '', ac.signal).then((res) => {
+      if (done) return
+      if (!res.allowed) return refuse(res.reason || 'exec is not allowed')
+      if (res.needsConfirmation && p.confirm !== p.pod) return refuse('confirmation required (protected Context)')
+      const c = openExec(p)
+      conn = c
+      connRef.current = c
+      let status: ExecStatus | null = null
+      c.onOpen(() => {
+        setState('open')
+        c.resize(term.cols, term.rows)
+      })
+      c.onData((b) => term.write(b))
+      c.onStatus((s) => {
+        status = s
+      })
+      c.onClose((reason) => {
+        if (done) return
+        done = true
+        term.write(endLine(status, reason))
+        setEndInfo(status?.error ?? (status?.exitCode !== undefined && status.exitCode !== -1 ? `exit ${status.exitCode}` : reason))
+        setState('ended')
+        if (connRef.current === c) connRef.current = null
+      })
     })
     return () => {
       done = true
-      conn.close()
-      if (connRef.current === conn) connRef.current = null
+      ac.abort()
+      if (conn) {
+        conn.close()
+        if (connRef.current === conn) connRef.current = null
+      }
     }
   }, [nonce])
 

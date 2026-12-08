@@ -65,6 +65,11 @@ func TestPodSummary(t *testing.T) {
 		if d == nil || d.NodeName != "node-1" || len(d.Volumes) != 3 || d.Requests.CpuMillis != 250 || d.Requests.MemoryBytes != 64<<20 || d.Limits.CpuMillis != 1000 {
 			t.Errorf("bad detail: %v", d)
 		}
+		for _, v := range d.Volumes {
+			if v.Namespace != "ns" {
+				t.Errorf("volume %s/%s namespace = %q, want ns", v.Kind, v.Name, v.Namespace)
+			}
+		}
 		if d.Containers[0].State != "running" || d.Containers[0].Image != "nginx" {
 			t.Errorf("bad container: %v", d.Containers[0])
 		}
