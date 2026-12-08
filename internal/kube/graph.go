@@ -99,6 +99,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 			}
 		}
 	}
+	pruneRedundantEdges(g)
 	return g, needs
 }
 

@@ -203,6 +203,10 @@ A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from`
 - Breadth-first search from the root, to `depth` (default 2), through the relations `owner, owned, pods, services, node, configmaps, secrets, pvcs, pv`. Events are not included.
 - A node outside `namespaces` is still included, with `out_of_scope=true`.
 - Capped at 300 nodes.
+- **Redundant edges are pruned** after the search (`graph_prune.go`, mirrored in the mock). Traversal is unchanged, so pods are still reached directly and their Nodes and Services stay within depth 2.
+  - A `pods` edge A–P is dropped when P's direct owner is in the graph, is not A, and is owned by A. Example: Deployment–Pod is dropped when Deployment–ReplicaSet–Pod is drawn.
+  - A `configmaps`, `secrets` or `pvcs` edge from a non-Pod A to V is dropped when a Pod owned by A also links to V.
+- The Frontend grows the dock to at least 62% of the Tab height when a Graph Pane opens.
 
 ## 7. Ops (`internal/server`)
 

@@ -79,6 +79,9 @@ interface TabsState {
 
 export const useTabs = create<TabsState>(() => ({ tabs: [], activeId: null, hydrated: false }))
 
+/** Minimum dock height fraction when a pane of this type opens. */
+export const DOCK_MIN_SIZE: Partial<Record<DockKind, number>> = { graph: 0.62 }
+
 export function newTabState(context: string, namespaces: string[], kind: KindId = POD): Tab {
   return {
     id: uid('t'),
@@ -260,14 +263,16 @@ export const tabActions = {
   },
   openDock(id: string, pane: Omit<DockPane, 'id'>, opts: { replaceSameType?: boolean } = {}) {
     patch(id, (t) => {
+      // Some panes need room to be legible: grow the dock (never shrink it) when they open.
+      const size = Math.max(t.dock.size, DOCK_MIN_SIZE[pane.type] ?? 0)
       const existing = t.dock.panes.find(
         (p) => p.type === pane.type && p.target.uid === pane.target.uid && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
       )
-      if (existing) return { dock: { ...t.dock, active: existing.id }, focus: 'dock' }
+      if (existing) return { dock: { ...t.dock, size, active: existing.id }, focus: 'dock' }
       const np: DockPane = { ...pane, id: uid('d') }
       let panes = [...t.dock.panes, np]
       if (opts.replaceSameType) panes = panes.filter((p) => p.type !== pane.type || p.id === np.id)
-      return { dock: { ...t.dock, panes, active: np.id }, focus: 'dock' }
+      return { dock: { ...t.dock, size, panes, active: np.id }, focus: 'dock' }
     })
   },
   updateDock(id: string, dockId: string, opts: Partial<DockOpts>, target?: SelRef) {
