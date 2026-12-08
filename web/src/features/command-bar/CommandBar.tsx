@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command } from 'cmdk'
 import { Box, Command as CommandIcon, CornerDownLeft, Globe, LayoutPanelLeft, Layers, Server, ShieldAlert, TerminalSquare } from 'lucide-react'
 import { toast } from 'sonner'
@@ -102,13 +102,25 @@ export function CommandBar() {
   const contexts = useCluster((s) => s.contexts)
   const namespaces = useCluster((s) => (tab ? s.namespaces[tab.context] : undefined))
 
+  // Keyed on the overlay object, not just `open`: an item can close the bar and reopen it with a
+  // new `initial` in the same tick (e.g. "Save as new preset…" → `layout save-as `), and that
+  // must reset the query too.
+  const commandOverlay = overlay?.type === 'command' ? overlay : null
+  const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (open) {
-      setQuery(overlay?.type === 'command' ? (overlay.initial ?? '') : '')
+    if (commandOverlay) {
+      setQuery(commandOverlay.initial ?? '')
+      // Reopened in place: the dialog's autofocus doesn't run again, so focus (caret at end) here.
+      requestAnimationFrame(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(el.value.length, el.value.length)
+      })
       if (tab) void loadNamespaces(tab.context)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [commandOverlay])
 
   const parsed = useMemo(() => parseCommand(query, kinds), [query, kinds])
   const searchQuery = query.trim().replace(/^:/, '')
@@ -276,6 +288,7 @@ export function CommandBar() {
         <div className="flex items-center gap-2 border-b border-border px-3.5">
           <span className="mono text-sm text-fg-subtle">:</span>
           <Command.Input
+            ref={inputRef}
             data-autofocus
             value={query}
             onValueChange={setQuery}
