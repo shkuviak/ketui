@@ -34,7 +34,7 @@ export function layoutPaletteItems(tab: Tab, arg: string | null): PaletteItem[] 
   }
   const m = /^(?:save-as|save as|new)\s+(\S+)$/.exec(a)
   if (m) out.push(item('save-as-now', `Save as new preset “${m[1]}”`, () => void saveAsPreset(tab.id, m[1]), [`save-as ${m[1]}`, `new ${m[1]}`], 6000))
-  else out.push(item('save-as', 'Save as new preset…', () => ui.open({ type: 'command', initial: 'layout save-as ' }), ['save as', 'save-as', 'new'], 30))
+  else out.push(item('save-as', 'Save as new preset…', () => ui.open({ type: 'command', initial: ':layout save-as ' }), ['save as', 'save-as', 'new'], 30))
   if (changed) out.push(item('revert', `Revert to “${eff.preset}”`, () => revertLayout(tab.id), ['revert', 'discard', 'reset'], a === 'revert' ? 3000 : 50))
   const p = eff.presetObj
   if (p && !p.builtin) {

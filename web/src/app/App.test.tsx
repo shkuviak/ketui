@@ -136,7 +136,13 @@ describe('Layout edit mode by keyboard', () => {
     // Save as new preset from the Command Bar's Layout menu.
     key('k', { ctrlKey: true })
     const bar = await screen.findByPlaceholderText(/Kinds, resources/)
-    fireEvent.change(bar, { target: { value: 'layout save-as mine' } })
+    // The "Save as new preset…" entry reopens the bar pre-filled and focused (regression: the
+    // query used to stay ":layout" and the typed name went nowhere).
+    fireEvent.change(bar, { target: { value: ':layout' } })
+    fireEvent.click(await within(screen.getByRole('dialog')).findByText('Save as new preset…'))
+    await waitFor(() => expect((screen.getByPlaceholderText(/Kinds, resources/) as HTMLInputElement).value).toBe(':layout save-as '))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText(/Kinds, resources/)))
+    fireEvent.change(bar, { target: { value: ':layout save-as mine' } })
     await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('Save as new preset “mine”')).toBeInTheDocument())
     fireEvent.keyDown(bar, { key: 'Enter' })
     await waitFor(() => expect(tab().presets['apps/Deployment']).toBe('mine'), { timeout: 5000 })
