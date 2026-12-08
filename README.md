@@ -1,0 +1,76 @@
+<div align="center">
+
+# ketui
+
+**The Kubernetes Extended Terminal Interface: k9s speed, with views that show how your resources connect.**
+
+</div>
+
+KETUI is a keyboard-first Kubernetes UI. A single local Go backend keeps a warm watch cache of your clusters, and a fast web frontend shows it as linked panes, live graphs and a command palette.
+It's built on one idea: **every second you spend looking for something is wasted.** Select a Deployment and its pods and events are already next to it. Jump anywhere with `Ctrl+K`. Every action is a single keystroke away.
+The backend is frontend-agnostic: the web UI comes first, and a terminal UI or anything else can use the same API.
+
+<p align="center"><img src="docs/images/ketui.png" alt="KETUI showing a Deployment, its pods and events, and a live relation graph" width="900"></p>
+
+## Features
+
+- **Linked panes**: select a resource and its related pods, events or volumes appear next to it. Selection chains from pane to pane.
+- **Tabs per cluster**: each tab is bound to one Context and one namespace scope, and tabs come back as you left them.
+- **Graph view**: a live, health-coloured graph of how a resource connects to the rest of the cluster.
+- **Command bar**: `Ctrl+K` fuzzy-searches kinds, resources, commands and Contexts. k9s-style `:pods payments` works too.
+- **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection), describe, scale, restart, delete.
+- **Safe by default**: Contexts whose names contain `prod` require typing the resource's name before any change. Contexts can also be made read-only.
+- **Gentle on the API server**: one shared watch cache per cluster, client-side rate limits, and only the data you need.
+
+## Quick start
+
+**Requirements:** Go 1.25+, Node 20+, pnpm, and a kubeconfig.
+
+```sh
+git clone <this-repo> ketui && cd ketui
+pnpm -C web install
+make build
+./bin/ketui
+```
+
+`ketui` starts the backend if it isn't running and opens the UI in your browser. The backend stays warm between launches and shuts itself down when idle.
+
+**Over SSH**: print the URL instead of opening a browser, then forward the port:
+
+```sh
+./bin/ketui --no-open            # prints http://127.0.0.1:7787/?token=…
+ssh -L 7787:127.0.0.1:7787 host  # from your machine
+```
+
+**Try it without a cluster**, using the built-in mock with fake clusters, failures and live churn:
+
+```sh
+VITE_MOCK=1 pnpm -C web dev      # open http://localhost:5173
+```
+
+### First keys
+
+| Key | Action |
+|---|---|
+| `Ctrl+K` or `:` | Command bar |
+| `j` `k` / `Enter` / `Esc` | Move / drill in / go back |
+| `Tab` | Next pane |
+| `n` | Namespace picker |
+| `l` `s` `y` `e` `g` | Logs, shell, YAML, edit, graph |
+| `Alt+T` | New tab on another Context |
+| `?` | All shortcuts |
+
+## Development
+
+```sh
+make dev     # backend on :7787 + Vite on :5173 with hot reload
+make test    # Go and web tests
+make gen     # regenerate the API from proto/ (needs buf on PATH)
+```
+
+| Where | What |
+|---|---|
+| [`specs/`](specs) | User and technical specs |
+| [`GLOSSARY.md`](GLOSSARY.md) | Domain language: Tab, Pane, Relation, Summary… |
+| [`docs/adr/`](docs/adr) | Architecture decisions |
+| [`proto/`](proto) | The API contract |
