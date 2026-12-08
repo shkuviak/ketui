@@ -1,3 +1,4 @@
+import { pruneRedundantEdges } from "./graphPrune";
 // Relations (technical-specs §6.4) and graph BFS (§6.5) over the mock world.
 import { create } from "@bufbuild/protobuf";
 import { GraphSchema, type Graph } from "../../gen/ketui/v1/types_pb";
@@ -111,8 +112,6 @@ export function buildGraph(w: World, root: Obj, depth: number, namespaces: strin
     const d = depthOf.get(cur.uid)!;
     if (d >= depth) continue;
     for (const rel of GRAPH_RELATIONS) {
-      // Workloads reach their pods through the owner chain; skip the shortcut to keep the graph readable.
-      if (rel === "pods" && (cur.kind === "Deployment" || cur.kind === "CronJob")) continue;
       for (const t of related(w, cur, rel)) {
         if (!depthOf.has(t.uid)) {
           if (order.length >= 300) break;
@@ -124,7 +123,7 @@ export function buildGraph(w: World, root: Obj, depth: number, namespaces: strin
       }
     }
   }
-  return create(GraphSchema, {
+  return pruneRedundantEdges(create(GraphSchema, {
     rootUid: root.uid,
     nodes: order.map((o) => ({
       summary: summarize(w, o),
@@ -132,5 +131,5 @@ export function buildGraph(w: World, root: Obj, depth: number, namespaces: strin
       depth: depthOf.get(o.uid)!,
     })),
     edges: [...edges.values()].map(([fromUid, toUid, relation]) => ({ fromUid, toUid, relation })),
-  });
+  }));
 }

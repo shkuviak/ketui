@@ -64,7 +64,8 @@ func TestGraphBFS(t *testing.T) {
 		t.Fatalf("nodes/depths = %v, want %v", got, wantDepth)
 	}
 	wantEdges := []string{
-		"cm1-pods->p3", "d1-configmaps->cm1", "d1-owned->rs1", "d1-pods->p1", "d1-pods->p2",
+		// d1-pods->p1/p2 are pruned: d1-owned->rs1-owned->p1/p2 already shows them.
+		"cm1-pods->p3", "d1-configmaps->cm1", "d1-owned->rs1",
 		"p1-node->n1", "p1-services->s1", "p2-node->n1", "p2-services->s1", "rs1-owned->p1", "rs1-owned->p2",
 	}
 	if ge := graphEdges(g); !reflect.DeepEqual(ge, wantEdges) {
