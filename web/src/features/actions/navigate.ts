@@ -32,8 +32,8 @@ export function selectInTab(tabId: string, sel: SelRef) {
     tabActions.select(tabId, 'primary', sel)
     // Keep it visible even when it's outside the Namespace Scope.
     if (sel.namespace && tab.namespaces.length && !tab.namespaces.includes(sel.namespace)) {
-      const cur = tab.overrides['0']?.namespaces ?? tab.namespaces
-      if (!cur.includes(sel.namespace)) tabActions.setOverride(tabId, 0, [...cur, sel.namespace])
+      const cur = tab.overrides.primary?.namespaces ?? tab.namespaces
+      if (!cur.includes(sel.namespace)) tabActions.setOverride(tabId, 'primary', [...cur, sel.namespace])
     }
     tabActions.focus(tabId, 'primary')
     return

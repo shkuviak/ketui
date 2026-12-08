@@ -1,9 +1,13 @@
 import { create } from 'zustand'
 import { uid } from '@/lib/utils'
 import { POD, sameKind, type KindId } from '@/lib/k8s'
+import type { LayoutNode } from '@/gen/ketui/v1/services_pb'
 
-/** Pane ids inside a Tab: the Primary Pane, Linked Panes by index (1-based), and the dock. */
-export type PaneId = 'primary' | `linked:${number}` | 'dock'
+/**
+ * Pane keys inside a Tab: `primary` for the Primary Pane (whatever its id in the Layout), the
+ * Layout pane id for the other Panes (see `paneKey` in features/layout), and `dock`.
+ */
+export type PaneId = string
 
 /** A selected resource (plain data, so it can be stored and compared cheaply). */
 export interface SelRef {
@@ -11,12 +15,35 @@ export interface SelRef {
   name: string
   namespace: string
   kind: KindId
+  /** A `containers` Pane's selection: the pod plus the container under the cursor. */
+  container?: string
+}
+
+/** Unsaved Tab tweaks of one kind's Layout (technical-specs §8.4). */
+export interface LayoutDraft {
+  preset: string
+  root: LayoutNode
+}
+
+/** Picker open in layout edit mode. `fresh`: the Pane was just split off and has no view yet. */
+export type EditPicker = { type: 'view'; fresh?: boolean } | { type: 'source' } | { type: 'columns' }
+
+/** Layout edit mode (user-specs §16.3), runtime only. Works on a copy of the Layout in effect. */
+export interface LayoutEdit {
+  kindKey: string
+  preset: string
+  root: LayoutNode
+  /** Focused Pane id (Layout ids, not Pane keys). */
+  focus: string
+  picker: EditPicker | null
+  /** Mouse drag of a Pane header onto another Pane's edge. */
+  drag: { id: string; over?: { target: string; edge: 'left' | 'right' | 'top' | 'bottom' } } | null
 }
 
 export interface HistoryEntry {
   kind: KindId
   selected?: SelRef
-  filter: string
+  filter?: string
   override?: string[]
 }
 
@@ -59,18 +86,25 @@ export interface Tab {
   context: string
   /** Namespace Scope: empty = all namespaces. */
   namespaces: string[]
-  primary: { kind: KindId; filter: string }
-  /** Per-Pane Namespace Scope overrides; key is the pane index ("0" = primary). */
+  /** `filter` undefined = the Layout's default filter for the Primary Pane. */
+  primary: { kind: KindId; filter?: string }
+  /** Per-Pane Namespace Scope overrides, by Pane key (`primary` = the Primary Pane). */
   overrides: Record<string, { namespaces: string[] }>
-  /** Splitter sizes per Layout key. */
-  splitters: Record<string, number[]>
+  /** Chosen Layout Preset per kind (kindKey). */
+  presets: Record<string, string>
+  /** Unsaved Layout tweaks per kind (kindKey). */
+  drafts: Record<string, LayoutDraft>
   // ---- runtime only (not persisted) ----
   history: HistoryEntry[]
   focus: PaneId
+  /** Cursor row per Pane key (technical-specs §8.4.1). */
   selection: Partial<Record<PaneId, SelRef>>
+  /** Filter per Pane key; missing = the Layout's default filter. */
   filters: Partial<Record<PaneId, string>>
+  /** Sort of non-Layout tables (the Problems view). Layout tables keep their sort in the Layout. */
   sort: Record<string, SortSpec | undefined>
   dock: DockState
+  edit: LayoutEdit | null
 }
 
 interface TabsState {
@@ -89,15 +123,17 @@ export function newTabState(context: string, namespaces: string[], kind: KindId 
     id: uid('t'),
     context,
     namespaces,
-    primary: { kind, filter: '' },
+    primary: { kind },
     overrides: {},
-    splitters: {},
+    presets: {},
+    drafts: {},
     history: [],
     focus: 'primary',
     selection: {},
     filters: {},
     sort: {},
     dock: { panes: [], active: null, size: 0.45, maximized: false },
+    edit: null,
   }
 }
 
@@ -169,16 +205,16 @@ export const tabActions = {
     patch(id, () => ({ name: name.trim() || undefined }))
   },
   setContext(id: string, context: string, namespaces: string[]) {
-    patch(id, () => ({ context, namespaces, history: [], selection: {}, overrides: {}, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
+    patch(id, () => ({ context, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
   },
   setNamespaces(id: string, namespaces: string[]) {
     patch(id, () => ({ namespaces, selection: {}, overrides: {} }))
   },
-  setOverride(id: string, paneIndex: number, namespaces: string[] | null) {
+  setOverride(id: string, pane: PaneId, namespaces: string[] | null) {
     patch(id, (t) => {
       const overrides = { ...t.overrides }
-      if (namespaces === null) delete overrides[String(paneIndex)]
-      else overrides[String(paneIndex)] = { namespaces }
+      if (namespaces === null) delete overrides[pane]
+      else overrides[pane] = { namespaces }
       return { overrides }
     })
   },
@@ -186,12 +222,13 @@ export const tabActions = {
   setPrimaryKind(id: string, kind: KindId, opts: { select?: SelRef; namespaces?: string[]; pushHistory?: boolean } = {}) {
     patch(id, (t) => {
       const history = opts.pushHistory
-        ? [...t.history, { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides['0']?.namespaces }].slice(-50)
+        ? [...t.history, { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }].slice(-50)
         : t.history
       const overrides = { ...t.overrides }
-      delete overrides['0']
+      delete overrides.primary
       return {
-        primary: { kind, filter: '' },
+        primary: { kind },
+        edit: null,
         namespaces: opts.namespaces ?? t.namespaces,
         selection: opts.select ? { primary: opts.select } : {},
         filters: {},
@@ -204,17 +241,18 @@ export const tabActions = {
   /** Enter on a Linked Pane row (US-5.4). */
   drillIn(id: string, sel: SelRef) {
     patch(id, (t) => {
-      const entry: HistoryEntry = { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides['0']?.namespaces }
+      const entry: HistoryEntry = { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }
       const overrides = { ...t.overrides }
-      delete overrides['0']
+      delete overrides.primary
       // A drilled-in resource outside the scope stays visible through a pane override.
       if (sel.namespace && t.namespaces.length && !t.namespaces.includes(sel.namespace)) {
-        overrides['0'] = { namespaces: [...t.namespaces, sel.namespace] }
+        overrides.primary = { namespaces: [...t.namespaces, sel.namespace] }
       }
       return {
         history: [...t.history, entry].slice(-50),
-        primary: { kind: sel.kind, filter: '' },
-        selection: { primary: sel },
+        primary: { kind: sel.kind },
+        edit: null,
+        selection: { primary: { uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind } },
         filters: {},
         overrides,
         focus: 'primary',
@@ -228,10 +266,11 @@ export const tabActions = {
       if (!last) return null
       did = true
       const overrides = { ...t.overrides }
-      if (last.override) overrides['0'] = { namespaces: last.override }
-      else delete overrides['0']
+      if (last.override) overrides.primary = { namespaces: last.override }
+      else delete overrides.primary
       return {
         history: t.history.slice(0, -1),
+        edit: null,
         primary: { kind: last.kind, filter: last.filter },
         selection: last.selected ? { primary: last.selected } : {},
         filters: {},
@@ -244,7 +283,7 @@ export const tabActions = {
   select(id: string, pane: PaneId, sel: SelRef | undefined) {
     patch(id, (t) => {
       const cur = t.selection[pane]
-      if (cur?.uid === sel?.uid && cur?.name === sel?.name) return null
+      if (cur?.uid === sel?.uid && cur?.name === sel?.name && cur?.container === sel?.container) return null
       return { selection: { ...t.selection, [pane]: sel } }
     })
   },
@@ -260,8 +299,29 @@ export const tabActions = {
   setSort(id: string, key: string, sort: SortSpec | undefined) {
     patch(id, (t) => ({ sort: { ...t.sort, [key]: sort } }))
   },
-  setSplitter(id: string, key: string, sizes: number[]) {
-    patch(id, (t) => ({ splitters: { ...t.splitters, [key]: sizes } }))
+  /** Chooses a kind's Layout Preset for this Tab (US-16.5). */
+  setPreset(id: string, kindKey: string, name: string) {
+    patch(id, (t) => (t.presets[kindKey] === name ? null : { presets: { ...t.presets, [kindKey]: name } }))
+  },
+  /** Sets (or clears with null) a kind's unsaved Layout tweaks. */
+  setDraft(id: string, kindKey: string, draft: LayoutDraft | null) {
+    patch(id, (t) => {
+      if (!draft && !t.drafts[kindKey]) return null
+      const drafts = { ...t.drafts }
+      if (draft) drafts[kindKey] = draft
+      else delete drafts[kindKey]
+      return { drafts }
+    })
+  },
+  setEdit(id: string, edit: LayoutEdit | null) {
+    patch(id, (t) => (t.edit === edit ? null : { edit }))
+  },
+  updateEdit(id: string, fn: (e: LayoutEdit) => Partial<LayoutEdit> | null) {
+    patch(id, (t) => {
+      if (!t.edit) return null
+      const p = fn(t.edit)
+      return p ? { edit: { ...t.edit, ...p } } : null
+    })
   },
   openDock(id: string, pane: Omit<DockPane, 'id'>, opts: { replaceSameType?: boolean } = {}) {
     patch(id, (t) => {

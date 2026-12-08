@@ -83,7 +83,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.5** `/` filters the focused Pane as I type, by fuzzy name match, or `label=value` for label selectors. `Esc` clears the filter.
 **US-5.6** Clicking a column header sorts by it. `Shift+O` opens a sort picker.
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
-**US-5.8** I can override Layouts in `~/.config/ketui/layouts.yaml`, choosing which Linked Panes, in what order, with which Relation. Changes are picked up live.
+**US-5.8** Layouts are fully customisable: see §16.
 
 ---
 
@@ -227,6 +227,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `↑↓` / `j k` | Move selection |
 | `Enter` | Drill in |
 | `Esc` / `Backspace` | Back / close overlay / clear filter (`Esc` clears the Selection first) |
+| `Enter` / `i` in a YAML or edit pane | Focus the editor; inside it every key goes to the editor, and `Esc` leaves it without leaving the pane (a second `Esc` goes back to the Primary Pane). An open find/suggest widget takes the first `Esc`. The pane toolbar shows which mode you are in. |
 | `Space` / `Shift+↑↓` / `Ctrl+A` | Mark row / extend range / mark all filtered rows (§7.6) |
 | `/` | Filter the Pane |
 | `y d e l s r g c` | Actions (see §7) |
@@ -252,4 +253,57 @@ The main question when something is wrong: **what is broken right now?** The Pro
 **US-15.5** Selecting a problem drives the Linked Panes with that resource's Layout (a pod shows its containers and events, a deployment its pods and events…), exactly as if I had selected it in a normal Primary Pane. `Enter` (or a double-click) jumps to the resource: the Primary Pane switches to its kind with the resource selected, and `Esc` comes back to the Problems view. The usual actions (`y d e l s r g c`, `Ctrl+D`) work on the selected problem's resource.
 
 **US-15.6** When there is nothing wrong, the view says so calmly: a check mark and "No problems in <scope>".
+
+---
+
+## 16. Layouts
+
+A **Layout** arranges the Panes shown for one resource kind as nested splits. Each Pane shows a **Pane View** and follows a **source**. A kind can have several **Layout Presets**. Terms are in the glossary.
+
+**US-16.1 Pane Views.** A Pane can show any of these, and they update live as the selection changes:
+
+| View | Shows for the selected resource |
+|---|---|
+| primary | the list of the Layout's kind (exactly one per Layout) |
+| relation | a Relation table (pods, events, owned…) |
+| logs | its logs: a pod's logs, or all pods of a workload or Service interleaved |
+| yaml | its YAML, read-only |
+| describe | its description |
+| graph | its Relation graph |
+| metrics | CPU and memory over time for a pod, node or workload |
+
+When the selected resource doesn't fit the view (for example logs for a ConfigMap), the Pane shows a calm hint such as "Logs need a pod or workload", not an error.
+
+**US-16.2 Sources.** Each Pane follows a source: the Primary Pane or another Pane. By default this is the nearest table Pane before it in the Layout.
+- A logs Pane waits until the cursor has rested for 300ms before switching, so scrolling through 50 pods doesn't open 50 streams.
+- A terminal is never a Pane that follows the selection. It stays something you open on demand in the dock (`s`).
+
+**US-16.3 Edit mode.** `Ctrl+L` (or `:layout edit`) enters edit mode on the current Tab's Layout. Panes show their outline, view and source. On the focused Pane:
+
+| Key | Action |
+|---|---|
+| `\|` / `-` | Split to the right / below (the new Pane asks for its view) |
+| `x` | Remove the Pane (the Primary Pane can't be removed) |
+| `v` | Choose the Pane View (and the Relation, for a relation view) |
+| `f` | Choose the source |
+| `c` | Columns: tick columns, reorder them with `Shift+↑/↓`, choose the sort and a default filter |
+| `Alt+arrows` | Resize |
+| `Shift+arrows` | Move to the neighbouring slot |
+| `Tab` / `Shift+Tab` | Focus the next / previous Pane |
+| `Enter` | Keep the changes (for this Tab) |
+| `Esc` | Discard the changes |
+
+With the mouse, you drag splitters to resize, and drag a Pane's header onto another Pane's edge to move it there.
+
+**US-16.4 Saving.** Edits apply to the current Tab only, and the Layout name in the Pane header shows a "modified" dot. From the Layout menu (`:layout`, or clicking the Layout name) I can:
+- **Save**: overwrite this kind's current preset, for every Tab;
+- **Save as new preset…**: give it a name;
+- **Revert**: go back to the saved preset;
+- **Delete preset**: user presets only. A built-in preset that has been overridden goes back to its built-in version.
+
+Sorting a table or resizing a splitter outside edit mode is a Tab tweak too, and can be saved the same way.
+
+**US-16.5 Presets.** `Alt+L` cycles the current kind's presets, and `:layout <name>` jumps to one. The current preset's name shows in the Primary Pane header. The first preset is the default for new Tabs. Each Tab remembers its preset per kind.
+
+**US-16.6 File.** Everything is stored in `~/.config/ketui/layouts.yaml` (technical-specs §5.1), which I can also edit by hand; changes are picked up live. If the file is broken, KETUI keeps the previous Layouts and shows an error toast that names the problem.
 

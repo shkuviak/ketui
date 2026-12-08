@@ -2,8 +2,10 @@ import { api } from '@/api/client'
 import type { KindId } from '@/lib/k8s'
 import { newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
+import type { JsonValue } from '@bufbuild/protobuf'
+import { treeFromJson, treeToJson } from '@/features/layout/tree'
 
-/** ui_state_json, version 1 (technical-specs §8.4). */
+/** ui_state_json, version 1 (before customisable Layouts). Only read, for migration. */
 export interface UiStateV1 {
   v: 1
   activeTab: string
@@ -13,25 +15,48 @@ export interface UiStateV1 {
     context: string
     namespaces: string[]
     primary: { kind: KindId; filter?: string }
+    /** Keyed by pane index ("0" = the Primary Pane). */
     overrides?: Record<string, { namespaces: string[] }>
     splitters?: Record<string, number[]>
   }>
   theme?: Theme
 }
 
+/** ui_state_json, version 2 (technical-specs §8.4). */
+export interface UiStateV2 {
+  v: 2
+  activeTab: string
+  tabs: Array<{
+    id: string
+    name?: string
+    context: string
+    namespaces: string[]
+    primary: { kind: KindId; filter?: string }
+    /** Keyed by Pane key (`primary` = the Primary Pane, else the Layout pane id). */
+    overrides?: Record<string, { namespaces: string[] }>
+    presets?: Record<string, string>
+    drafts?: Record<string, { preset: string; root: JsonValue }>
+  }>
+  theme?: Theme
+}
+
 export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme): string {
-  const s: UiStateV1 = {
-    v: 1,
+  const s: UiStateV2 = {
+    v: 2,
     activeTab: activeId ?? '',
-    tabs: tabs.map((t) => ({
-      id: t.id,
-      ...(t.name ? { name: t.name } : {}),
-      context: t.context,
-      namespaces: t.namespaces,
-      primary: { kind: t.primary.kind, ...(t.primary.filter ? { filter: t.primary.filter } : {}) },
-      ...(Object.keys(t.overrides).length ? { overrides: t.overrides } : {}),
-      ...(Object.keys(t.splitters).length ? { splitters: t.splitters } : {}),
-    })),
+    tabs: tabs.map((t) => {
+      const drafts = Object.entries(t.drafts)
+      return {
+        id: t.id,
+        ...(t.name ? { name: t.name } : {}),
+        context: t.context,
+        namespaces: t.namespaces,
+        primary: { kind: t.primary.kind, ...(t.primary.filter !== undefined ? { filter: t.primary.filter } : {}) },
+        ...(Object.keys(t.overrides).length ? { overrides: t.overrides } : {}),
+        ...(Object.keys(t.presets).length ? { presets: t.presets } : {}),
+        ...(drafts.length ? { drafts: Object.fromEntries(drafts.map(([k, d]) => [k, { preset: d.preset, root: treeToJson(d.root) }])) } : {}),
+      }
+    }),
     theme,
   }
   return JSON.stringify(s)
@@ -41,7 +66,37 @@ function isKind(k: unknown): k is KindId {
   return !!k && typeof k === 'object' && typeof (k as KindId).kind === 'string' && typeof (k as KindId).group === 'string'
 }
 
-/** Parses ui_state_json; returns null for empty/unknown/corrupt input. */
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+function nsOverrides(v: unknown): Record<string, { namespaces: string[] }> {
+  const out: Record<string, { namespaces: string[] }> = {}
+  if (!isRecord(v)) return out
+  for (const [k, o] of Object.entries(v)) {
+    if (isRecord(o) && Array.isArray(o.namespaces)) out[k] = { namespaces: o.namespaces.filter((n): n is string => typeof n === 'string') }
+  }
+  return out
+}
+
+/**
+ * Migrates v1 to v2: the Primary Pane's override (index "0") becomes `primary`; Linked Pane
+ * overrides (never set by the UI) and splitter positions are dropped; every Tab starts on the
+ * default preset.
+ */
+export function migrateV1(s: UiStateV1): UiStateV2 {
+  return {
+    v: 2,
+    activeTab: s.activeTab,
+    theme: s.theme,
+    tabs: (Array.isArray(s.tabs) ? s.tabs : []).map((t) => {
+      const o = nsOverrides(t?.overrides)
+      return { id: t?.id, name: t?.name, context: t?.context, namespaces: t?.namespaces, primary: t?.primary, ...(o['0'] ? { overrides: { primary: o['0'] } } : {}) }
+    }),
+  }
+}
+
+/** Parses ui_state_json (v2, or v1 migrated); returns null for empty/unknown/corrupt input. */
 export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme } | null {
   if (!json) return null
   let raw: unknown
@@ -50,8 +105,11 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
   } catch {
     return null
   }
-  if (!raw || typeof raw !== 'object' || (raw as { v?: unknown }).v !== 1) return null
-  const s = raw as UiStateV1
+  if (!isRecord(raw)) return null
+  let s: UiStateV2
+  if (raw.v === 1) s = migrateV1(raw as unknown as UiStateV1)
+  else if (raw.v === 2) s = raw as unknown as UiStateV2
+  else return null
   if (!Array.isArray(s.tabs)) return null
   const tabs: Tab[] = []
   for (const t of s.tabs) {
@@ -59,9 +117,16 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
     const tab = newTabState(t.context, Array.isArray(t.namespaces) ? t.namespaces.filter((n) => typeof n === 'string') : [], t.primary.kind)
     tab.id = typeof t.id === 'string' && t.id ? t.id : tab.id
     if (t.name) tab.name = String(t.name)
-    tab.primary.filter = typeof t.primary.filter === 'string' ? t.primary.filter : ''
-    if (t.overrides && typeof t.overrides === 'object') tab.overrides = t.overrides
-    if (t.splitters && typeof t.splitters === 'object') tab.splitters = t.splitters
+    if (typeof t.primary.filter === 'string') tab.primary.filter = t.primary.filter
+    tab.overrides = nsOverrides(t.overrides)
+    if (isRecord(t.presets)) for (const [k, v] of Object.entries(t.presets)) if (typeof v === 'string') tab.presets[k] = v
+    if (isRecord(t.drafts)) {
+      for (const [k, d] of Object.entries(t.drafts)) {
+        if (!isRecord(d) || typeof d.preset !== 'string') continue
+        const root = treeFromJson(d.root)
+        if (root) tab.drafts[k] = { preset: d.preset, root }
+      }
+    }
     tabs.push(tab)
   }
   const theme = s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : undefined

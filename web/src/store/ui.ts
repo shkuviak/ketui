@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { SelRef } from './tabs'
+import type { SelRef, SortSpec } from './tabs'
 
 export type Theme = 'light' | 'dark' | 'system'
 
@@ -8,7 +8,7 @@ export type Overlay =
   | { type: 'help' }
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }
-  | { type: 'sort'; paneKey: string; columns: Array<{ id: string; title: string }> }
+  | { type: 'sort'; columns: Array<{ id: string; title: string }>; current?: SortSpec; onPick: (s: SortSpec) => void }
 
 /** Mutating-action dialogs and pickers (features/dialogs). */
 export type Dialog =

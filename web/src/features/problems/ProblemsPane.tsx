@@ -29,7 +29,7 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
   const filterRef = useRef<HTMLInputElement>(null)
   const lastIdx = useRef(0)
   const scope = `pane:${tab.id}:primary`
-  const filter = tab.primary.filter
+  const filter = tab.primary.filter ?? ''
   const sortKey = `primary:${PROBLEMS_KEY}`
   const sort = tab.sort[sortKey] ?? DEFAULT_PROBLEM_SORT
 
@@ -123,7 +123,7 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
       group: 'Pane',
       handler: () => {
         const cols = [...document.querySelectorAll<HTMLElement>(`[data-pane="${scope}"] [data-sort-id]`)].map((el) => ({ id: el.dataset.sortId ?? '', title: el.textContent || 'Severity' }))
-        ui.open({ type: 'sort', paneKey: `${tab.id}|${sortKey}`, columns: cols })
+        ui.open({ type: 'sort', columns: cols, current: sort, onPick: (s) => tabActions.setSort(tab.id, sortKey, s) })
       },
     },
     ...actionDefs.map(

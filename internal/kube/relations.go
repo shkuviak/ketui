@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"slices"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -63,6 +64,17 @@ func isWorkload(gk schema.GroupKind) bool {
 		return true
 	}
 	return false
+}
+
+// RelationNames returns every Relation name the engine knows, sorted. Layout validation
+// (internal/config) checks relation Pane Views against it.
+func RelationNames() []string {
+	out := make([]string, 0, len(relationMeta))
+	for name := range relationMeta {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // relationNames lists the Relations of a kind, most specific first.

@@ -66,7 +66,7 @@ function PaneLoading({ pane }: { pane: DockPane }) {
  * Keeps a dock pane that fails to load (stale chunk after an upgrade) or crashes from taking the
  * whole app down. A chunk-load failure also triggers one automatic reload.
  */
-class PaneBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+export class PaneBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
 
   static getDerivedStateFromError(error: Error) {

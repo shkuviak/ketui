@@ -104,40 +104,48 @@ const (
 	// StateServiceWatchLayoutsProcedure is the fully-qualified name of the StateService's WatchLayouts
 	// RPC.
 	StateServiceWatchLayoutsProcedure = "/ketui.v1.StateService/WatchLayouts"
+	// StateServiceSaveLayoutPresetProcedure is the fully-qualified name of the StateService's
+	// SaveLayoutPreset RPC.
+	StateServiceSaveLayoutPresetProcedure = "/ketui.v1.StateService/SaveLayoutPreset"
+	// StateServiceDeleteLayoutPresetProcedure is the fully-qualified name of the StateService's
+	// DeleteLayoutPreset RPC.
+	StateServiceDeleteLayoutPresetProcedure = "/ketui.v1.StateService/DeleteLayoutPreset"
 )
 
 // These variables are the protoreflect.Descriptor objects for the RPCs defined in this package.
 var (
-	systemServiceServiceDescriptor               = v1.File_ketui_v1_services_proto.Services().ByName("SystemService")
-	systemServiceHelloMethodDescriptor           = systemServiceServiceDescriptor.Methods().ByName("Hello")
-	contextServiceServiceDescriptor              = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
-	contextServiceListContextsMethodDescriptor   = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
-	contextServiceWatchContextsMethodDescriptor  = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
-	contextServiceSetProtectionMethodDescriptor  = contextServiceServiceDescriptor.Methods().ByName("SetProtection")
-	contextServiceListNamespacesMethodDescriptor = contextServiceServiceDescriptor.Methods().ByName("ListNamespaces")
-	resourceServiceServiceDescriptor             = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
-	resourceServiceListKindsMethodDescriptor     = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
-	resourceServiceListRelationsMethodDescriptor = resourceServiceServiceDescriptor.Methods().ByName("ListRelations")
-	resourceServiceWatchMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Watch")
-	resourceServiceWatchGraphMethodDescriptor    = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
-	resourceServiceGetObjectMethodDescriptor     = resourceServiceServiceDescriptor.Methods().ByName("GetObject")
-	resourceServiceDescribeMethodDescriptor      = resourceServiceServiceDescriptor.Methods().ByName("Describe")
-	resourceServiceApplyMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Apply")
-	resourceServiceDeleteMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Delete")
-	resourceServiceScaleMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Scale")
-	resourceServiceRestartMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("Restart")
-	resourceServiceSearchMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Search")
-	resourceServiceCheckExecMethodDescriptor     = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
-	resourceServiceWatchProblemsMethodDescriptor = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
-	logServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
-	logServiceLogsMethodDescriptor               = logServiceServiceDescriptor.Methods().ByName("Logs")
-	metricsServiceServiceDescriptor              = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
-	metricsServiceWatchMetricsMethodDescriptor   = metricsServiceServiceDescriptor.Methods().ByName("WatchMetrics")
-	stateServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("StateService")
-	stateServiceGetStateMethodDescriptor         = stateServiceServiceDescriptor.Methods().ByName("GetState")
-	stateServiceSaveStateMethodDescriptor        = stateServiceServiceDescriptor.Methods().ByName("SaveState")
-	stateServiceGetLayoutsMethodDescriptor       = stateServiceServiceDescriptor.Methods().ByName("GetLayouts")
-	stateServiceWatchLayoutsMethodDescriptor     = stateServiceServiceDescriptor.Methods().ByName("WatchLayouts")
+	systemServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("SystemService")
+	systemServiceHelloMethodDescriptor             = systemServiceServiceDescriptor.Methods().ByName("Hello")
+	contextServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
+	contextServiceListContextsMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
+	contextServiceWatchContextsMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
+	contextServiceSetProtectionMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("SetProtection")
+	contextServiceListNamespacesMethodDescriptor   = contextServiceServiceDescriptor.Methods().ByName("ListNamespaces")
+	resourceServiceServiceDescriptor               = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
+	resourceServiceListKindsMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
+	resourceServiceListRelationsMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("ListRelations")
+	resourceServiceWatchMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Watch")
+	resourceServiceWatchGraphMethodDescriptor      = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
+	resourceServiceGetObjectMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("GetObject")
+	resourceServiceDescribeMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Describe")
+	resourceServiceApplyMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Apply")
+	resourceServiceDeleteMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Delete")
+	resourceServiceScaleMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Scale")
+	resourceServiceRestartMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Restart")
+	resourceServiceSearchMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Search")
+	resourceServiceCheckExecMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
+	resourceServiceWatchProblemsMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
+	logServiceServiceDescriptor                    = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
+	logServiceLogsMethodDescriptor                 = logServiceServiceDescriptor.Methods().ByName("Logs")
+	metricsServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
+	metricsServiceWatchMetricsMethodDescriptor     = metricsServiceServiceDescriptor.Methods().ByName("WatchMetrics")
+	stateServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("StateService")
+	stateServiceGetStateMethodDescriptor           = stateServiceServiceDescriptor.Methods().ByName("GetState")
+	stateServiceSaveStateMethodDescriptor          = stateServiceServiceDescriptor.Methods().ByName("SaveState")
+	stateServiceGetLayoutsMethodDescriptor         = stateServiceServiceDescriptor.Methods().ByName("GetLayouts")
+	stateServiceWatchLayoutsMethodDescriptor       = stateServiceServiceDescriptor.Methods().ByName("WatchLayouts")
+	stateServiceSaveLayoutPresetMethodDescriptor   = stateServiceServiceDescriptor.Methods().ByName("SaveLayoutPreset")
+	stateServiceDeleteLayoutPresetMethodDescriptor = stateServiceServiceDescriptor.Methods().ByName("DeleteLayoutPreset")
 )
 
 // SystemServiceClient is a client for the ketui.v1.SystemService service.
@@ -905,6 +913,9 @@ type StateServiceClient interface {
 	GetLayouts(context.Context, *connect.Request[v1.GetLayoutsRequest]) (*connect.Response[v1.GetLayoutsResponse], error)
 	// Sends the full set each time layouts.yaml changes.
 	WatchLayouts(context.Context, *connect.Request[v1.GetLayoutsRequest]) (*connect.ServerStreamForClient[v1.GetLayoutsResponse], error)
+	// Writes layouts.yaml (validated; InvalidArgument with the reason when invalid).
+	SaveLayoutPreset(context.Context, *connect.Request[v1.SaveLayoutPresetRequest]) (*connect.Response[v1.SaveLayoutPresetResponse], error)
+	DeleteLayoutPreset(context.Context, *connect.Request[v1.DeleteLayoutPresetRequest]) (*connect.Response[v1.DeleteLayoutPresetResponse], error)
 }
 
 // NewStateServiceClient constructs a client for the ketui.v1.StateService service. By default, it
@@ -941,15 +952,29 @@ func NewStateServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(stateServiceWatchLayoutsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		saveLayoutPreset: connect.NewClient[v1.SaveLayoutPresetRequest, v1.SaveLayoutPresetResponse](
+			httpClient,
+			baseURL+StateServiceSaveLayoutPresetProcedure,
+			connect.WithSchema(stateServiceSaveLayoutPresetMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		deleteLayoutPreset: connect.NewClient[v1.DeleteLayoutPresetRequest, v1.DeleteLayoutPresetResponse](
+			httpClient,
+			baseURL+StateServiceDeleteLayoutPresetProcedure,
+			connect.WithSchema(stateServiceDeleteLayoutPresetMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // stateServiceClient implements StateServiceClient.
 type stateServiceClient struct {
-	getState     *connect.Client[v1.GetStateRequest, v1.GetStateResponse]
-	saveState    *connect.Client[v1.SaveStateRequest, v1.SaveStateResponse]
-	getLayouts   *connect.Client[v1.GetLayoutsRequest, v1.GetLayoutsResponse]
-	watchLayouts *connect.Client[v1.GetLayoutsRequest, v1.GetLayoutsResponse]
+	getState           *connect.Client[v1.GetStateRequest, v1.GetStateResponse]
+	saveState          *connect.Client[v1.SaveStateRequest, v1.SaveStateResponse]
+	getLayouts         *connect.Client[v1.GetLayoutsRequest, v1.GetLayoutsResponse]
+	watchLayouts       *connect.Client[v1.GetLayoutsRequest, v1.GetLayoutsResponse]
+	saveLayoutPreset   *connect.Client[v1.SaveLayoutPresetRequest, v1.SaveLayoutPresetResponse]
+	deleteLayoutPreset *connect.Client[v1.DeleteLayoutPresetRequest, v1.DeleteLayoutPresetResponse]
 }
 
 // GetState calls ketui.v1.StateService.GetState.
@@ -972,6 +997,16 @@ func (c *stateServiceClient) WatchLayouts(ctx context.Context, req *connect.Requ
 	return c.watchLayouts.CallServerStream(ctx, req)
 }
 
+// SaveLayoutPreset calls ketui.v1.StateService.SaveLayoutPreset.
+func (c *stateServiceClient) SaveLayoutPreset(ctx context.Context, req *connect.Request[v1.SaveLayoutPresetRequest]) (*connect.Response[v1.SaveLayoutPresetResponse], error) {
+	return c.saveLayoutPreset.CallUnary(ctx, req)
+}
+
+// DeleteLayoutPreset calls ketui.v1.StateService.DeleteLayoutPreset.
+func (c *stateServiceClient) DeleteLayoutPreset(ctx context.Context, req *connect.Request[v1.DeleteLayoutPresetRequest]) (*connect.Response[v1.DeleteLayoutPresetResponse], error) {
+	return c.deleteLayoutPreset.CallUnary(ctx, req)
+}
+
 // StateServiceHandler is an implementation of the ketui.v1.StateService service.
 type StateServiceHandler interface {
 	GetState(context.Context, *connect.Request[v1.GetStateRequest]) (*connect.Response[v1.GetStateResponse], error)
@@ -979,6 +1014,9 @@ type StateServiceHandler interface {
 	GetLayouts(context.Context, *connect.Request[v1.GetLayoutsRequest]) (*connect.Response[v1.GetLayoutsResponse], error)
 	// Sends the full set each time layouts.yaml changes.
 	WatchLayouts(context.Context, *connect.Request[v1.GetLayoutsRequest], *connect.ServerStream[v1.GetLayoutsResponse]) error
+	// Writes layouts.yaml (validated; InvalidArgument with the reason when invalid).
+	SaveLayoutPreset(context.Context, *connect.Request[v1.SaveLayoutPresetRequest]) (*connect.Response[v1.SaveLayoutPresetResponse], error)
+	DeleteLayoutPreset(context.Context, *connect.Request[v1.DeleteLayoutPresetRequest]) (*connect.Response[v1.DeleteLayoutPresetResponse], error)
 }
 
 // NewStateServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1011,6 +1049,18 @@ func NewStateServiceHandler(svc StateServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(stateServiceWatchLayoutsMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	stateServiceSaveLayoutPresetHandler := connect.NewUnaryHandler(
+		StateServiceSaveLayoutPresetProcedure,
+		svc.SaveLayoutPreset,
+		connect.WithSchema(stateServiceSaveLayoutPresetMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	stateServiceDeleteLayoutPresetHandler := connect.NewUnaryHandler(
+		StateServiceDeleteLayoutPresetProcedure,
+		svc.DeleteLayoutPreset,
+		connect.WithSchema(stateServiceDeleteLayoutPresetMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/ketui.v1.StateService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case StateServiceGetStateProcedure:
@@ -1021,6 +1071,10 @@ func NewStateServiceHandler(svc StateServiceHandler, opts ...connect.HandlerOpti
 			stateServiceGetLayoutsHandler.ServeHTTP(w, r)
 		case StateServiceWatchLayoutsProcedure:
 			stateServiceWatchLayoutsHandler.ServeHTTP(w, r)
+		case StateServiceSaveLayoutPresetProcedure:
+			stateServiceSaveLayoutPresetHandler.ServeHTTP(w, r)
+		case StateServiceDeleteLayoutPresetProcedure:
+			stateServiceDeleteLayoutPresetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1044,4 +1098,12 @@ func (UnimplementedStateServiceHandler) GetLayouts(context.Context, *connect.Req
 
 func (UnimplementedStateServiceHandler) WatchLayouts(context.Context, *connect.Request[v1.GetLayoutsRequest], *connect.ServerStream[v1.GetLayoutsResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.StateService.WatchLayouts is not implemented"))
+}
+
+func (UnimplementedStateServiceHandler) SaveLayoutPreset(context.Context, *connect.Request[v1.SaveLayoutPresetRequest]) (*connect.Response[v1.SaveLayoutPresetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.StateService.SaveLayoutPreset is not implemented"))
+}
+
+func (UnimplementedStateServiceHandler) DeleteLayoutPreset(context.Context, *connect.Request[v1.DeleteLayoutPresetRequest]) (*connect.Response[v1.DeleteLayoutPresetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.StateService.DeleteLayoutPreset is not implemented"))
 }

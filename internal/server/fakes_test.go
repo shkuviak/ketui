@@ -239,7 +239,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	if o.configYAML != "" {
 		writeTestFile(t, dir+"/"+config.ConfigFile, o.configYAML)
 	}
-	cfg, err := config.Open(dir, nil)
+	cfg, err := config.Open(dir, nil, config.WithRelations(kube.RelationNames()))
 	if err != nil {
 		t.Fatal(err)
 	}

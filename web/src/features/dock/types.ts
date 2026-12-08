@@ -1,4 +1,4 @@
-import type { DockPane, Tab } from '@/store/tabs'
+import type { DockOpts, DockPane, SelRef, Tab } from '@/store/tabs'
 
 /**
  * Props every dock pane (logs, terminal, graph, yaml, describe, edit) receives.
@@ -13,6 +13,13 @@ export interface DockPaneProps {
   focused: boolean
   visible: boolean
   onClose: () => void
+  /**
+   * Changes the pane's options / target (container picker, graph re-rooting). Default: update the
+   * dock pane. Layout Panes (features/layout) pass their own.
+   */
+  onUpdate?: (opts: Partial<DockOpts>, target?: SelRef) => void
+  /** Pane key that holds focus for this pane (default `dock`; a Layout Pane passes its own key). */
+  focusKey?: string
 }
 
 export function dockScope(pane: DockPane) {
