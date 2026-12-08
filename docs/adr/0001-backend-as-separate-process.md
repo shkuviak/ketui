@@ -27,3 +27,4 @@ Local security: the HTTP listener requires a random session token, sent in the l
 - Keeping the Backend alive between launches gives instant restarts, and several windows share one set of watches. The cost is memory held while the app is idle.
 - We have to manage the process lifecycle: spawning it, checking versions match, and shutting it down.
 - Each call crosses a process boundary, so the protocol must send compact data (Summaries) and not full objects.
+- Browsers allow only 6 HTTP/1.1 connections per host, and the web Frontend keeps more server streams open than that. It therefore tunnels its Connect calls over one WebSocket, `/ws/rpc` (ADR 0003).

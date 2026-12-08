@@ -1,5 +1,6 @@
 // Package server is the Backend's HTTP surface: Connect handlers for every service, the exec
-// WebSocket, the embedded SPA, local security (Host/Origin/token) and Protected Context checks.
+// WebSocket, the RPC multiplexing WebSocket (/ws/rpc), the embedded SPA, local security
+// (Host/Origin/token) and Protected Context checks.
 // Cluster work is delegated to a kube.Manager.
 package server
 
@@ -95,6 +96,7 @@ func (s *Server) buildAPI() http.Handler {
 	mux.Handle(ketuiv1connect.NewMetricsServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewStateServiceHandler(s, opts...))
 	mux.HandleFunc("/ws/exec", s.handleExec)
+	mux.HandleFunc("/ws/rpc", s.handleRPC)
 	return mux
 }
 

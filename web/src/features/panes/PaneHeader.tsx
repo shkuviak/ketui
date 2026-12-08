@@ -43,9 +43,9 @@ export function PaneHeader(p: {
 }) {
   const filtering = p.filter.length > 0
   return (
-    <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', p.focused ? 'bg-bg' : 'bg-bg-subtle')}>
+    <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', p.focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
       <span className={cn('size-1.5 shrink-0 rounded-full transition-colors', p.focused ? 'bg-accent' : 'bg-transparent')} />
-      <span className={cn('truncate text-sm font-semibold tracking-[-0.01em]', !p.focused && 'text-fg-muted')}>{p.title}</span>
+      <span className={cn('truncate text-sm font-semibold tracking-[-0.01em]', p.focused ? 'text-accent' : 'text-fg-muted')}>{p.title}</span>
       {p.subtitle && <span className="mono truncate text-xs text-fg-subtle">{p.subtitle}</span>}
       <span className="shrink-0 text-xs text-fg-subtle tabular-nums">{filtering && p.shown !== p.total ? `${p.shown.toLocaleString()} / ${p.total.toLocaleString()}` : p.total.toLocaleString()}</span>
       {p.overrideNs && (

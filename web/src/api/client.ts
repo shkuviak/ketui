@@ -44,6 +44,8 @@ export async function initTransport(): Promise<void> {
     setTransport(createMockTransport())
     return
   }
-  const { createConnectTransport } = await import('@connectrpc/connect-web')
-  setTransport(createConnectTransport({ baseUrl: location.origin, useBinaryFormat: true }))
+  const [{ createConnectTransport }, { muxFetch }] = await Promise.all([import('@connectrpc/connect-web'), import('./mux')])
+  // Every call is tunnelled over one WebSocket: the UI keeps more server streams open than the
+  // browser's 6 HTTP/1.1 connections per host (ADR 0003). muxFetch falls back to plain fetch.
+  setTransport(createConnectTransport({ baseUrl: location.origin, useBinaryFormat: true, fetch: muxFetch }))
 }

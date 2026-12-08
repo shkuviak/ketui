@@ -9,14 +9,63 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	"time"
 
 	"ketui/internal/config"
 )
 
-// Version is set with -ldflags "-X ketui/internal/daemon.Version=…".
+// Version is set with -ldflags "-X ketui/internal/daemon.Version=…". A "dev" build is refined
+// from its VCS stamp at init (see DevVersion), so a rebuilt binary restarts an older Backend.
 var Version = "dev"
+
+func init() {
+	if Version == "dev" {
+		Version = DevVersion()
+	}
+}
+
+// DevVersion derives a version for an unreleased build: dev-<12-char vcs.revision>, plus
+// -dirty-<binary mtime, UTC> when the working tree was modified. It returns "dev" (compatible
+// with anything) when the binary carries no VCS stamp, e.g. go test or go run.
+func DevVersion() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
+	}
+	settings := map[string]string{}
+	for _, s := range bi.Settings {
+		settings[s.Key] = s.Value
+	}
+	var mtime time.Time
+	if settings["vcs.modified"] == "true" {
+		if exe, err := os.Executable(); err == nil {
+			if fi, err := os.Stat(exe); err == nil {
+				mtime = fi.ModTime()
+			}
+		}
+	}
+	return devVersionFrom(settings, mtime)
+}
+
+func devVersionFrom(settings map[string]string, mtime time.Time) string {
+	rev := settings["vcs.revision"]
+	if rev == "" {
+		return "dev"
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	v := "dev-" + rev
+	if settings["vcs.modified"] == "true" {
+		v += "-dirty"
+		if !mtime.IsZero() {
+			v += "-" + mtime.UTC().Format("20060102T150405")
+		}
+	}
+	return v
+}
 
 // Protocol is bumped on breaking API changes.
 const Protocol int32 = 1

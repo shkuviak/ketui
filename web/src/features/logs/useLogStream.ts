@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ResourceRef } from '@/gen/ketui/v1/types_pb'
+import { api } from '@/api/client'
+import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
+import { stripAnsi } from './ansi'
+
+export interface LogEntry {
+  id: number
+  pod: string
+  container: string
+  text: string
+  timestamp: string
+  /** Lower-cased text without escapes, for search. */
+  plain: string
+  /** Non-fatal source error surfaced inline (e.g. "pod gone"). */
+  notice?: boolean
+}
+
+export type LogStatus = 'connecting' | 'streaming' | 'ended' | 'reconnecting' | 'error'
+
+export const MAX_LINES = 50_000
+
+export interface LogStreamOptions {
+  ref: ResourceRef
+  container: string
+  previous: boolean
+  /** Bump to force a fresh stream (Reconnect). */
+  nonce: number
+}
+
+const raf: (cb: () => void) => void =
+  typeof requestAnimationFrame === 'function' ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(cb, 16)
+
+/**
+ * Streams logs into a capped buffer. Timestamps are always requested (the `t`
+ * toggle is display-only, so it never restarts the stream) and used to drop
+ * duplicate lines after a reconnect.
+ */
+export function useLogStream(opts: LogStreamOptions, key: string) {
+  const linesRef = useRef<LogEntry[]>([])
+  const [version, setVersion] = useState(0)
+  const [status, setStatus] = useState<LogStatus>('connecting')
+  const [message, setMessage] = useState('')
+  const seenContainers = useRef(new Set<string>())
+  const seenPods = useRef(new Set<string>())
+  const optsRef = useRef(opts)
+  optsRef.current = opts
+
+  useEffect(() => {
+    const ctl = new AbortController()
+    const signal = ctl.signal
+    linesRef.current = []
+    seenContainers.current = new Set()
+    seenPods.current = new Set()
+    setVersion((v) => v + 1)
+    let nextId = 1
+    let scheduled = false
+    const lastTs = new Map<string, string>()
+    const flush = () => {
+      if (scheduled) return
+      scheduled = true
+      raf(() => {
+        scheduled = false
+        if (!signal.aborted) setVersion((v) => v + 1)
+      })
+    }
+    const append = (entries: LogEntry[]) => {
+      const buf = linesRef.current
+      for (const e of entries) buf.push(e)
+      if (buf.length > MAX_LINES) buf.splice(0, buf.length - MAX_LINES)
+      flush()
+    }
+
+    const run = async () => {
+      const { ref, container, previous } = optsRef.current
+      let attempt = 0
+      let first = true
+      while (!signal.aborted) {
+        setStatus(first ? 'connecting' : 'reconnecting')
+        try {
+          const stream = api().logs.logs(
+            { ref, container, follow: !previous, tailLines: 500n, previous, timestamps: true },
+            { signal },
+          )
+          let opened = false
+          for await (const chunk of stream) {
+            if (!opened) {
+              opened = true
+              attempt = 0
+              setStatus('streaming')
+              setMessage('')
+            }
+            const batch: LogEntry[] = []
+            for (const l of chunk.lines) {
+              const src = `${l.pod}/${l.container}`
+              // After a reconnect, the tail repeats lines we already have.
+              const prev = lastTs.get(src)
+              if (!first && prev && l.timestamp && l.timestamp <= prev) continue
+              if (l.timestamp) lastTs.set(src, l.timestamp)
+              if (l.container) seenContainers.current.add(l.container)
+              if (l.pod) seenPods.current.add(l.pod)
+              batch.push({ id: nextId++, pod: l.pod, container: l.container, text: l.text, timestamp: l.timestamp, plain: stripAnsi(l.text).toLowerCase() })
+            }
+            if (chunk.error) {
+              batch.push({ id: nextId++, pod: '', container: '', text: chunk.error, timestamp: '', plain: chunk.error.toLowerCase(), notice: true })
+              setMessage(chunk.error)
+            }
+            if (batch.length) append(batch)
+            if (!opened) setStatus('streaming')
+          }
+          if (signal.aborted) return
+          if (previous) {
+            setStatus('ended')
+            return
+          }
+          // A following stream that ends: the container stopped or the connection dropped.
+          setStatus('reconnecting')
+        } catch (e) {
+          if (signal.aborted || isAbort(e)) return
+          setMessage(errorMessage(e))
+          setStatus(previous ? 'error' : 'reconnecting')
+          if (previous) return
+        }
+        first = false
+        await sleep(backoffDelay(attempt++), signal)
+      }
+    }
+    void run()
+    return () => ctl.abort()
+  }, [key])
+
+  return {
+    lines: linesRef.current,
+    version,
+    status,
+    message,
+    containers: [...seenContainers.current],
+    pods: [...seenPods.current],
+    clear: () => {
+      linesRef.current.length = 0
+      setVersion((v) => v + 1)
+    },
+  }
+}
