@@ -99,6 +99,10 @@ const DEFS: KindDef[] = [
     group: "cert-manager.io", version: "v1", kind: "Certificate", resource: "certificates", namespaced: true, shortNames: ["cert", "certs"], core: false,
     columns: [["ready", "Ready", S, 0], ["secret", "Secret", S, 0], ["issuer", "Issuer", S, 1], AGE],
   },
+  {
+    group: "cert-manager.io", version: "v1", kind: "CertificateRequest", resource: "certificaterequests", namespaced: true, shortNames: ["cr", "crs"], core: false,
+    columns: [["approved", "Approved", S, 0], ["ready", "Ready", S, 0], ["issuer", "Issuer", S, 1], AGE],
+  },
 ];
 
 const READ_VERBS = ["get", "list", "watch"];

@@ -64,6 +64,12 @@ type Manager interface {
 	// whenever a resource in the graph changes.
 	WatchGraph(ctx context.Context, req *ketuiv1.WatchGraphRequest) (<-chan *ketuiv1.Graph, error)
 
+	// WatchProblems sends every Problem in the Namespace Scope (cluster-scoped Nodes always
+	// included), ranked severity desc then most recent first, from the warm cache (it warms the
+	// Context like a Watch). The full list is sent at once, then again (debounced ≥500ms) only
+	// when it changed. Rules: technical-specs §6.6.
+	WatchProblems(ctx context.Context, req *ketuiv1.WatchProblemsRequest) (<-chan *ketuiv1.WatchProblemsResponse, error)
+
 	// Search matches resource names in the Context's already-warm cache (every running informer,
 	// events excluded), best first: exact > prefix > substring > subsequence (case-insensitive).
 	// Namespaced kinds are limited to req.Namespaces (empty = all). limit <= 0 means 50.

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Minus } from 'lucide-react'
 import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
 import { fitColumns, METRIC_WIDTH, specForColumn, STATUS_MIN, wantsGenericStatus, type ColSpec } from './fit'
 import { HealthDot } from '@/components/HealthDot'
@@ -45,12 +45,38 @@ export interface ResourceTableProps {
   focused: boolean
   sort: SortSpec
   onSort: (s: SortSpec) => void
-  onRowClick: (s: Summary, index: number) => void
+  onRowClick: (s: Summary, index: number, mods: RowClickMods) => void
   onRowActivate: (s: Summary, index: number) => void
   changed: Map<string, number>
   metrics?: { view: MetricsView; nodes: boolean }
   filter: string
   dimmed?: boolean
+  /** Row ids in the Pane's Selection (marked for bulk actions). Non-empty shows the marker column. */
+  marked?: ReadonlySet<string>
+}
+
+/** Modifier keys of a row click: Ctrl/⌘ toggles the row in the Selection, Shift extends a range. */
+export interface RowClickMods {
+  toggle: boolean
+  range: boolean
+}
+
+/** Width of the Selection marker column (px). */
+const MARK_COL = 14
+const NO_MARKS: ReadonlySet<string> = new Set()
+
+function Marker({ on, partial }: { on: boolean; partial?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-3 items-center justify-center rounded-[3px] border transition-colors',
+        on || partial ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong bg-bg',
+      )}
+    >
+      {on ? <Check className="size-2.5" strokeWidth={3.5} /> : partial ? <Minus className="size-2.5" strokeWidth={3.5} /> : null}
+    </span>
+  )
 }
 
 function uidOf(s: Summary) {
@@ -257,13 +283,17 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
     // `now` and metrics version are intentionally part of the deps to refresh cells.
   }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, scopeSet, now])
 
-  const fitted = useMemo(() => fitColumns(all.map((c) => c.spec), width, FIT), [all, width])
+  const marked = p.marked ?? NO_MARKS
+  const marking = marked.size > 0
+  const fitWidth = marking ? width - MARK_COL - FIT.gap : width
+  const fitted = useMemo(() => fitColumns(all.map((c) => c.spec), fitWidth, FIT), [all, fitWidth])
   const visibleKey = fitted.map((f) => f.id).join('|')
   const defs = useMemo(() => {
     const ids = new Set(visibleKey.split('|'))
     return all.filter((c) => ids.has(c.spec.id)).map((c) => c.def)
   }, [all, visibleKey])
-  const template = fitted.map((f) => `${f.width}px`).join(' ')
+  const template = (marking ? `${MARK_COL}px ` : '') + fitted.map((f) => `${f.width}px`).join(' ')
+  const allMarked = marking && p.rows.every((r) => marked.has(uidOf(r)))
 
   const table = useReactTable({
     data: p.rows,
@@ -294,6 +324,11 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         style={{ gridTemplateColumns: template, minWidth: '100%' }}
         role="row"
       >
+        {marking && (
+          <span className="flex items-center" title={`${marked.size} selected`}>
+            <Marker on={allMarked} partial={!allMarked} />
+          </span>
+        )}
         {headerGroup.headers.map((h) => {
           const m = h.column.columnDef.meta as ColMeta
           const active = p.sort.id === m.sortId
@@ -321,6 +356,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
           const s = row.original
           const id = row.id
           const selected = id === p.selectedUid
+          const isMarked = marking && marked.has(id)
           const changedAt = p.changed.get(id)
           const flash = changedAt !== undefined && now - changedAt < 1600 && Date.now() - changedAt < 1600
           const ns = s.ref?.namespace ?? ''
@@ -330,20 +366,31 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
               key={id}
               role="row"
               aria-selected={selected}
+              aria-checked={marking ? isMarked : undefined}
               data-row-uid={id}
+              data-marked={isMarked || undefined}
               className={cn(
                 'absolute top-0 left-0 grid w-full cursor-default items-center gap-x-3 pr-3 pl-3 text-sm',
-                selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : 'hover:bg-row-hover',
+                selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : isMarked ? 'bg-accent-soft' : 'hover:bg-row-hover',
+                selected && isMarked && 'shadow-[inset_0_0_0_100vmax_var(--accent-soft)]',
                 outOfScope && 'opacity-55',
               )}
               style={{ gridTemplateColumns: template, height: ROW_HEIGHT, transform: `translateY(${vi.start}px)` }}
               onMouseDown={(e) => {
-                if (e.button === 0) p.onRowClick(s, vi.index)
+                if (e.button !== 0) return
+                // Shift-click would otherwise select text.
+                if (e.shiftKey) e.preventDefault()
+                p.onRowClick(s, vi.index, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })
               }}
               onDoubleClick={() => p.onRowActivate(s, vi.index)}
             >
               {selected && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', p.focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
               {flash && <span key={changedAt} className="pointer-events-none absolute inset-0 animate-row-flash" />}
+              {marking && (
+                <span className="relative flex items-center">
+                  <Marker on={isMarked} />
+                </span>
+              )}
               {row.getVisibleCells().map((cell) => {
                 const m = cell.column.columnDef.meta as ColMeta
                 return (

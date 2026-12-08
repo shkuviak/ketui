@@ -29,6 +29,8 @@ export interface DockOpts {
   pod?: string
   /** Name typed in the Protected-Context confirmation (exec). */
   confirm?: string
+  /** Bulk logs: more pods / workloads interleaved with `target` (LogsRequest.refs). */
+  refs?: SelRef[]
 }
 
 export interface DockPane {

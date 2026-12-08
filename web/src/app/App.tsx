@@ -14,6 +14,7 @@ import { Dialogs } from '@/features/dialogs/Dialogs'
 import { ContextPicker, NamespacePicker, SortPicker } from '@/features/pickers/Pickers'
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
+import { toggleProblems } from '@/features/problems/problems'
 import { Kbd } from '@/components/ui/kbd'
 import { BackendOverlay } from './BackendOverlay'
 import { prefetchHeavyPanes } from '@/features/dock/loaders'
@@ -83,6 +84,15 @@ function GlobalKeys() {
     { keys: ['ctrl+k', 'meta+k'], description: 'Command Bar', group: 'Global', inInput: true, handler: () => ui.open({ type: 'command' }) },
     { keys: [':'], description: 'Command Bar (k9s style)', group: 'Global', handler: () => ui.open({ type: 'command' }) },
     { keys: ['?'], description: 'Keyboard shortcuts', group: 'Global', handler: () => ui.open({ type: 'help' }) },
+    {
+      keys: ['!'],
+      description: 'Problems view (again: back)',
+      group: 'Global',
+      handler: () => {
+        const id = useTabs.getState().activeId
+        if (id) toggleProblems(id)
+      },
+    },
     { keys: ['alt+t'], description: 'New Tab', group: 'Tabs', inInput: true, handler: () => ui.open({ type: 'context', mode: 'new-tab' }) },
     {
       keys: ['alt+w'],

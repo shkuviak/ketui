@@ -122,6 +122,9 @@ func (n node) unstructured() *unstructured.Unstructured {
 type relResult struct {
 	members []node
 	needs   []informerKey // informers the result depends on (to lease and wait for)
+	// soft are best-effort informers (metadata-only `owned` candidates): leased like needs, but
+	// their errors never become the stream's status, and one that failed counts as synced.
+	soft []informerKey
 }
 
 func (r *relResult) need(keys ...informerKey) { r.needs = append(r.needs, keys...) }
@@ -196,22 +199,27 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 			if ki == nil {
 				continue
 			}
-			r.need(informerKey{gvr: ki.gvr})
 			ons := ns
 			if !ki.kind.GetNamespaced() {
 				ons = ""
 			}
 			if n, ok := cs.findObject(ki.gvr, ons, o.Name, string(o.UID)); ok {
+				r.need(informerKey{gvr: ki.gvr})
 				r.members = append(r.members, n)
+				continue
 			}
+			if cs.listDenied(ki.gvr) {
+				// The owner's kind cannot be listed: one cached GET instead of an informer.
+				if n, ok := cs.getOwner(ctx, ki, ons, o.Name, string(o.UID)); ok {
+					r.members = append(r.members, n)
+				}
+				continue
+			}
+			r.need(informerKey{gvr: ki.gvr}) // a lazy full informer of the owner's kind
 		}
 
 	case relOwned:
-		for _, ci := range cs.allInformers() {
-			for _, obj := range ci.byIndex(idxOwnerUID, uid) {
-				r.add(ci, obj)
-			}
-		}
+		cs.evalOwned(ctx, &r, from, uid)
 
 	case relEvents:
 		evNS := ns

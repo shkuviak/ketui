@@ -39,6 +39,10 @@ type fakeManager struct {
 	// searchResults is returned by Search.
 	searchResults []*ketuiv1.Summary
 	lastSearch    *ketuiv1.SearchRequest
+	// problems is sent once by WatchProblems (or problemsErr returned).
+	problems     []*ketuiv1.Problem
+	problemsErr  error
+	lastProblems *ketuiv1.WatchProblemsRequest
 }
 
 var _ kube.Manager = (*fakeManager)(nil)
@@ -136,6 +140,21 @@ func (f *fakeManager) Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-c
 func (f *fakeManager) WatchGraph(ctx context.Context, _ *ketuiv1.WatchGraphRequest) (<-chan *ketuiv1.Graph, error) {
 	ch := make(chan *ketuiv1.Graph, 1)
 	ch <- &ketuiv1.Graph{RootUid: "root"}
+	go func() { <-ctx.Done(); close(ch) }()
+	return ch, nil
+}
+
+func (f *fakeManager) WatchProblems(ctx context.Context, req *ketuiv1.WatchProblemsRequest) (<-chan *ketuiv1.WatchProblemsResponse, error) {
+	f.mu.Lock()
+	f.lastProblems = req
+	ps := f.problems
+	err := f.problemsErr
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	ch := make(chan *ketuiv1.WatchProblemsResponse, 1)
+	ch <- &ketuiv1.WatchProblemsResponse{Problems: ps}
 	go func() { <-ctx.Done(); close(ch) }()
 	return ch, nil
 }

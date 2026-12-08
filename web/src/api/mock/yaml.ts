@@ -201,6 +201,17 @@ export function manifest(w: World, o: Obj): Record<string, unknown> {
       m.status = { conditions: [{ type: "Ready", status: c.ready ? "True" : "False", reason: c.ready ? "Ready" : "Issuing", message: c.message, lastTransitionTime: ts(o.created) }], ...(c.ready ? { notAfter: ts(new Date(Date.now() + 60 * 86_400_000)) } : {}) };
       break;
     }
+    case "CertificateRequest": {
+      const c = o.cert!;
+      m.spec = { issuerRef: { name: c.issuer, kind: "ClusterIssuer", group: "cert-manager.io" }, request: "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0K", usages: ["digital signature", "key encipherment"] };
+      m.status = {
+        conditions: [
+          { type: "Approved", status: "True", reason: "cert-manager.io", message: "Certificate request has been approved by cert-manager.io", lastTransitionTime: ts(o.created) },
+          { type: "Ready", status: c.ready ? "True" : "False", reason: c.ready ? "Issued" : "Failed", message: c.ready ? "Certificate fetched from issuer successfully" : c.message, lastTransitionTime: ts(o.created) },
+        ],
+      };
+      break;
+    }
   }
   return m;
 }

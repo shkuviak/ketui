@@ -178,6 +178,9 @@ The contract is `internal/kube/contract.go`.
 - **Lazy kinds** start `LazyKindDelayMs` after a Watch asks for them, and only if that Watch is still open. They stop `LazyKindIdle` seconds after their last Watch.
 - A Context goes **cold** `ContextIdle` seconds after its last Watch: all of its informers stop.
 - **Secrets**: a metadata-only informer (`metadatainformer`). Secret Summaries never contain data, and only `GetObject` fetches the full Secret, live.
+- **`owned` candidates** (§6.4): metadata-only lazy informers, keyed apart from a kind's full informer (both may run). They follow the lazy-kind rules (delay, idle stop, shared). Their Summaries are Generic Summaries built from metadata only (name, namespace, age, owners, labels; health UNSPECIFIED). They never feed a kind Watch, Search or `findObject`.
+- **Owner-kind map** (per Context, kept while the Context exists): every informer records, for each ownerReference it sees, owner `(group, Kind)` → the dependent's GVR.
+- **Denied lists**: a non-core informer whose list/watch is FORBIDDEN or NOT_FOUND marks its GVR denied for 10 minutes; a denied metadata candidate is stopped at once.
 - **Indexes** on every informer:
   - `owner-uid`
   - for pods: `node-name`, plus `volume:<kind>/<ns>/<name>` for every mounted ConfigMap, Secret or PVC
@@ -216,7 +219,7 @@ Health rules:
 | Name | Meaning |
 |---|---|
 | `owner` | ownerReferences, one level up |
-| `owned` | objects whose ownerReferences contain the uid (`owner-uid` index) |
+| `owned` | objects whose ownerReferences contain the uid (`owner-uid` index), in every running informer plus the `owned` candidates below |
 | `events` | events whose involved object has the uid |
 | `pods` | workloads: pods whose owner chain reaches the object (Deployment → RS → Pod, CronJob → Job → Pod)<br>Service: pods in the same namespace matching the selector<br>Node: `node-name` index<br>ConfigMap, Secret, PVC: `volume:` index |
 | `node` | a Pod's node |
@@ -226,14 +229,46 @@ Health rules:
 
 A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from` object or any candidate changes. It sends ADDED and DELETED events as members join or leave the set.
 
+**`owned` beyond the watched kinds** (`relations_owned.go`). Each evaluation from an object O of kind K, group G also leases metadata-only informers (§6.2) for up to **20 candidate kinds**:
+1. kinds the owner-kind map has seen owned by K (any group);
+2. if G is a custom group (contains a dot and doesn't end in `.k8s.io`, e.g. `cert-manager.io`, `cluster.x-k8s.io`): every kind of G.
+
+Skipped: kinds with a full informer (searched directly), core kinds, events, kinds without list+watch, cluster-scoped kinds when O is namespaced, and denied kinds. Candidates are best-effort: their errors never become the Watch's STATUS. The Watch sends ADDED for the members already known as soon as its own informers synced, more ADDED as candidates sync, and SYNCED once every candidate synced or failed. A member found by both a metadata and a full informer uses the full Summary; the switch is sent as MODIFIED.
+
+**`owner` through unwatched kinds**: the owner's kind (resolved from the ownerReference) gets a lazy full informer. If its list is denied, the owner is fetched with one GET instead, cached for 1 minute.
+
 ### 6.5 Graph
 - Breadth-first search from the root, to `depth` (default 2), through the relations `owner, owned, pods, services, node, configmaps, secrets, pvcs, pv`. Events are not included.
 - A node outside `namespaces` is still included, with `out_of_scope=true`.
 - Capped at 300 nodes.
+- `owned` expands through the metadata-only candidates of §6.4 too. The first graph is sent once the graph's own informers synced; nodes found through candidates arrive in later graphs as the candidates sync (the fingerprint also covers status, field count and detail, so a metadata Summary upgraded to a full one is resent).
 - **Redundant edges are pruned** after the search (`graph_prune.go`, mirrored in the mock). Traversal is unchanged, so pods are still reached directly and their Nodes and Services stay within depth 2.
   - A `pods` edge A–P is dropped when P's direct owner is in the graph, is not A, and is owned by A. Example: Deployment–Pod is dropped when Deployment–ReplicaSet–Pod is drawn.
   - A `configmaps`, `secrets` or `pvcs` edge from a non-Pod A to V is dropped when a Pod owned by A also links to V.
 - The Frontend grows the dock to at least 62% of the Tab height when a Graph Pane opens.
+
+### 6.6 Problems
+`Manager.WatchProblems` (`problems.go`, → `ResourceService.WatchProblems`, the Problems view, user-specs §15) evaluates rules over the **warm cache only** (the raw objects of the core informers and the events Summaries). It warms the Context like a Watch (one `acquire`), leases the events informers of `eventKeys(namespaces)` (per namespace on large clusters), and waits until the rule informers synced (or failed) before the first send.
+
+- **Stream**: the full ranked list at once; then, on any change of a rule kind or of events, again after a debounce of ≥500ms, and every 15s (time thresholds, event window). It is sent only when it changed (`proto.Equal`). Times come from the injectable clock.
+- **Scope**: namespaced objects in `namespaces` (empty = all); Nodes always; events whose namespace is in scope or whose involved object is cluster-scoped.
+- **Rank**: severity (ERROR first), then `since` most recent first, then kind, namespace, name, reason.
+- **One row per resource**: the first matching rule wins (errors before warnings, in the order below).
+
+| Kind | ERROR | WARNING |
+|---|---|---|
+| Pod (skipped when terminating or Succeeded) | phase Failed (reason = `status.reason`, e.g. Evicted)<br>a (init) container waiting with CrashLoopBackOff, ImagePullBackOff, ErrImagePull, ErrImageNeverPull, InvalidImageName, CreateContainerConfigError, CreateContainerError, RunContainerError<br>OOMKilled: current state, or last state finished ≤ 60 min ago | Pending and created > 5 min ago (reason `Unschedulable` from `PodScheduled=False`, else `Pending`)<br>`Restarting`: a container's last termination finished ≤ 15 min ago<br>`NotReady`: Running with `Ready≠True` for > 2 min (condition transition time) |
+| Deployment, StatefulSet, DaemonSet (desired: `spec.replicas` default 1; DaemonSet `desiredNumberScheduled`) | `Unavailable`: 0 ready with desired > 0 | `ProgressDeadlineExceeded` (Deployment `Progressing` condition)<br>`Degraded`: ready < desired for > 5 min |
+| Job | `Failed=True` (reason from the condition, e.g. BackoffLimitExceeded) | |
+| PersistentVolumeClaim | phase Lost | phase Pending, created > 2 min ago |
+| Node | `Ready≠True` → `NotReady` | MemoryPressure, DiskPressure, PIDPressure, NetworkUnavailable; `Unschedulable` (cordoned; since the taint's `timeAdded`) |
+| Event | | type Warning, last seen ≤ 60 min ago, grouped per (involved object uid, reason): count summed, message and `since` of the latest |
+
+- **Since**: from the object (condition transition, termination time, creation, taint time). Workloads have no reliable timestamp for "short of replicas", so the Manager remembers when it first saw each workload degraded (per Context, any stream; seeded by `Available=False`'s transition time; dropped when it recovers or after 2h unseen).
+- **Collapse**: an event group whose involved object (by uid, else kind/namespace/name) has a resource row is merged into that row: the row's `count` becomes the events' summed count, and the latest event message replaces the row's message when that one is weak (empty or synthetic, or the generic image pull back-off) and the event reason isn't generic (`BackOff`). Other event groups become WARNING rows whose Summary is the involved object's cached Summary, or a minimal one (ref only) when it isn't cached.
+- `count` is 1 for resource rows without events.
+
+The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake cluster; it remembers restart and not-ready times since the mock objects have no timestamps for them.
 
 ## 7. Ops (`internal/server`)
 
@@ -255,6 +290,8 @@ A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from`
 - **Restart**: patch `spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"]` with the current time (RFC3339).
 - **Describe**: `k8s.io/kubectl/pkg/describe`, falling back to YAML plus related events for kinds it doesn't support.
 - **Logs**: one `GetLogs` stream per (pod, container). Lines are batched for up to 50ms or 500 lines. A workload `ref` fans out to its pods through `Manager` (relation `pods`). Container `"*"` means every container.
+  - Bulk logs: `ref` plus `refs` (each a pod or a workload, same Context as `ref`; another Context → `InvalidArgument`) are resolved in order into one de-duplicated pod list, each workload expanding to its pods. Lines keep `pod` as the prefix.
+  - With a single ref its error is returned as before. With several, a ref that fails (not found, forbidden) becomes a `LogChunk.error` and the rest still stream; only when no pod is left does the call fail (`NotFound`).
 - **Metrics**: polls the `metrics.k8s.io` API every 15s for the namespaces in scope. If the API isn't there, the stream ends with `Unavailable` straight away.
 - **GetObject**:
   - strips `metadata.managedFields`
@@ -283,7 +320,7 @@ web/src/
   keys/                keyboard system: scoped keymaps (global, tab, pane, overlay), help registry
   components/ui/       shadcn components
   features/
-    tabs/ panes/ table/ graph/ logs/ terminal/ editor/ command-bar/ dialogs/ statusbar/ help/
+    tabs/ panes/ table/ graph/ logs/ terminal/ editor/ command-bar/ dialogs/ statusbar/ help/ problems/
   app/                 App shell, theme
 ```
 
@@ -294,6 +331,20 @@ web/src/
 - **Command Bar data source**: kinds (ListKinds), contexts, namespaces and commands are local; resources come from `ResourceService.Search` (Tab Context and Namespace Scope, `limit` 50), debounced 150ms and only for queries of 2+ characters that aren't k9s commands. Results are re-ranked with the other items client-side. The Command Bar opens no Watch streams.
 - **Shell**: the `s`/`S` actions and the terminal (also on Reconnect) call `CheckExec` before connecting the exec WebSocket (§4.3).
 - A stream that drops reconnects with backoff (0.5s up to 10s) and shows `reconnecting`. When the stream comes back, the Pane replaces its store with the new snapshot once `SYNCED` arrives.
+
+### 8.3.1 Selection model (bulk actions, user-specs §7.6)
+- Per Pane (`tabId|paneId`), runtime only, in `features/table/selection.ts`: `{content, marked: Set<rowId>, anchor, base}` with a pure reducer (`toggle`, `extend`, `all`, `clear`, `prune`, `content`). `rowId` = uid, else `ns/name` (same as the feed and the table).
+- `content` is the Pane's watch key. A different key clears the Selection. After each feed update (once synced), `prune` drops ids no longer in the feed, so live updates keep the Selection and deleted rows drop out.
+- `extend` marks `base ∪ rows[anchor..to]`, where `base` is the Selection before the range started, so a Shift-range can shrink again. The anchor is the last toggled row, or the cursor row.
+- Separate from the cursor row (`Tab.selection`). When nothing is marked, actions use the cursor row exactly as before.
+- Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `executeBulk`. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged. The summary toast comes from `bulkSummary`.
+- Bulk logs open one dock Logs pane with `target` = the first resource and `opts.refs` = the rest, sent as `LogsRequest.refs`.
+
+### 8.3.2 Problems view (`features/problems`, user-specs §15)
+- One `WatchProblems` stream per (Context, Namespace Scope), ref-counted and kept 20s after its last user (`store.ts`), shared by the status-bar badge and the view; it reconnects with backoff like a Pane.
+- The view is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "Problems"}` (`PROBLEMS`): it is saved in `ui_state_json` and pushed on the drill-in history like any kind, so `Esc` / `Backspace` / `!` go back. `TabView` renders `ProblemsPane` instead of a `ResourcePane` for it, opens no kind Watch, and takes the Layout of the **selected problem's resource kind**; `Tab.selection.primary` is that resource, so the Linked Panes (and the Containers pane, fed from the problem's Summary) follow it unchanged.
+- Rows are keyed by resource + reason (a resource can have several event problems). `Enter` = `drillIn` to the resource. Action keys call `runAction` with the problem's Summary.
+- Its own virtualised table (`ProblemsTable.tsx`, TanStack Virtual); columns drop by pane width (kind < 700px, count < 600px, namespace < 720px or single-namespace scope).
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts

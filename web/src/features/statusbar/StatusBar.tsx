@@ -8,6 +8,8 @@ import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { actionsFor } from '@/features/actions/actions'
 import { Kbd } from '@/components/ui/kbd'
 import { isMock } from '@/api/client'
+import { selectionKey, useMarkedCount } from '@/features/table/selection'
+import { ProblemsBadge } from '@/features/problems/ProblemsBadge'
 
 const statusText: Record<string, { label: string; cls: string; dot: string }> = {
   connecting: { label: 'connecting…', cls: 'text-fg-muted', dot: 'bg-unknown animate-pulse-soft' },
@@ -31,6 +33,7 @@ export function StatusBar() {
   const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab?.context))
   const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
   const st = usePaneStatus((s) => (tab ? s[tab.id] : undefined))
+  const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
   if (!tab) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
   const prot = !!ctx?.protected
   let s = statusText[st?.status ?? 'connecting']
@@ -64,6 +67,13 @@ export function StatusBar() {
         <span className="text-fg-subtle tabular-nums">
           {st.shown !== st.total ? `${st.shown.toLocaleString()}/${st.total.toLocaleString()}` : st.total.toLocaleString()} {shortKind(kinds, tab.primary.kind)}
         </span>
+      )}
+      <ProblemsBadge tab={tab} />
+      {marked > 0 && (
+        <>
+          <Sep />
+          <span className="shrink-0 rounded bg-accent-soft px-1.5 font-medium text-accent tabular-nums">{marked.toLocaleString()} selected</span>
+        </>
       )}
       {sel && (
         <>

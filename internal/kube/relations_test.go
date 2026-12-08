@@ -73,7 +73,7 @@ func evalWait(t *testing.T, cs *ctxState, gvr schema.GroupVersionResource, ns, n
 			t.Fatalf("from %s/%s not found", ns, name)
 		}
 		r := cs.evalRelation(context.Background(), from, rel)
-		leases.setDynamic(r.needs)
+		leases.setDynamic(r.needs, r.soft...)
 		if !leases.synced() {
 			return false
 		}

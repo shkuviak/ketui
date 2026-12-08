@@ -19,6 +19,8 @@ import { selectInTab, selFromSummary } from '@/features/actions/navigate'
 import { ACTIONS, runAction, type ActionId } from '@/features/actions/actions'
 import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
+import { openProblems } from '@/features/problems/problems'
+import { findProblemSummary } from '@/features/problems/store'
 
 const RECENT_KEY = 'ketui.recent'
 function loadRecents(): Recents {
@@ -72,7 +74,7 @@ function runOnSelection(id: ActionId) {
   const tab = activeTab()
   if (!tab) return
   const sel = tab.selection[tab.focus] ?? tab.selection.primary
-  const s = findSummaryInFeeds(sel?.uid)
+  const s = findSummaryInFeeds(sel?.uid) ?? findProblemSummary(sel?.uid)
   if (!s) {
     toast.message('Nothing selected')
     return
@@ -181,6 +183,7 @@ export function CommandBar() {
       cmd('theme-light', 'Theme: light', () => ui.setTheme('light'), ['theme light'], undefined, parsed.type === 'theme' && parsed.theme === 'light' ? 5000 : 0),
       cmd('theme-system', 'Theme: follow system', () => ui.setTheme('system'), ['theme system'], undefined, parsed.type === 'theme' && parsed.theme === 'system' ? 5000 : 0),
       cmd('back', 'Back', () => tabActions.back(tab.id), ['back', 'history'], 'Esc'),
+      cmd('problems', 'Problems: what is broken right now', () => openProblems(tab.id), ['problems', 'issues', 'errors', 'broken', 'health'], '!', /^problems?$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
     )
     for (const a of ACTIONS) {
       out.push(cmd(`action:${a.id}`, `${a.label} (selection)`, () => runOnSelection(a.id), [a.id, a.label.toLowerCase()], a.keys[0]))

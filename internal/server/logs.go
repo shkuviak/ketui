@@ -45,20 +45,27 @@ func (s *Server) Logs(ctx context.Context, req *connect.Request[ketuiv1.LogsRequ
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	var pods []podKey
-	if ref.GetKind().GetGroup() == "" && ref.GetKind().GetKind() == "Pod" {
-		pods = []podKey{{ref.GetNamespace(), ref.GetName()}}
-	} else {
-		pods, err = s.relatedPods(ctx, ref)
-		if err != nil {
-			return err
+	refs := append([]*ketuiv1.ResourceRef{ref}, req.Msg.GetRefs()...)
+	for _, r := range refs[1:] {
+		if r.GetName() == "" || (r.GetContext() != "" && r.GetContext() != ref.GetContext()) {
+			return invalidArg("every ref needs a name and the same context as `ref`")
 		}
 	}
+	items := make(chan logItem, 1024)
+	pods, srcErrs, err := s.logPods(ctx, ref.GetContext(), refs)
+	if err != nil {
+		return err
+	}
 	if len(pods) == 0 {
+		if len(srcErrs) > 0 {
+			return connect.NewError(connect.CodeNotFound, errors.New(strings.Join(srcErrs, "; ")))
+		}
 		return connect.NewError(connect.CodeNotFound, errors.New("no pods found"))
 	}
+	for _, e := range srcErrs {
+		items <- logItem{err: e}
+	}
 
-	items := make(chan logItem, 1024)
 	var wg sync.WaitGroup
 	for _, p := range pods {
 		containers, err := s.logContainers(ctx, cl, p, req.Msg.GetContainer())
@@ -82,6 +89,42 @@ func (s *Server) Logs(ctx context.Context, req *connect.Request[ketuiv1.LogsRequ
 		close(items)
 	}()
 	return batchLogs(ctx, items, stream.Send)
+}
+
+// logPods resolves refs (pods, or workloads expanded through the `pods` Relation) into a
+// de-duplicated pod list, in order. With a single ref its error is returned as is; with several,
+// a failing ref becomes a source error and the others still stream.
+func (s *Server) logPods(ctx context.Context, kctx string, refs []*ketuiv1.ResourceRef) ([]podKey, []string, error) {
+	seen := map[podKey]bool{}
+	var pods []podKey
+	var errs []string
+	for _, r := range refs {
+		var got []podKey
+		if r.GetKind().GetGroup() == "" && r.GetKind().GetKind() == "Pod" {
+			got = []podKey{{r.GetNamespace(), r.GetName()}}
+		} else {
+			rr := r
+			if rr.GetContext() == "" {
+				rr = &ketuiv1.ResourceRef{Context: kctx, Kind: r.GetKind(), Namespace: r.GetNamespace(), Name: r.GetName(), Uid: r.GetUid()}
+			}
+			var err error
+			got, err = s.relatedPods(ctx, rr)
+			if err != nil {
+				if len(refs) == 1 {
+					return nil, nil, err
+				}
+				errs = append(errs, fmt.Sprintf("%s/%s: %v", r.GetKind().GetKind(), r.GetName(), err))
+				continue
+			}
+		}
+		for _, p := range got {
+			if !seen[p] {
+				seen[p] = true
+				pods = append(pods, p)
+			}
+		}
+	}
+	return pods, errs, nil
 }
 
 // relatedPods lists the pods of a workload through the Manager's `pods` Relation (snapshot only).

@@ -47,7 +47,13 @@ A Pane that draws a resource and its Relations as a live graph of connected reso
 A named way to get from one resource to related resources, e.g. _owned-by_, _events-of_, _selected-by-service_, _mounts-configmap_.
 
 **Layout**
-The arrangement of the Primary Pane and its Linked Panes shown for a given resource kind.
+A named arrangement of Panes for one resource kind: the Primary Pane and Linked Panes placed in nested splits, each Pane showing a Pane View. Layouts are defined per kind, and a Tab can temporarily tweak the one it is using.
+
+**Layout Preset**
+One of several named Layouts for the same kind (for example "overview" and "debug"). The first is the default; you can switch between them in a Tab.
+
+**Pane View**
+What a Pane shows: a relation table, logs, YAML, describe, graph, metrics or a terminal.
 
 **Command Bar**
 A fuzzy palette that searches over both commands and resources. It also accepts k9s-style `:kind` commands.

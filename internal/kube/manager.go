@@ -28,6 +28,7 @@ type ctxState struct {
 	cl   *ctxClients // written under clMu and mu
 
 	kinds kindCache
+	owned ownedState // learned owner kinds, denied lists, owner GET cache (relations_owned.go)
 
 	mu           sync.Mutex
 	warm         bool
@@ -90,6 +91,9 @@ type manager struct {
 	closed   bool
 
 	stopWatch func()
+
+	// problemMem remembers since when a workload has been degraded (problems.go).
+	problemMem sync.Map
 }
 
 var _ Manager = (*manager)(nil)

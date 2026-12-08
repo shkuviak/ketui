@@ -99,7 +99,15 @@ const testCtx = "test"
 
 var (
 	gvrWidgets = schema.GroupVersionResource{Group: "example.com", Version: "v1", Resource: "widgets"}
+	// More custom kinds for `owned` candidates: gadgets and sprockets share Widget's group, things
+	// live in another group.
+	gvrGadgets   = schema.GroupVersionResource{Group: "example.com", Version: "v1", Resource: "gadgets"}
+	gvrSprockets = schema.GroupVersionResource{Group: "example.com", Version: "v1", Resource: "sprockets"}
+	gvrThings    = schema.GroupVersionResource{Group: "other.io", Version: "v1", Resource: "things"}
 )
+
+// extraCustomKinds are the custom kinds of the fake cluster besides Widget.
+var extraCustomKinds = map[schema.GroupVersionResource]string{gvrGadgets: "Gadget", gvrSprockets: "Sprocket", gvrThings: "Thing"}
 
 type fakeCluster struct {
 	dyn  *dynamicfake.FakeDynamicClient
@@ -111,6 +119,9 @@ func listKinds() map[schema.GroupVersionResource]string {
 	m := map[schema.GroupVersionResource]string{
 		gvrWidgets: "WidgetList",
 		gvrCRDs:    "CustomResourceDefinitionList",
+	}
+	for gvr, k := range extraCustomKinds {
+		m[gvr] = k + "List"
 	}
 	for _, b := range builtins {
 		m[b.gvr] = b.kind + "List"
@@ -134,6 +145,9 @@ func discoveryResources() []*metav1.APIResourceList {
 	}
 	add(gvrPods.GroupVersion(), metav1.APIResource{Name: "pods/log", Kind: "Pod", Namespaced: true, Verbs: metav1.Verbs{"get"}})
 	add(gvrWidgets.GroupVersion(), metav1.APIResource{Name: "widgets", Kind: "Widget", Namespaced: true, ShortNames: []string{"wd"}, Verbs: verbs})
+	for gvr, k := range extraCustomKinds {
+		add(gvr.GroupVersion(), metav1.APIResource{Name: gvr.Resource, Kind: k, Namespaced: true, Verbs: verbs})
+	}
 	add(gvrCRDs.GroupVersion(), metav1.APIResource{Name: "customresourcedefinitions", Kind: "CustomResourceDefinition", ShortNames: []string{"crd"}, Verbs: verbs})
 	var out []*metav1.APIResourceList
 	keys := make([]string, 0, len(byGV))
@@ -169,8 +183,8 @@ func widgetCRD() *unstructured.Unstructured {
 	}}
 }
 
-// newFakeCluster builds fake clients. Secrets go to the metadata client, everything else to
-// the dynamic client.
+// newFakeCluster builds fake clients. Secrets go to the metadata client only, everything else to
+// the dynamic client and (as metadata, for metadata-only `owned` candidates) the metadata client.
 func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 	t.Helper()
 	var dynObjs, metaObjs []runtime.Object
@@ -182,6 +196,7 @@ func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 			continue
 		}
 		dynObjs = append(dynObjs, u)
+		metaObjs = append(metaObjs, objectMeta(u))
 	}
 	ms := metadatafake.NewTestScheme()
 	if err := metav1.AddMetaToScheme(ms); err != nil {
@@ -196,7 +211,13 @@ func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 }
 
 func secretMeta(u *unstructured.Unstructured) *metav1.PartialObjectMetadata {
-	p := &metav1.PartialObjectMetadata{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}}
+	p := objectMeta(u)
+	p.APIVersion, p.Kind = "v1", "Secret"
+	return p
+}
+
+func objectMeta(u *unstructured.Unstructured) *metav1.PartialObjectMetadata {
+	p := &metav1.PartialObjectMetadata{TypeMeta: metav1.TypeMeta{APIVersion: u.GetAPIVersion(), Kind: u.GetKind()}}
 	p.Name, p.Namespace, p.UID, p.Labels = u.GetName(), u.GetNamespace(), u.GetUID(), u.GetLabels()
 	p.ResourceVersion = u.GetResourceVersion()
 	p.CreationTimestamp = u.GetCreationTimestamp()
@@ -327,6 +348,11 @@ func gvrOfKind(t *testing.T, gvk schema.GroupVersionKind) schema.GroupVersionRes
 	t.Helper()
 	if gvk.Kind == "Widget" {
 		return gvrWidgets
+	}
+	for gvr, k := range extraCustomKinds {
+		if k == gvk.Kind {
+			return gvr
+		}
 	}
 	if b := builtinByGVK(gvk); b != nil {
 		return b.gvr
@@ -482,6 +508,16 @@ func widget(meta metav1.ObjectMeta, ready string) *unstructured.Unstructured {
 	if ready != "" {
 		u.Object["status"] = map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": ready, "reason": "Because"}}}
 	}
+	return u
+}
+
+// customObj builds a custom resource of one of extraCustomKinds (or Widget) with a Ready condition.
+func customObj(gvr schema.GroupVersionResource, kind string, meta metav1.ObjectMeta, ready string) *unstructured.Unstructured {
+	u := widget(meta, ready)
+	u.SetAPIVersion(gvr.GroupVersion().String())
+	u.SetKind(kind)
+	u.SetLabels(meta.Labels)
+	delete(u.Object, "spec")
 	return u
 }
 
