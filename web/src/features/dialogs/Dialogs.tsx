@@ -1,20 +1,18 @@
 import { useCallback, useMemo, useState } from 'react'
-import { create } from '@bufbuild/protobuf'
 import { Command } from 'cmdk'
 import { RotateCcw, Scale, ShieldAlert, SquareTerminal, Trash2, ScrollText } from 'lucide-react'
-import { WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { Dialog, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { HealthDot } from '@/components/HealthDot'
-import { healthName, kindKey } from '@/lib/k8s'
+import { healthName } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
-import { feedKey, useFeed } from '@/store/feed'
+import { useFeed } from '@/store/feed'
 import { tabActions, type SelRef } from '@/store/tabs'
 import { ui, useUi, type Dialog as DialogState } from '@/store/ui'
 import { doDelete, doRestart, doScale } from '@/features/actions/actions'
 import { confirmationSatisfied, confirmNameFor, useProtection, type Protection } from '@/features/actions/protection'
-import { refFromSel } from '@/features/actions/navigate'
+import { workloadPodsFeed } from '@/features/logs/workloadLogs'
 
 function Target({ t, context, p }: { t: SelRef; context: string; p: Protection }) {
   return (
@@ -248,11 +246,7 @@ function ExecDialog({ d }: { d: Extract<DialogState, { type: 'exec' }> }) {
 }
 
 function LogsPodDialog({ d }: { d: Extract<DialogState, { type: 'logs-pod' }> }) {
-  const key = feedKey({ context: d.context, namespaces: [], selector: { related: { from: d.target.uid, kind: kindKey(d.target.kind), relation: 'pods' } } })
-  const make = useCallback(
-    () => create(WatchRequestSchema, { context: d.context, namespaces: [], selector: { case: 'related', value: { from: refFromSel(d.context, d.target), relation: 'pods' } } }),
-    [d.context, d.target],
-  )
+  const { key, make } = useMemo(() => workloadPodsFeed(d.context, d.target), [d.context, d.target])
   const feed = useFeed(key, make)
   const version = feed?.state.version
   const pods = useMemo(

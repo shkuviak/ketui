@@ -16,6 +16,7 @@ import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { Kbd } from '@/components/ui/kbd'
 import { BackendOverlay } from './BackendOverlay'
+import { prefetchHeavyPanes } from '@/features/dock/loaders'
 
 function useThemeClass() {
   const theme = useUi((s) => s.theme)
@@ -69,6 +70,7 @@ function useBoot() {
 
   useEffect(() => {
     if (!hydrated) return
+    prefetchHeavyPanes()
     return startStateSaver()
   }, [hydrated])
 

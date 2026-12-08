@@ -15,8 +15,42 @@
   --xy-controls-button-color-hover: var(--fg);
   --xy-controls-button-border-color: var(--border);
   --xy-controls-box-shadow: var(--shadow-pop);
+  --edge: color-mix(in oklab, var(--fg-subtle) 55%, var(--bg));
   background: var(--bg);
   font-family: var(--font-sans);
+}
+
+/* Edges follow elk's orthogonal routes (ElkEdge). */
+.ketui-flow .ketui-edge {
+  stroke: var(--edge);
+  stroke-width: 1.25;
+  transition: stroke 120ms, opacity 120ms;
+}
+
+.ketui-flow .ketui-edge-hot {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.ketui-flow .ketui-edge-faded {
+  opacity: 0.35;
+}
+
+/* Keep React Flow's attribution (we are not Pro subscribers), but quiet. */
+.ketui-flow .react-flow__attribution {
+  background: transparent;
+  padding: 0 6px 2px;
+  font-size: 9px;
+  opacity: 0.45;
+  transition: opacity 150ms;
+}
+
+.ketui-flow .react-flow__attribution:hover {
+  opacity: 0.9;
+}
+
+.ketui-flow .react-flow__attribution a {
+  color: var(--fg-subtle);
 }
 
 .ketui-flow .react-flow__node {
@@ -29,15 +63,6 @@
 
 .ketui-flow .react-flow__node:focus-visible {
   outline: none;
-}
-
-.ketui-flow .react-flow__edge-text {
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-
-.ketui-flow .react-flow__edge-textbg {
-  fill: var(--bg);
 }
 
 .ketui-flow .react-flow__controls {
