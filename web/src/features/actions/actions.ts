@@ -5,12 +5,15 @@ import { errorMessage } from '@/api/errors'
 import { hasLogs, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
-import { tabActions, type DockKind, type SelRef, type Tab } from '@/store/tabs'
+import { tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { refFromSel, selFromSummary } from './navigate'
 import { startShell } from '@/features/terminal/preflight'
-import { ensureWritable } from './protection'
+import { bulkConfirmName, ensureWritable, protectionOf } from './protection'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
+import { runBulk, type BulkItemState, type BulkResult } from './bulk'
+import { showBulkToast } from './bulkToast'
+import type { BulkMutation, BulkTarget } from '@/store/ui'
 
 export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
 
@@ -46,7 +49,7 @@ export function actionsFor(kind: KindId | undefined, readOnly: boolean): ActionD
   return ACTIONS.filter((a) => a.applies(kind) && !(readOnly && a.mutating))
 }
 
-function openDock(tab: Tab, type: DockKind, target: SelRef, opts = {}) {
+function openDock(tab: Tab, type: DockKind, target: SelRef, opts: DockOpts = {}) {
   tabActions.openDock(tab.id, { type, target, opts })
 }
 
@@ -139,4 +142,109 @@ export async function doRestart(context: string, target: SelRef, confirmName: st
     toast.error(`Restart ${label(target)} failed`, { description: errorMessage(e) })
     return false
   }
+}
+
+// ---------- bulk actions on a Selection (user-specs §7.6) ----------
+
+/**
+ * Actions that apply to every marked row. The others (y, e, d, g, Shell) stay
+ * single-target and use the cursor row.
+ */
+export const BULK_ACTION_IDS: ReadonlySet<ActionId> = new Set<ActionId>(['delete', 'restart', 'scale', 'logs', 'copy-name', 'copy-ref'])
+
+/** Bulk actions offered for a Selection: an action is offered when it applies to at least one marked row. */
+export function bulkActionsFor(kinds: KindId[], readOnly: boolean): ActionDef[] {
+  return ACTIONS.filter((a) => BULK_ACTION_IDS.has(a.id) && !(readOnly && a.mutating) && kinds.some((k) => a.applies(k)))
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** Runs a bulk action on the marked rows of a Pane. */
+export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
+  const sels = items.map(selFromSummary)
+  const def = ACTIONS.find((a) => a.id === id)
+  if (def?.mutating && !ensureWritable(tab.context)) return
+  const split = (ok: (k: KindId) => boolean) => {
+    const yes: Summary[] = []
+    const no: SelRef[] = []
+    items.forEach((s, i) => (ok(sels[i].kind) ? yes.push(s) : no.push(sels[i])))
+    return { yes, no }
+  }
+  switch (id) {
+    case 'delete':
+      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: 'delete', targets: sels.map((sel) => ({ sel })), skipped: [] })
+      return
+    case 'restart':
+    case 'scale': {
+      const { yes, no } = split(id === 'restart' ? isRestartable : isScalable)
+      if (!yes.length) {
+        toast.warning(`Nothing to ${id}`, {
+          description: id === 'restart' ? 'Only deployments, statefulsets and daemonsets can be restarted.' : 'Only deployments, statefulsets and replicasets can be scaled.',
+        })
+        return
+      }
+      const targets: BulkTarget[] = yes.map((s) => ({ sel: selFromSummary(s), replicas: s.detail.case === 'workload' ? s.detail.value.desired : undefined }))
+      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: id, targets, skipped: no })
+      return
+    }
+    case 'logs': {
+      const { yes, no } = split(hasLogs)
+      if (!yes.length) {
+        toast('No logs for the selection', { description: 'Logs need pods or workloads.' })
+        return
+      }
+      if (no.length) toast(`Skipped ${plural(no.length, 'resource')} without logs`, { description: no.map(label).join(', ') })
+      const [first, ...rest] = yes.map(selFromSummary)
+      openDock(tab, 'logs', first, rest.length ? { container: '', refs: rest } : { container: '' })
+      return
+    }
+    case 'copy-name': {
+      const text = sels.map((s) => s.name).join('\n')
+      void copyText(text).then((ok) => (ok ? toast.success(`Copied ${plural(sels.length, 'name')}`) : toast.error('Clipboard unavailable')))
+      return
+    }
+    case 'copy-ref': {
+      const kinds = useCluster.getState().kinds[tab.context] ?? []
+      const text = sels.map((s) => kubectlRef(kinds, refFromSel(tab.context, s))).join('\n')
+      void copyText(text).then((ok) => (ok ? toast.success(`Copied ${plural(sels.length, 'kubectl reference')}`) : toast.error('Clipboard unavailable')))
+      return
+    }
+    default:
+      // Single-target actions use the cursor row (handled by the caller).
+      return
+  }
+}
+
+const DONE: Record<BulkMutation, string> = { delete: 'Deleted', restart: 'Restarted', scale: 'Scaled' }
+
+/**
+ * Executes a confirmed bulk mutation, ≤ 4 requests at a time. In a Protected
+ * Context each request carries its own resource name as `confirm_name` (the
+ * user confirmed the whole batch with the `delete 5` phrase). Partial failures
+ * never abort the rest; a summary toast follows.
+ */
+export async function executeBulk(
+  context: string,
+  action: BulkMutation,
+  targets: BulkTarget[],
+  opts: { replicas?: number; onItem?: (index: number, state: BulkItemState, error?: string) => void; skipped?: number } = {},
+): Promise<BulkResult<SelRef>[]> {
+  const p = protectionOf(context)
+  const resources = api().resources
+  const results = await runBulk(
+    targets.map((t) => t.sel),
+    (sel) => {
+      const ref = refFromSel(context, sel)
+      const confirmName = bulkConfirmName(p, sel.name)
+      if (action === 'delete') return resources.delete({ ref, confirmName })
+      if (action === 'restart') return resources.restart({ ref, confirmName })
+      return resources.scale({ ref, replicas: opts.replicas ?? 0, confirmName })
+    },
+    { onItem: opts.onItem },
+  )
+  const extra = opts.skipped ? `${plural(opts.skipped, 'resource')} skipped (not ${action === 'restart' ? 'restartable' : 'scalable'}).` : undefined
+  showBulkToast(DONE[action], results, { extra, suffix: action === 'scale' ? ` to ${plural(opts.replicas ?? 0, 'replica')}` : '' })
+  return results
 }

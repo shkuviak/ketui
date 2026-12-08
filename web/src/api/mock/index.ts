@@ -22,10 +22,11 @@ import {
   type WatchEvent,
 } from "../../gen/ketui/v1/services_pb";
 import { KindRefSchema, MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
-import { isWorkload, listKinds, relationInfos, resolveKind } from "./kinds";
-import { LogGen, nano } from "./logs";
+import { listKinds, relationInfos, resolveKind } from "./kinds";
+import { LogGen, logPods, nano } from "./logs";
 import { buildGraph, related } from "./relations";
 import { searchWorld } from "./search";
+import { watchProblems } from "./problems";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
 import { Channel, guard, hashString, isBackendDown, latency, rng, setBackendDown, sleep } from "./util";
@@ -442,6 +443,15 @@ export function createMockTransport(): Transport {
         for await (const v of ch) yield v;
       },
 
+      async *watchProblems(req, ctx) {
+        guard();
+        const c = getCtx(req.context);
+        requireAuth(c);
+        warm(c);
+        await latency(ctx.signal);
+        yield* watchProblems(world(c), req.namespaces, ctx.signal);
+      },
+
       async getObject(req, ctx) {
         await latency(ctx.signal);
         const c = getCtx(req.ref?.context ?? "");
@@ -550,11 +560,8 @@ export function createMockTransport(): Transport {
         requireAuth(c);
         await latency(ctx.signal);
         const w = world(c);
-        const o = mustFind(w, req.ref);
-        let pods: Obj[];
-        if (o.kind === "Pod") pods = [o];
-        else if (isWorkload(o.kind) || o.kind === "Service") pods = related(w, o, "pods").filter((p) => !p.deleting);
-        else throw new ConnectError(`cannot get logs for ${o.kind}`, Code.InvalidArgument);
+        const { pods, errors, seed } = logPods([req.ref, ...req.refs], (r) => mustFind(w, r), (o) => related(w, o, "pods"));
+        for (const error of errors) yield { lines: [], error };
 
         const gens: LogGen[] = [];
         for (const p of pods) {
@@ -577,7 +584,7 @@ export function createMockTransport(): Transport {
           }
         }
         const tail = Number(req.tailLines) > 0 ? Number(req.tailLines) : 500;
-        const r = rng(hashString(o.uid));
+        const r = rng(hashString(seed));
         const mk = (g: LogGen, l: { text: string; time: Date }) => ({ pod: g.src.pod.name, container: g.src.container, text: l.text, timestamp: req.timestamps ? nano(l.time, r) : "" });
         type Line = ReturnType<typeof mk> & { t: number };
         const initial: Line[] = [];

@@ -1,4 +1,7 @@
 // Deterministic, realistic fake container logs.
+import { Code, ConnectError } from "@connectrpc/connect";
+import type { ResourceRef } from "../../gen/ketui/v1/types_pb";
+import { isWorkload } from "./kinds";
 import { hashString, rng } from "./util";
 import type { Obj } from "./world";
 
@@ -132,4 +135,42 @@ export class LogGen {
 /** RFC3339Nano from a Date. */
 export function nano(d: Date, r: () => number = Math.random): string {
   return d.toISOString().replace(/Z$/, `${String(Math.floor(r() * 1e6)).padStart(6, "0")}Z`);
+}
+
+/**
+ * Resolves a LogsRequest's `ref` + `refs` into de-duplicated pods (workloads and
+ * services expand to their pods), like the Backend. With one ref its error is
+ * thrown as is; with several, a failing ref becomes a source error and the rest
+ * still stream.
+ */
+export function logPods(
+  refs: (ResourceRef | undefined)[],
+  find: (r: ResourceRef | undefined) => Obj,
+  podsOf: (o: Obj) => Obj[],
+): { pods: Obj[]; errors: string[]; seed: string } {
+  const seen = new Set<string>();
+  const pods: Obj[] = [];
+  const errors: string[] = [];
+  let seed = "";
+  for (const r of refs) {
+    let got: Obj[];
+    try {
+      const o = find(r);
+      seed ||= o.uid;
+      if (o.kind === "Pod") got = [o];
+      else if (isWorkload(o.kind) || o.kind === "Service") got = podsOf(o).filter((p) => !p.deleting);
+      else throw new ConnectError(`cannot get logs for ${o.kind}`, Code.InvalidArgument);
+    } catch (e) {
+      if (refs.length === 1) throw e;
+      errors.push(`${r?.kind?.kind ?? "resource"}/${r?.name ?? ""}: ${e instanceof ConnectError ? e.rawMessage : String(e)}`);
+      continue;
+    }
+    for (const p of got) {
+      if (seen.has(p.uid)) continue;
+      seen.add(p.uid);
+      pods.push(p);
+    }
+  }
+  if (!pods.length && errors.length) throw new ConnectError(errors.join("; "), Code.NotFound);
+  return { pods, errors, seed };
 }

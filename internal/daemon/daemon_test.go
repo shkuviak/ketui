@@ -270,6 +270,9 @@ func (m *idleManager) Watch(context.Context, *ketuiv1.WatchRequest) (<-chan *ket
 func (m *idleManager) WatchGraph(context.Context, *ketuiv1.WatchGraphRequest) (<-chan *ketuiv1.Graph, error) {
 	return nil, errors.New("none")
 }
+func (m *idleManager) WatchProblems(context.Context, *ketuiv1.WatchProblemsRequest) (<-chan *ketuiv1.WatchProblemsResponse, error) {
+	return nil, errors.New("none")
+}
 func (m *idleManager) Summarize(string, any) (*ketuiv1.Summary, error) { return nil, nil }
 func (m *idleManager) ActiveContexts() []string {
 	m.mu.Lock()

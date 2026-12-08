@@ -40,10 +40,12 @@ type leaseSet struct {
 	mu    sync.Mutex
 	fixed map[informerKey]*cachedInformer
 	dyn   map[informerKey]*cachedInformer
+	soft  map[informerKey]bool // dynamic leases that are best-effort (see relResult.soft)
 }
 
 func newLeaseSet(cs *ctxState) *leaseSet {
-	return &leaseSet{cs: cs, fixed: map[informerKey]*cachedInformer{}, dyn: map[informerKey]*cachedInformer{}}
+	return &leaseSet{cs: cs, fixed: map[informerKey]*cachedInformer{}, dyn: map[informerKey]*cachedInformer{},
+		soft: map[informerKey]bool{}}
 }
 
 func (l *leaseSet) addFixed(ci *cachedInformer) {
@@ -56,14 +58,23 @@ func (l *leaseSet) addFixed(ci *cachedInformer) {
 	l.fixed[ci.key] = ci
 }
 
-// setDynamic leases keys (that are not fixed) and releases dynamic leases no longer needed.
-func (l *leaseSet) setDynamic(keys []informerKey) {
+// setDynamic leases keys and soft keys (that are not fixed) and releases dynamic leases no longer
+// needed. A key in both is hard.
+func (l *leaseSet) setDynamic(keys []informerKey, soft ...informerKey) {
 	want := map[informerKey]bool{}
-	for _, k := range keys {
+	for _, k := range soft {
 		want[k] = true
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.soft = map[informerKey]bool{}
+	for k := range want {
+		l.soft[k] = true
+	}
+	for _, k := range keys {
+		want[k] = true
+		delete(l.soft, k)
+	}
 	for k := range want {
 		if _, ok := l.fixed[k]; ok {
 			continue
@@ -102,12 +113,34 @@ func (l *leaseSet) has(k informerKey) bool {
 }
 
 func (l *leaseSet) synced() bool {
+	_, all := l.syncState()
+	return all
+}
+
+// syncState reports whether the hard leases synced, and whether every lease is done: soft
+// leases count as done once synced, failed (status set) or stopped.
+func (l *leaseSet) syncState() (hard, all bool) {
+	hard, all = true, true
 	for _, ci := range l.all() {
-		if !ci.isSynced() {
-			return false
+		if ci.isSynced() {
+			continue
 		}
+		if l.isSoft(ci.key) {
+			if ci.getStatus() == nil && !ci.isStopped() {
+				all = false
+			}
+			continue
+		}
+		hard, all = false, false
 	}
-	return true
+	return hard, all
+}
+
+func (l *leaseSet) isSoft(k informerKey) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, fixed := l.fixed[k]
+	return !fixed && l.soft[k]
 }
 
 var statusRank = map[ketuiv1.StreamStatus_Code]int{
@@ -121,6 +154,9 @@ var statusRank = map[ketuiv1.StreamStatus_Code]int{
 func (l *leaseSet) status() *ketuiv1.StreamStatus {
 	var worstSt *ketuiv1.StreamStatus
 	for _, ci := range l.all() {
+		if l.isSoft(ci.key) {
+			continue
+		}
 		if st := ci.getStatus(); st != nil && (worstSt == nil || statusRank[st.Code] > statusRank[worstSt.Code]) {
 			worstSt = st
 		}
@@ -243,7 +279,7 @@ func (s *stream) diff(next map[types.UID]*ketuiv1.Summary) bool {
 			added = append(added, cur)
 			s.sent[uid] = cur
 		case cur != nil && prev != nil:
-			if prev != cur && prev.ResourceVersion != cur.ResourceVersion {
+			if prev != cur && (prev.ResourceVersion != cur.ResourceVersion || summaryContentChanged(prev, cur)) {
 				modified = append(modified, cur)
 			}
 			s.sent[uid] = cur
@@ -534,25 +570,37 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 		}
 		s.extra = nil
 		r := s.cs.evalRelation(s.ctx, fromNode, rel)
-		s.leases.setDynamic(r.needs)
+		s.leases.setDynamic(r.needs, r.soft...)
 		for _, n := range r.members {
 			set[n.uid()] = n.sum
 		}
 		return set
 	}
+	nextOf := func(set map[types.UID]*ketuiv1.Summary) map[types.UID]*ketuiv1.Summary {
+		next := make(map[types.UID]*ketuiv1.Summary, len(set)+len(s.sent))
+		for uid := range s.sent {
+			next[uid] = nil
+		}
+		for uid, v := range set {
+			next[uid] = v
+		}
+		return next
+	}
+	// prepare sends members as soon as the hard needs synced (ADDED), and SYNCED once the soft
+	// ones (metadata-only `owned` candidates) synced or failed too.
 	prepare := func() bool {
 		set := compute()
-		if !s.leases.synced() {
+		hard, all := s.leases.syncState()
+		if !hard {
 			return false
 		}
 		if !s.emitStatus() {
 			return true // ctx done: loop ends on next select
 		}
-		list := make([]*ketuiv1.Summary, 0, len(set))
-		for _, v := range set {
-			list = append(list, v)
+		if !s.diff(nextOf(set)) || !all {
+			return false
 		}
-		return s.sendSnapshot(list)
+		return s.send(&ketuiv1.WatchEvent{Type: evSynced})
 	}
 	flush := func() bool {
 		s.mu.Lock()
@@ -562,14 +610,7 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 			return true
 		}
 		set := compute()
-		next := make(map[types.UID]*ketuiv1.Summary, len(set)+len(s.sent))
-		for uid := range s.sent {
-			next[uid] = nil
-		}
-		for uid, v := range set {
-			next[uid] = v
-		}
-		return s.emitStatus() && s.diff(next)
+		return s.emitStatus() && s.diff(nextOf(set))
 	}
 	s.loop(prepare, flush)
 }

@@ -244,6 +244,19 @@ class Builder {
     };
     this.w.add(o);
     if (!ready) this.w.event(o, "Warning", "Failed", `The certificate request has failed to complete and will be retried: ACME order failed for ${dnsNames[0]}`, { count: 3 });
+    // A custom resource owning a core kind and a CR of its own group (technical-specs §6.4 `owned`):
+    // the issued Secret (cert-manager's --enable-certificate-owner-ref) and the CertificateRequest.
+    const owner = { kind: "Certificate", name, uid: o.uid, controller: true };
+    const s = this.w.find("Secret", ns, secret);
+    if (s) {
+      this.w.remove(s); // re-index under its new owner
+      s.owners = [owner];
+      this.w.add(s);
+    }
+    const req = this.meta("CertificateRequest", ns, `${name}-1`, daysAgo(25), { "cert-manager.io/certificate-name": name });
+    req.owners = [owner];
+    req.cert = { ...o.cert };
+    this.w.add(req);
     return o;
   }
 

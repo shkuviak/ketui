@@ -22,6 +22,8 @@ export const MAX_LINES = 50_000
 
 export interface LogStreamOptions {
   ref: ResourceRef
+  /** More pods / workloads interleaved with `ref` (bulk logs). */
+  refs?: ResourceRef[]
   container: string
   previous: boolean
   /** Bump to force a fresh stream (Reconnect). */
@@ -72,14 +74,14 @@ export function useLogStream(opts: LogStreamOptions, key: string) {
     }
 
     const run = async () => {
-      const { ref, container, previous } = optsRef.current
+      const { ref, refs, container, previous } = optsRef.current
       let attempt = 0
       let first = true
       while (!signal.aborted) {
         setStatus(first ? 'connecting' : 'reconnecting')
         try {
           const stream = api().logs.logs(
-            { ref, container, follow: !previous, tailLines: 500n, previous, timestamps: true },
+            { ref, refs: refs ?? [], container, follow: !previous, tailLines: 500n, previous, timestamps: true },
             { signal },
           )
           let opened = false

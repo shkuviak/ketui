@@ -18,6 +18,16 @@ export type Dialog =
   | { type: 'exec'; tabId: string; context: string; target: SelRef; containers: string[]; chooseFirst: boolean }
   | { type: 'logs-pod'; tabId: string; context: string; target: SelRef }
   | { type: 'confirm-name'; tabId: string; context: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
+  | { type: 'bulk'; tabId: string; context: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
+
+/** Mutations that can run on a Selection (user-specs §7.6). */
+export type BulkMutation = 'delete' | 'restart' | 'scale'
+
+/** One resource of a bulk action; `replicas` is the current desired count (scale). */
+export interface BulkTarget {
+  sel: SelRef
+  replicas?: number
+}
 
 interface UiState {
   theme: Theme

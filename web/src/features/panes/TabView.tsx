@@ -16,6 +16,9 @@ import { Dock } from '@/features/dock/Dock'
 import { refFromSel, selFromSummary } from '@/features/actions/navigate'
 import { ContainersPane } from './ContainersPane'
 import { ResourcePane } from './ResourcePane'
+import { isProblems } from '@/features/problems/problems'
+import { ProblemsPane } from '@/features/problems/ProblemsPane'
+import { useProblems } from '@/features/problems/store'
 import type { FeedStatus } from '@/store/feedReducer'
 
 interface LinkedDef {
@@ -39,34 +42,39 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
 
   const findKind = useCallback((k: { group: string; kind: string } | undefined) => (k ? kinds?.find((x) => sameKind(x, k)) : undefined), [kinds])
   const primaryKind = findKind(tab.primary.kind)
+  // The Problems view replaces the Primary Pane; its selection drives the Linked Panes (features/problems).
+  const problemsMode = isProblems(tab.primary.kind)
 
   // ---------- Primary Pane ----------
   const primaryNs = tab.overrides['0']?.namespaces ?? tab.namespaces
-  const primaryKey = feedKey({ context: tab.context, namespaces: primaryNs, selector: { kind: kindKey(tab.primary.kind) } })
+  const primaryKey = problemsMode ? null : feedKey({ context: tab.context, namespaces: primaryNs, selector: { kind: kindKey(tab.primary.kind) } })
   const makePrimary = useCallback(
     () => create(WatchRequestSchema, { context: tab.context, namespaces: primaryNs, selector: { case: 'kind', value: { kind: toKindRef(tab.primary.kind) } } }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [primaryKey],
   )
   const primarySel = tab.selection.primary
-  const primaryItem = useFeedItem(primaryKey, makePrimary, primarySel?.uid)
+  const feedItem = useFeedItem(primaryKey, makePrimary, primarySel?.uid)
+  const problems = useProblems(problemsMode ? tab.context : null, tab.namespaces)
+  const primaryItem = problemsMode ? problems.problems.find((p) => p.summary?.ref?.uid === primarySel?.uid)?.summary : feedItem
 
   // ---------- Linked Panes ----------
-  const layout = layoutFor(layouts, tab.primary.kind)
+  const layoutKind = problemsMode ? primarySel?.kind : tab.primary.kind
+  const layout = layoutKind ? layoutFor(layouts, layoutKind) : undefined
   const linkedDefs: LinkedDef[] = useMemo(() => {
     const defs: LinkedDef[] = []
-    if (isPod(tab.primary.kind)) defs.push({ type: 'containers', relation: '', title: 'Containers', drivesNext: false })
+    if (isPod(layoutKind)) defs.push({ type: 'containers', relation: '', title: 'Containers', drivesNext: false })
     for (const p of layout?.panes ?? []) defs.push({ type: 'relation', relation: p.relation, title: p.title || p.relation, drivesNext: p.drivesNext })
     return defs
-  }, [layout, tab.primary.kind])
+  }, [layout, layoutKind])
 
   // Relations of the source kinds, for the Linked Panes' column definitions.
   const focusIdx = tab.focus.startsWith('linked:') ? Number(tab.focus.slice(7)) : 0
   const focusSel = focusIdx ? tab.selection[tab.focus] : undefined
   useEffect(() => {
-    void loadRelations(tab.primary.kind)
+    if (layoutKind) void loadRelations(layoutKind)
     if (focusSel) void loadRelations(focusSel.kind)
-  }, [tab.primary.kind, focusSel])
+  }, [layoutKind, focusSel])
 
   // Guard only: a pane whose Relation is known not to exist for the selected row's kind (e.g. `pv`
   // after selecting a Pod) keeps following the Primary Pane instead of erroring.
@@ -158,7 +166,9 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const showNs = (primaryKind?.namespaced ?? true) && primaryNs.length !== 1
   const layoutKey = kindKey(tab.primary.kind)
 
-  const primary = (
+  const primary = problemsMode ? (
+    <ProblemsPane tab={tab} focused={tab.focus === 'primary'} active={active} />
+  ) : (
     <ResourcePane
       tab={tab}
       paneId="primary"

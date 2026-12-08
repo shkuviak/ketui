@@ -128,6 +128,31 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 **US-7.4 Restart**: confirmation, then progress shows in the row's status.
 **US-7.5** Results show as toasts (success or error text from the cluster). Permission errors ("forbidden") are shown as they are, never swallowed.
 
+### 7.6 Bulk actions
+
+**US-7.6.1** I can mark several rows of a Pane, its **Selection**, and act on all of them at once:
+- `Space` marks / unmarks the cursor row and moves down
+- `Shift+↑/↓` and `Shift+click` extend a range from the last marked row
+- `Ctrl/⌘+click` marks / unmarks one row
+- `Ctrl+A` marks every row matching the current filter
+- `Esc` clears the Selection first; with nothing marked it keeps its usual meaning (clear filter, then back)
+
+**US-7.6.2** Marked rows are tinted and get a checkbox column. A bar under the Pane header reads `3 selected · Ctrl+D delete · r restart · l logs · s scale · c copy · Esc clear` (only the actions that apply), notes rows hidden by the filter, and the status bar shows the count.
+**US-7.6.3** The Selection survives live updates; rows deleted from the cluster drop out. It is cleared when the Pane shows something else (other kind, Relation source or namespace).
+**US-7.6.4** With a Selection, these keys act on every marked row:
+
+| Key | Bulk action |
+|---|---|
+| `Ctrl+D` | Delete: one dialog listing the resources (scrollable), with the result per item |
+| `r` | Rollout restart: workloads only; other marked rows are skipped, and the dialog says so |
+| `s` | Scale: workloads only; the same replica count for all |
+| `l` | Logs: pods and workloads interleaved in one Logs Pane, each line prefixed by its pod |
+| `c` / `Shift+C` | Copy the names / the `kubectl` references, one per line |
+
+`y`, `d`, `e`, `g` and Shell (`s` on a pod when nothing marked is scalable) stay single-target and use the cursor row. With nothing marked, every action applies to the cursor row as before.
+**US-7.6.5** Requests run in the Frontend, at most 4 at a time, with a progress bar. One failure never stops the rest. A summary toast follows, e.g. `Deleted 5 · 1 failed (forbidden: …)`, with a **Details** action listing each failure. If anything failed, the dialog stays open with the result per item.
+**US-7.6.6** In a Protected Context I type the action and the count, e.g. `delete 5` (the dialog shows exactly what to type), instead of one name. Each request is then sent with that resource's own name as its confirmation, so the Backend's rule is unchanged. In a read-only Context, bulk mutations show the read-only toast.
+
 ---
 
 ## 8. Logs
@@ -143,6 +168,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 
 **US-8.3** For a workload, `l` asks which pod, or "all pods", in which case lines are interleaved and prefixed by pod name.
 **US-8.4** Lines with ANSI colours are rendered in colour. Scrolling up pauses follow automatically, and `G` resumes it.
+**US-8.5** Logs of a **Selection** (US-7.6.4) interleave every marked pod and every pod of every marked workload in one Logs Pane. A pod reached twice is streamed once; a resource that fails (e.g. gone) shows as an inline notice while the others keep streaming.
 
 ---
 
@@ -193,13 +219,37 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 |---|---|
 | `Ctrl+K` / `:` | Command Bar |
 | `?` | Help overlay |
+| `!` | Problems view (again: back) (§15) |
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
 | `Tab` / `Shift+Tab` | Focus next / previous Pane |
 | `↑↓` / `j k` | Move selection |
 | `Enter` | Drill in |
-| `Esc` / `Backspace` | Back / close overlay / clear filter |
+| `Esc` / `Backspace` | Back / close overlay / clear filter (`Esc` clears the Selection first) |
+| `Space` / `Shift+↑↓` / `Ctrl+A` | Mark row / extend range / mark all filtered rows (§7.6) |
 | `/` | Filter the Pane |
 | `y d e l s r g c` | Actions (see §7) |
 | `Ctrl+D` | Delete |
+
+---
+
+## 15. Problems view
+
+The main question when something is wrong: **what is broken right now?** The Problems view answers it in one key, for the Tab's Context and **Namespace Scope**.
+
+**US-15.1** `!` opens the Problems view in the current Tab, as do `:problems` (or "problems") in the Command Bar and a click on the status-bar badge. It takes the place of the Primary Pane and is part of the drill-in history: `Esc` / `Backspace` (or `!` again) goes back to where I was. A Tab left on the Problems view reopens on it.
+
+**US-15.2** The status bar shows a badge with the number of errors and warnings in the Tab's scope, in their colours (`✖ 2  ▲ 5`). It is hidden when there are none, and updates live.
+
+**US-15.3** Each row is one **Problem**: severity icon, kind, namespace (when the scope has several), name, reason (red for errors, amber for warnings), message, since (how long ago it started, or was last seen) and count (for events: how many times). The selected problem's full message is shown below the table. Most severe first, then most recent; clicking a header sorts by it, `Shift+O` opens the sort picker, and `/` filters by name, namespace, kind, reason or message. Tables stay smooth with thousands of rows.
+
+**US-15.4** What counts as a Problem (see technical-specs §6.6):
+- **errors**: crashing or un-pullable pods (CrashLoopBackOff, ImagePullBackOff, ErrImagePull, CreateContainerConfigError…), pods killed for memory (OOMKilled) in the last hour, failed or evicted pods, workloads with no ready replica, failed Jobs, lost volume claims, NotReady nodes
+- **warnings**: pods pending for more than 5 minutes, running but not ready for more than 2 minutes, or restarted in the last 15 minutes; workloads short of ready replicas for more than 5 minutes or with a stuck rollout; claims pending for more than 2 minutes; nodes under memory/disk/PID pressure or cordoned; Warning events of the last hour, grouped per object and reason
+- a resource and its own warning events are one row, not several: a crashing pod's `BackOff` events are counted in its row, and a more useful event message (such as the image pull error) replaces a generic one.
+
+**US-15.5** Selecting a problem drives the Linked Panes with that resource's Layout (a pod shows its containers and events, a deployment its pods and events…), exactly as if I had selected it in a normal Primary Pane. `Enter` (or a double-click) jumps to the resource: the Primary Pane switches to its kind with the resource selected, and `Esc` comes back to the Problems view. The usual actions (`y d e l s r g c`, `Ctrl+D`) work on the selected problem's resource.
+
+**US-15.6** When there is nothing wrong, the view says so calmly: a check mark and "No problems in <scope>".
+

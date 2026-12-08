@@ -243,6 +243,14 @@ function build(w: World, o: Obj): Summary {
       Object.assign(fields, { ready: c.ready ? "True" : "False", secret: c.secret, issuer: c.issuer });
       break;
     }
+    case "CertificateRequest": {
+      // Generic Summary, like Certificate (cert holds the parent Certificate's data).
+      const c = o.cert!;
+      health = c.ready ? Health.OK : Health.ERROR;
+      status = c.ready ? "Ready" : "Failed";
+      Object.assign(fields, { approved: "True", ready: c.ready ? "True" : "False", issuer: c.issuer });
+      break;
+    }
   }
 
   return create(SummarySchema, {

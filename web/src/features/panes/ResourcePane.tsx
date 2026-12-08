@@ -12,7 +12,10 @@ import { isPod, kindKey, NODE, sameKind } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
-import { ACTIONS, actionsFor, runAction } from '@/features/actions/actions'
+import { ACTIONS, actionsFor, BULK_ACTION_IDS, bulkActionsFor, runAction, runBulkAction } from '@/features/actions/actions'
+import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
+import { SelectionBar } from '@/features/table/SelectionBar'
+import { toKindId } from '@/lib/k8s'
 import { selFromSummary } from '@/features/actions/navigate'
 import { useProtection } from '@/features/actions/protection'
 import { PaneHeader } from './PaneHeader'
@@ -135,6 +138,45 @@ export function ResourcePane(p: ResourcePaneProps) {
   const kindForActions = selectedRow?.ref?.kind ?? p.kind
   const actionDefs = useMemo(() => actionsFor(kindForActions ? { group: kindForActions.group, kind: kindForActions.kind } : undefined, false), [kindForActions])
 
+  // ---------- Selection (rows marked for bulk actions, user-specs §7.6) ----------
+  const selKey = selectionKey(tab.id, paneId)
+  const marked = useMarked(selKey)
+  const contentKey = p.placeholder ? null : p.watchKey
+  useEffect(() => {
+    // Other kind / relation / namespace: start over.
+    dispatchSelection(selKey, { type: 'content', content: contentKey })
+  }, [selKey, contentKey])
+  useEffect(() => {
+    // Live updates keep the Selection; rows deleted from the cluster drop out (once the snapshot is complete).
+    if (state && synced) dispatchSelection(selKey, { type: 'prune', exists: (id) => state.items.has(id) })
+  }, [selKey, state, synced, version])
+  const markedItems = useMemo(
+    () => (state ? [...marked].map((id) => state.items.get(id)).filter((x): x is Summary => !!x) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [marked, state, version],
+  )
+  const bulk = markedItems.length > 0
+  const bulkDefs = useMemo(
+    () => (bulk ? bulkActionsFor(markedItems.map((s) => toKindId(s.ref?.kind ?? { group: '', version: '', kind: '' })), false) : []),
+    [bulk, markedItems],
+  )
+  const hiddenMarked = useMemo(() => {
+    if (!bulk) return 0
+    let shown = 0
+    for (const r of rows) if (marked.has(rowId(r))) shown++
+    return markedItems.length - shown
+  }, [bulk, rows, marked, markedItems])
+  const ids = () => rows.map(rowId)
+  const extend = (delta: number) => {
+    if (!rows.length) return
+    const from = selIdx < 0 ? 0 : selIdx
+    const to = clamp(from + delta, 0, rows.length - 1)
+    dispatchSelection(selKey, { type: 'extend', rows: ids(), from: rowId(rows[from]), to: rowId(rows[to]) })
+    onSelect(selFromSummary(rows[to]))
+  }
+  const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
+  const singleDefs = bulk ? actionDefs.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : actionDefs
+
   const bindings: Array<BindingSpec | false> = [
     { keys: ['j', 'arrowdown'], description: 'Next row', group: 'Navigation', handler: () => move(1) },
     { keys: ['k', 'arrowup'], description: 'Previous row', group: 'Navigation', handler: () => move(-1) },
@@ -170,6 +212,35 @@ export function ResourcePane(p: ResourcePaneProps) {
       },
     },
     {
+      keys: [' '],
+      description: 'Mark / unmark row, then next',
+      group: 'Selection',
+      handler: () => {
+        if (!selectedRow) return
+        dispatchSelection(selKey, { type: 'toggle', id: rowId(selectedRow) })
+        move(1)
+      },
+    },
+    { keys: ['shift+arrowdown'], description: 'Extend the Selection down', group: 'Selection', handler: () => extend(1) },
+    { keys: ['shift+arrowup'], description: 'Extend the Selection up', group: 'Selection', handler: () => extend(-1) },
+    {
+      keys: ['ctrl+a', 'meta+a'],
+      description: 'Select all (filtered) rows',
+      group: 'Selection',
+      handler: () => dispatchSelection(selKey, { type: 'all', rows: ids() }),
+    },
+    {
+      // Registered after "Clear filter" so it wins: Esc clears the Selection first.
+      keys: ['escape'],
+      description: 'Clear the Selection',
+      group: 'Selection',
+      hidden: !bulk,
+      handler: () => {
+        if (!marked.size) return false
+        dispatchSelection(selKey, { type: 'clear' })
+      },
+    },
+    {
       keys: ['O'],
       description: 'Sort by…',
       group: 'Pane',
@@ -178,15 +249,24 @@ export function ResourcePane(p: ResourcePaneProps) {
         ui.open({ type: 'sort', paneKey: `${tab.id}|${sortKey}`, columns: cols })
       },
     },
-    ...actionDefs.map(
+    ...singleDefs.map(
       (a): BindingSpec => ({
         keys: a.keys,
-        description: a.label,
+        description: bulk ? `${a.label} (cursor row)` : a.label,
         group: 'Actions',
         hidden: protection.readOnly && a.mutating,
         handler: () => {
           if (selectedRow) runAction(a.id, tab, selectedRow)
         },
+      }),
+    ),
+    ...bulkDefs.map(
+      (a): BindingSpec => ({
+        keys: a.keys,
+        description: `${a.label} (${markedItems.length} selected)`,
+        group: 'Selection',
+        hidden: protection.readOnly && a.mutating,
+        handler: () => runBulkAction(a.id, tab, markedItems),
       }),
     ),
   ]
@@ -238,10 +318,13 @@ export function ResourcePane(p: ResourcePaneProps) {
         focused={p.focused}
         sort={sort}
         onSort={onSort}
-        onRowClick={(s) => {
+        onRowClick={(s, _i, mods) => {
           tabActions.focus(tab.id, paneId)
+          if (mods.toggle) dispatchSelection(selKey, { type: 'toggle', id: rowId(s) })
+          else if (mods.range && selectedRow) dispatchSelection(selKey, { type: 'extend', rows: ids(), from: rowId(selectedRow), to: rowId(s) })
           onSelect(selFromSummary(s))
         }}
+        marked={marked}
         onRowActivate={(s) => p.onActivate(s)}
         changed={state?.changed ?? emptyChanged}
         metrics={isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined}
@@ -272,6 +355,16 @@ export function ResourcePane(p: ResourcePaneProps) {
         onFilterDone={() => filterRef.current?.blur()}
         hints={paneId === 'primary' ? undefined : selectedRow && p.focused ? '↵ drill in' : undefined}
       />
+      {bulk && (
+        <SelectionBar
+          count={markedItems.length}
+          hidden={hiddenMarked}
+          actions={bulkDefs}
+          readOnly={protection.readOnly}
+          onAction={(id) => runBulkAction(id, tab, markedItems)}
+          onClear={() => dispatchSelection(selKey, { type: 'clear' })}
+        />
+      )}
       <div className="relative min-h-0 flex-1">{body}</div>
     </div>
   )

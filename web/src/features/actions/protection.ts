@@ -57,3 +57,23 @@ export function askConfirmName(tabId: string, context: string, target: SelRef, v
     ui.dialog({ type: 'confirm-name', tabId, context, target, verb, onConfirm: resolve, onCancel: () => resolve(null) })
   })
 }
+
+/**
+ * Bulk confirmation phrase in a Protected Context: the action and the count,
+ * e.g. `delete 5` (instead of one resource name).
+ */
+export function bulkPhrase(verb: string, count: number): string {
+  return `${verb.toLowerCase()} ${count}`
+}
+
+/** Bulk counterpart of `confirmationSatisfied`: the typed text must be exactly the phrase (surrounding spaces ignored). */
+export function bulkConfirmationSatisfied(p: Protection, verb: string, count: number, typed: string): boolean {
+  if (p.readOnly || count === 0) return false
+  if (!p.protected) return true
+  return typed.trim().replace(/\s+/g, ' ') === bulkPhrase(verb, count)
+}
+
+/** `confirm_name` for one item of a confirmed bulk action: that resource's name when Protected. */
+export function bulkConfirmName(p: Protection, name: string): string {
+  return p.protected ? name : ''
+}

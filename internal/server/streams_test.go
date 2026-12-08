@@ -220,3 +220,60 @@ func TestStateAndLayouts(t *testing.T) {
 		t.Fatalf("got %v", last)
 	}
 }
+
+func TestLogsMultipleRefs(t *testing.T) {
+	h := newHarness(t, harnessOpts{objs: []runtime.Object{testDeployment(), testPod("api-1", "main"), testPod("api-2", "main"), testPod("solo", "main")}})
+	pod := func(n string) *ketuiv1.Summary {
+		return &ketuiv1.Summary{Ref: &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: n}}
+	}
+	h.mgr.watchEvents = []*ketuiv1.WatchEvent{
+		{Type: ketuiv1.WatchEvent_TYPE_ADDED, Summaries: []*ketuiv1.Summary{pod("api-1"), pod("api-2")}},
+		{Type: ketuiv1.WatchEvent_TYPE_SYNCED},
+	}
+	podRef := func(n string) *ketuiv1.ResourceRef {
+		return &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: n}
+	}
+	c := ketuiv1connect.NewLogServiceClient(h.bearer(), h.http.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// api-1 is both listed directly and a pod of the deployment: it must stream once.
+	stream, err := c.Logs(ctx, connect.NewRequest(&ketuiv1.LogsRequest{
+		Ref:  podRef("api-1"),
+		Refs: []*ketuiv1.ResourceRef{deployRef("dev"), podRef("solo"), podRef("api-1")},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]int{}
+	for stream.Receive() {
+		for _, l := range stream.Msg().Lines {
+			lines[l.Pod]++
+		}
+	}
+	if stream.Err() != nil {
+		t.Fatal(stream.Err())
+	}
+	want := map[string]int{"api-1": 1, "api-2": 1, "solo": 1}
+	if len(lines) != len(want) {
+		t.Fatalf("lines per pod %v", lines)
+	}
+	for k, v := range want {
+		if lines[k] != v {
+			t.Fatalf("lines per pod %v", lines)
+		}
+	}
+
+	// A ref on another context is rejected.
+	stream, err = c.Logs(ctx, connect.NewRequest(&ketuiv1.LogsRequest{
+		Ref:  podRef("api-1"),
+		Refs: []*ketuiv1.ResourceRef{{Context: "prod-eu", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: "x"}},
+	}))
+	if err == nil {
+		for stream.Receive() {
+		}
+		err = stream.Err()
+	}
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("err = %v", err)
+	}
+}

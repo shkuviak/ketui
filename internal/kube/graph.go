@@ -23,8 +23,8 @@ const (
 var graphRelations = []string{relOwner, relOwned, relPods, relServices, relNode, relConfigMaps, relSecrets, relPVCs, relPV}
 
 // buildGraph runs the BFS from root up to depth. It also returns the informers the graph
-// depends on.
-func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namespaces []string) (*ketuiv1.Graph, []informerKey) {
+// depends on, and the best-effort ones (metadata-only `owned` candidates).
+func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namespaces []string) (*ketuiv1.Graph, []informerKey, []informerKey) {
 	if depth <= 0 {
 		depth = graphDefaultDepth
 	}
@@ -37,7 +37,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 	g := &ketuiv1.Graph{RootUid: string(root.uid())}
 	index := map[types.UID]bool{}
 	edges := map[[2]types.UID]bool{}
-	var needs []informerKey
+	var needs, soft []informerKey
 
 	addNode := func(n node, d int) bool {
 		if index[n.uid()] {
@@ -87,6 +87,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 			}
 			r := cs.evalRelation(ctx, it.n, rel)
 			needs = append(needs, r.needs...)
+			soft = append(soft, r.soft...)
 			for _, m := range r.members {
 				known := index[m.uid()]
 				if !addNode(m, it.d+1) {
@@ -100,7 +101,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 		}
 	}
 	pruneRedundantEdges(g)
-	return g, needs
+	return g, needs, soft
 }
 
 // graphFingerprint changes whenever anything visible in the graph changes.
@@ -108,7 +109,9 @@ func graphFingerprint(g *ketuiv1.Graph) string {
 	var parts []string
 	for _, n := range g.GetNodes() {
 		s := n.GetSummary()
-		parts = append(parts, fmt.Sprintf("n|%s|%s|%d|%v|%d", s.GetRef().GetUid(), s.GetResourceVersion(), s.GetHealth(), n.GetOutOfScope(), n.GetDepth()))
+		// Status, field count and detail catch a metadata-only Summary upgraded to a full one.
+		parts = append(parts, fmt.Sprintf("n|%s|%s|%d|%s|%d|%v|%v|%d", s.GetRef().GetUid(), s.GetResourceVersion(), s.GetHealth(),
+			s.GetStatus(), len(s.GetFields()), s.GetDetail() != nil, n.GetOutOfScope(), n.GetDepth()))
 	}
 	for _, e := range g.GetEdges() {
 		parts = append(parts, "e|"+e.GetFromUid()+"|"+e.GetToUid()+"|"+e.GetRelation())
@@ -174,8 +177,8 @@ func (m *manager) runGraph(ctx context.Context, cs *ctxState, ki *kindInfo, req 
 			leases.setDynamic(nil)
 			return &ketuiv1.Graph{RootUid: root.GetUid()}
 		}
-		g, needs := cs.buildGraph(ctx, rn, int(req.GetDepth()), req.GetNamespaces())
-		leases.setDynamic(needs)
+		g, needs, soft := cs.buildGraph(ctx, rn, int(req.GetDepth()), req.GetNamespaces())
+		leases.setDynamic(needs, soft...)
 		return g
 	}
 	send := func(g *ketuiv1.Graph) bool {
@@ -189,9 +192,11 @@ func (m *manager) runGraph(ctx context.Context, cs *ctxState, ki *kindInfo, req 
 
 	lastFP := ""
 	sentOnce := false
+	// The first graph goes out once the hard needs synced; members found through `owned`
+	// candidates (soft) arrive in later graphs as their informers sync.
 	tryInitial := func() bool {
 		g := build()
-		if !leases.synced() {
+		if hard, _ := leases.syncState(); !hard {
 			return true
 		}
 		sentOnce = true

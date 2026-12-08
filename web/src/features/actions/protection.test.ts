@@ -5,7 +5,7 @@ import { useCluster } from '@/store/cluster'
 import { useUi } from '@/store/ui'
 import { POD } from '@/lib/k8s'
 import { actionsFor } from './actions'
-import { askConfirmName, confirmationSatisfied, confirmNameFor, protectionOf } from './protection'
+import { askConfirmName, bulkConfirmationSatisfied, bulkConfirmName, bulkPhrase, confirmationSatisfied, confirmNameFor, protectionOf } from './protection'
 
 const target = { uid: 'u1', name: 'api-7f9c-x2', namespace: 'payments', kind: POD }
 
@@ -78,5 +78,29 @@ describe('actions per kind', () => {
     expect(dep.find((a) => a.keys.includes('s'))?.id).toBe('scale')
     expect(dep.find((a) => a.id === 'restart')).toBeDefined()
     expect(actionsFor({ group: '', kind: 'ConfigMap' }, false).find((a) => a.id === 'logs')).toBeUndefined()
+  })
+})
+
+describe('bulk confirmation phrase (US-7.6)', () => {
+  it('normal Context: no typing needed, confirm_name empty', () => {
+    const p = protectionOf('staging')
+    expect(bulkConfirmationSatisfied(p, 'delete', 5, '')).toBe(true)
+    expect(bulkConfirmName(p, 'api')).toBe('')
+  })
+
+  it('Protected Context: the action and count must be typed', () => {
+    const p = protectionOf('prod-eu')
+    expect(bulkPhrase('Delete', 5)).toBe('delete 5')
+    expect(bulkConfirmationSatisfied(p, 'delete', 5, '')).toBe(false)
+    expect(bulkConfirmationSatisfied(p, 'delete', 5, 'delete 4')).toBe(false)
+    expect(bulkConfirmationSatisfied(p, 'delete', 5, 'restart 5')).toBe(false)
+    expect(bulkConfirmationSatisfied(p, 'delete', 5, ' delete  5 ')).toBe(true)
+    // Each request still carries its own resource name.
+    expect(bulkConfirmName(p, 'api-7f9c-x2')).toBe('api-7f9c-x2')
+  })
+
+  it('read-only Context and empty selections never confirm', () => {
+    expect(bulkConfirmationSatisfied(protectionOf('prod-us'), 'delete', 2, 'delete 2')).toBe(false)
+    expect(bulkConfirmationSatisfied(protectionOf('staging'), 'delete', 0, '')).toBe(false)
   })
 })

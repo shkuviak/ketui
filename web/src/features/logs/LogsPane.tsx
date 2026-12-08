@@ -86,16 +86,20 @@ export default function LogsPane({ tab, pane, focused, visible, onClose }: DockP
     return refFromSel(context, pane.target)
   }, [context, pane.target, pane.opts.pod])
 
-  const streamKey = `${context}|${ref.namespace}|${ref.kind?.kind}|${ref.name}|${container}|${previous}|${nonce}`
-  const { lines, version, status, message, containers: seen, pods } = useLogStream({ ref, container, previous, nonce }, streamKey)
+  // Bulk logs (user-specs §7.6): more pods / workloads interleaved in one stream.
+  const extra = pane.opts.refs
+  const refs = useMemo(() => (extra ?? []).map((r) => refFromSel(context, r)), [context, extra])
+  const refsKey = refs.map((r) => `${r.namespace}/${r.kind?.kind}/${r.name}`).join(',')
+  const streamKey = `${context}|${ref.namespace}|${ref.kind?.kind}|${ref.name}|${refsKey}|${container}|${previous}|${nonce}`
+  const { lines, version, status, message, containers: seen, pods } = useLogStream({ ref, refs, container, previous, nonce }, streamKey)
   const declared = useContainerNames(context, pane)
   const containerList = useMemo(() => {
     const s = new Set([...declared, ...seen])
     return [...s]
   }, [declared, seen])
 
-  const multiPod = !isPod(pane.target.kind) && !pane.opts.pod
-  const showPod = multiPod && (pods.length > 1 || !isPod(pane.target.kind))
+  const multiPod = refs.length > 0 || (!isPod(pane.target.kind) && !pane.opts.pod)
+  const showPod = multiPod && (pods.length > 1 || !isPod(pane.target.kind) || refs.length > 0)
   const showContainer = container === '*'
 
   // ---------- search ----------
@@ -205,7 +209,7 @@ export default function LogsPane({ tab, pane, focused, visible, onClose }: DockP
     const blob = new Blob([plainText() + '\n'], { type: 'text/plain' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${pane.opts.pod ?? pane.target.name}${container && container !== '*' ? '-' + container : ''}${previous ? '-previous' : ''}.log`
+    a.download = `${pane.opts.pod ?? pane.target.name}${refs.length ? `-and-${refs.length}-more` : ''}${container && container !== '*' ? '-' + container : ''}${previous ? '-previous' : ''}.log`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
@@ -273,8 +277,11 @@ export default function LogsPane({ tab, pane, focused, visible, onClose }: DockP
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneToolbar>
         <div className="mr-1 flex min-w-0 items-center gap-1.5">
-          <span className="mono truncate text-fg">{pane.opts.pod ?? pane.target.name}</span>
-          {multiPod && <span className="rounded bg-bg-muted px-1 text-2xs text-fg-muted">all pods</span>}
+          <span className="mono truncate text-fg" title={refs.length ? [pane.target, ...(extra ?? [])].map((r) => `${r.kind.kind.toLowerCase()}/${r.name}`).join('\n') : undefined}>
+            {pane.opts.pod ?? pane.target.name}
+          </span>
+          {refs.length > 0 && <span className="shrink-0 rounded bg-accent-soft px-1 text-2xs font-medium text-accent">+{refs.length} more</span>}
+          {multiPod && <span className="shrink-0 rounded bg-bg-muted px-1 text-2xs text-fg-muted">{refs.length ? `${pods.length || '…'} pods interleaved` : 'all pods'}</span>}
           <div className="relative">
             <button
               type="button"

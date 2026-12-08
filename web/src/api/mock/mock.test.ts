@@ -94,6 +94,16 @@ describe("mock transport", () => {
     expect((await state.getState({})).uiStateJson).toBe('{"v":1}');
   });
 
+  it("follows owned from a custom resource to a core kind and a CR of its group", async () => {
+    const cert = create(ResourceRefSchema, { context: "staging", kind: { group: "cert-manager.io", kind: "Certificate" }, namespace: "payments", name: "api-tls" });
+    const { added } = await snapshot({ context: "staging", selector: { case: "related", value: { from: cert, relation: "owned" } } });
+    expect(added.map((s) => `${s.ref?.kind?.kind}/${s.ref?.name}`).sort()).toEqual(["CertificateRequest/api-tls-1", "Secret/api-tls"]);
+    for await (const g of resources.watchGraph({ root: cert, depth: 1, namespaces: ["payments"] })) {
+      expect(g.edges.filter((e) => e.relation === "owned").length).toBe(2);
+      break;
+    }
+  });
+
   it("emits live ADDED events on scale and builds a graph", async () => {
     const dep = create(ResourceRefSchema, { context: "dev-kind", kind: { group: "apps", kind: "Deployment" }, namespace: "demo", name: "echo" });
     const ac = new AbortController();

@@ -94,7 +94,8 @@ class PaneBoundary extends Component<{ children: ReactNode }, { error: Error | n
 
 function dockTitle(p: DockPane) {
   const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
-  return `${p.target.name}${extra}`
+  const more = p.type === 'logs' && p.opts.refs?.length ? ` +${p.opts.refs.length}` : ''
+  return `${p.target.name}${more}${extra}`
 }
 
 /** Bottom dock holding tool panes (logs, shell, graph, yaml, describe, edit) as mini-tabs. */

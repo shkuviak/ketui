@@ -21,10 +21,12 @@ import (
 const pollInterval = 50 * time.Millisecond
 
 // informerKey identifies one informer of a Context: a GVR, watched in all namespaces (ns == "")
-// or, for events on large clusters, in one namespace.
+// or, for events on large clusters, in one namespace. meta marks a metadata-only informer started
+// as an `owned` candidate (relations_owned.go); it coexists with a full informer of the same GVR.
 type informerKey struct {
-	gvr schema.GroupVersionResource
-	ns  string
+	gvr  schema.GroupVersionResource
+	ns   string
+	meta bool
 }
 
 // cachedInformer is one shared informer plus the Summaries of the objects it holds.
@@ -147,8 +149,8 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	ci.stopCh = make(chan struct{})
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
-	if ci.key.gvr == gvrSecrets && cl.meta != nil {
-		// Secrets: metadata only, never data.
+	if (ci.key.gvr == gvrSecrets || ci.key.meta) && cl.meta != nil {
+		// Secrets: metadata only, never data. `owned` candidates: metadata is all they need.
 		inf = metadatainformer.NewFilteredMetadataInformer(cl.meta, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
 	} else {
 		inf = dynamicinformer.NewFilteredDynamicInformer(cl.pub.Dynamic, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
@@ -218,6 +220,7 @@ func (ci *cachedInformer) onUpsert(old, obj any) {
 		return
 	}
 	uid := acc.GetUID()
+	ci.cs.learnOwnerKinds(ci.key.gvr, acc.GetOwnerReferences())
 	if old != nil {
 		if oacc, err := meta.Accessor(old); err == nil && oacc.GetResourceVersion() == acc.GetResourceVersion() {
 			if ci.summary(uid) != nil {
@@ -277,6 +280,24 @@ func (ci *cachedInformer) onWatchError(err error) {
 		return
 	}
 	ci.setStatus(st)
+	if !ci.core && (st.Code == ketuiv1.StreamStatus_CODE_FORBIDDEN || st.Code == ketuiv1.StreamStatus_CODE_NOT_FOUND) {
+		// Remember the denial so `owned`/`owner` stop asking for this kind for a while.
+		ci.cs.markListDenied(ci.key.gvr)
+		if ci.key.meta {
+			// A best-effort candidate: drop it now instead of letting the reflector retry.
+			go ci.cs.dropInformer(ci)
+		}
+	}
+}
+
+// dropInformer stops an informer and forgets it (its leases keep a stopped pointer).
+func (cs *ctxState) dropInformer(ci *cachedInformer) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.informers[ci.key] == ci {
+		delete(cs.informers, ci.key)
+	}
+	ci.stopLocked()
 }
 
 func (ci *cachedInformer) setStatus(st *ketuiv1.StreamStatus) {
@@ -620,25 +641,30 @@ func (cs *ctxState) releaseKey(ci *cachedInformer) {
 	})
 }
 
-// started returns the running informers of a GVR (several only for per-namespace events).
+// informersFor returns the running full informers of a GVR (several only for per-namespace
+// events). Metadata-only `owned` candidates are not included.
 func (cs *ctxState) informersFor(gvr schema.GroupVersionResource) []*cachedInformer {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	var out []*cachedInformer
 	for k, ci := range cs.informers {
-		if k.gvr == gvr && ci.started && !ci.stopped {
+		if k.gvr == gvr && !k.meta && ci.started && !ci.stopped {
 			out = append(out, ci)
 		}
 	}
 	return out
 }
 
-func (cs *ctxState) allInformers() []*cachedInformer {
+// allInformers returns every running full informer (metadata-only `owned` candidates excluded).
+func (cs *ctxState) allInformers() []*cachedInformer { return cs.runningInformers(false) }
+
+// runningInformers returns the running informers, with the metadata-only candidates if withMeta.
+func (cs *ctxState) runningInformers(withMeta bool) []*cachedInformer {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	out := make([]*cachedInformer, 0, len(cs.informers))
-	for _, ci := range cs.informers {
-		if ci.started && !ci.stopped {
+	for k, ci := range cs.informers {
+		if ci.started && !ci.stopped && (withMeta || !k.meta) {
 			out = append(out, ci)
 		}
 	}
