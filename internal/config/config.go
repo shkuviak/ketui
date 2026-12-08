@@ -1,0 +1,444 @@
+// Package config owns the user's files in $XDG_CONFIG_HOME/ketui: config.yaml (protection,
+// idle timeout), layouts.yaml (Layout overrides) and state.json (the Frontend's UI state).
+// Files are written atomically and reloaded live with fsnotify.
+package config
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/fsnotify/fsnotify"
+	"google.golang.org/protobuf/proto"
+	"sigs.k8s.io/yaml"
+
+	ketuiv1 "ketui/gen/ketui/v1"
+)
+
+const (
+	ConfigFile  = "config.yaml"
+	LayoutsFile = "layouts.yaml"
+	StateFile   = "state.json"
+
+	DefaultProtectPattern     = "prod"
+	DefaultContextIdleSeconds = 600
+)
+
+// Topic says which file a change notification is about. Topics are bit flags.
+type Topic int
+
+const (
+	TopicConfig Topic = 1 << iota
+	TopicLayouts
+	TopicState
+	TopicAll = TopicConfig | TopicLayouts | TopicState
+)
+
+// ContextSettings are the explicit per-Context settings in config.yaml.
+type ContextSettings struct {
+	Protected bool `json:"protected"`
+	ReadOnly  bool `json:"readOnly"`
+}
+
+// Config is the content of config.yaml.
+type Config struct {
+	// ProtectPattern is a regex matched against Context names; nil means the default ("prod").
+	// An explicit empty string disables pattern-based protection.
+	ProtectPattern     *string                    `json:"protectPattern,omitempty"`
+	ContextIdleSeconds int                        `json:"contextIdleSeconds,omitempty"`
+	Contexts           map[string]ContextSettings `json:"contexts,omitempty"`
+}
+
+// Dir returns the config directory: $XDG_CONFIG_HOME/ketui, falling back to ~/.config/ketui.
+func Dir() string {
+	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
+		return filepath.Join(x, "ketui")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return filepath.Join(os.TempDir(), "ketui-config")
+	}
+	return filepath.Join(home, ".config", "ketui")
+}
+
+// Store holds the loaded config, layouts and state. It is safe for concurrent use.
+type Store struct {
+	dir string
+	log *slog.Logger
+
+	mu        sync.RWMutex
+	cfg       Config
+	protectRe *regexp.Regexp
+	layouts   []*ketuiv1.Layout
+	uiState   string
+	// known holds the last content read from or written to each file, so that our own writes
+	// (and no-op touches) don't trigger reloads.
+	known map[string][]byte
+
+	writeMu sync.Mutex // serializes writes
+
+	subMu sync.Mutex
+	subs  map[chan struct{}]Topic
+
+	watcher *fsnotify.Watcher
+}
+
+// Open loads the files in dir (missing files mean defaults). Invalid files are an error; use
+// Watch afterwards for live reload. The directory is created (0700) if it doesn't exist.
+func Open(dir string, log *slog.Logger) (*Store, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	s := &Store{dir: dir, log: log, known: map[string][]byte{}, subs: map[chan struct{}]Topic{}}
+	s.setConfig(Config{})
+	s.layouts = BuiltinLayouts()
+	var errs []error
+	for _, f := range []string{ConfigFile, LayoutsFile, StateFile} {
+		if _, err := s.reload(f); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return s, errors.Join(errs...)
+}
+
+// Path returns the absolute path of one of the files.
+func (s *Store) Path(name string) string { return filepath.Join(s.dir, name) }
+
+// Config returns a copy of the current config.yaml content.
+func (s *Store) Config() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := s.cfg
+	c.Contexts = make(map[string]ContextSettings, len(s.cfg.Contexts))
+	for k, v := range s.cfg.Contexts {
+		c.Contexts[k] = v
+	}
+	return c
+}
+
+// ContextIdleSeconds returns the configured idle timeout (default 600).
+func (s *Store) ContextIdleSeconds() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.cfg.ContextIdleSeconds > 0 {
+		return s.cfg.ContextIdleSeconds
+	}
+	return DefaultContextIdleSeconds
+}
+
+// Protection returns whether a Context is Protected and/or read-only. Explicit entries override
+// protectPattern. A read-only Context is always reported as Protected too.
+func (s *Store) Protection(contextName string) (protected, readOnly bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if cs, ok := s.cfg.Contexts[contextName]; ok {
+		return cs.Protected || cs.ReadOnly, cs.ReadOnly
+	}
+	if s.protectRe != nil && s.protectRe.MatchString(contextName) {
+		return true, false
+	}
+	return false, false
+}
+
+// SetProtection stores an explicit entry for a Context in config.yaml.
+func (s *Store) SetProtection(contextName string, protected, readOnly bool) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	c := s.Config()
+	c.Contexts[contextName] = ContextSettings{Protected: protected || readOnly, ReadOnly: readOnly}
+	data, err := yaml.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if err := s.write(ConfigFile, data, 0o600); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.setConfigLocked(c)
+	s.mu.Unlock()
+	s.notify(TopicConfig)
+	return nil
+}
+
+// Layouts returns the merged Layouts (built-in plus layouts.yaml). The result is a deep copy.
+func (s *Store) Layouts() []*ketuiv1.Layout {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*ketuiv1.Layout, len(s.layouts))
+	for i, l := range s.layouts {
+		out[i] = proto.Clone(l).(*ketuiv1.Layout)
+	}
+	return out
+}
+
+// UIState returns the Frontend's opaque state string ("" if none saved).
+func (s *Store) UIState() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.uiState
+}
+
+type stateFile struct {
+	UI string `json:"ui"`
+}
+
+// SaveUIState writes state.json atomically.
+func (s *Store) SaveUIState(ui string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	data, err := json.Marshal(stateFile{UI: ui})
+	if err != nil {
+		return err
+	}
+	if err := s.write(StateFile, data, 0o600); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	changed := s.uiState != ui
+	s.uiState = ui
+	s.mu.Unlock()
+	if changed {
+		s.notify(TopicState)
+	}
+	return nil
+}
+
+// Subscribe returns a channel that receives a value whenever one of the topics changes.
+// Notifications are coalesced (buffer of 1). The channel is closed when ctx is done.
+func (s *Store) Subscribe(ctx context.Context, topics Topic) <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	s.subMu.Lock()
+	s.subs[ch] = topics
+	s.subMu.Unlock()
+	go func() {
+		<-ctx.Done()
+		s.subMu.Lock()
+		delete(s.subs, ch)
+		close(ch)
+		s.subMu.Unlock()
+	}()
+	return ch
+}
+
+func (s *Store) notify(t Topic) {
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+	for ch, topics := range s.subs {
+		if topics&t == 0 {
+			continue
+		}
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Watch starts watching the directory and reloading files as they change, until ctx is done.
+func (s *Store) Watch(ctx context.Context) error {
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		return err
+	}
+	if err := w.Add(s.dir); err != nil {
+		_ = w.Close()
+		return err
+	}
+	go s.watchLoop(ctx, w)
+	return nil
+}
+
+func (s *Store) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
+	defer w.Close()
+	const debounce = 100 * time.Millisecond
+	pending := map[string]bool{}
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-w.Events:
+			if !ok {
+				return
+			}
+			name := filepath.Base(ev.Name)
+			switch name {
+			case ConfigFile, LayoutsFile, StateFile:
+				pending[name] = true
+				timer.Reset(debounce)
+			}
+		case err, ok := <-w.Errors:
+			if !ok {
+				return
+			}
+			s.log.Warn("config watcher error", "err", err)
+		case <-timer.C:
+			var changed Topic
+			for name := range pending {
+				t, err := s.reload(name)
+				if err != nil {
+					s.log.Warn("config reload failed; keeping previous", "file", name, "err", err)
+					continue
+				}
+				changed |= t
+			}
+			pending = map[string]bool{}
+			if changed != 0 {
+				s.notify(changed)
+			}
+		}
+	}
+}
+
+// reload reads one file and applies it. It returns the topic if the content changed.
+func (s *Store) reload(name string) (Topic, error) {
+	data, err := os.ReadFile(s.Path(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		data, err = nil, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	s.mu.RLock()
+	prev, seen := s.known[name]
+	s.mu.RUnlock()
+	if seen && bytes.Equal(prev, data) {
+		return 0, nil
+	}
+	switch name {
+	case ConfigFile:
+		var c Config
+		if err := yaml.UnmarshalStrict(data, &c); err != nil {
+			return 0, fmt.Errorf("%s: %w", name, err)
+		}
+		re, err := compilePattern(c)
+		if err != nil {
+			return 0, err
+		}
+		s.mu.Lock()
+		s.cfg, s.protectRe = normalize(c), re
+		s.known[name] = data
+		s.mu.Unlock()
+		return TopicConfig, nil
+	case LayoutsFile:
+		user, err := parseLayouts(data)
+		if err != nil {
+			return 0, err
+		}
+		s.mu.Lock()
+		s.layouts = MergeLayouts(BuiltinLayouts(), user)
+		s.known[name] = data
+		s.mu.Unlock()
+		return TopicLayouts, nil
+	case StateFile:
+		var st stateFile
+		if len(bytes.TrimSpace(data)) > 0 {
+			if err := json.Unmarshal(data, &st); err != nil {
+				return 0, fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		s.mu.Lock()
+		s.uiState = st.UI
+		s.known[name] = data
+		s.mu.Unlock()
+		return TopicState, nil
+	}
+	return 0, nil
+}
+
+func compilePattern(c Config) (*regexp.Regexp, error) {
+	p := DefaultProtectPattern
+	if c.ProtectPattern != nil {
+		p = *c.ProtectPattern
+	}
+	if p == "" {
+		return nil, nil
+	}
+	re, err := regexp.Compile(p)
+	if err != nil {
+		return nil, fmt.Errorf("%s: protectPattern: %w", ConfigFile, err)
+	}
+	return re, nil
+}
+
+func normalize(c Config) Config {
+	if c.Contexts == nil {
+		c.Contexts = map[string]ContextSettings{}
+	}
+	return c
+}
+
+func (s *Store) setConfig(c Config) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.setConfigLocked(c)
+}
+
+func (s *Store) setConfigLocked(c Config) {
+	re, err := compilePattern(c)
+	if err != nil {
+		re = regexp.MustCompile(DefaultProtectPattern)
+	}
+	s.cfg, s.protectRe = normalize(c), re
+}
+
+// write writes a file atomically (temp file + rename) and records its content as known.
+func (s *Store) write(name string, data []byte, perm os.FileMode) error {
+	if err := WriteFileAtomic(s.Path(name), data, perm); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.known[name] = append([]byte(nil), data...)
+	s.mu.Unlock()
+	return nil
+}
+
+// WriteFileAtomic writes data to a temp file in the same directory, fsyncs it and renames it over
+// path.
+func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}

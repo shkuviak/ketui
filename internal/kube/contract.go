@@ -1,0 +1,87 @@
+// Package kube holds everything that talks to Kubernetes clusters: per-Context clients,
+// the shared watch-based cache, Summaries, Relations and graphs.
+//
+// This file is the CONTRACT between internal/kube (cluster logic) and internal/server
+// (Connect handlers, ops, lifecycle). Change it only together with both sides.
+package kube
+
+import (
+	"context"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+
+	ketuiv1 "ketui/gen/ketui/v1"
+)
+
+// Clients gives access to one Context's API clients. All of them share the Context's client-side
+// rate limiter (QPS/Burst set by Manager), so internal/server must use these clients and never
+// build its own from kubeconfig.
+type Clients struct {
+	Context    string
+	Config     *rest.Config // for SPDY exec / port-forward
+	Typed      kubernetes.Interface
+	Dynamic    dynamic.Interface
+	Discovery  discovery.CachedDiscoveryInterface
+}
+
+// ContextEvent tells listeners that the kubeconfig or a connection state changed.
+// Listeners re-read Manager.Contexts().
+type ContextEvent struct{}
+
+// Manager is the Backend's cluster engine. One instance per Backend process.
+// Every method is safe for concurrent use.
+type Manager interface {
+	// Contexts lists kubeconfig contexts with their ConnectionState. Protected/ReadOnly are NOT
+	// filled here (internal/config owns them); internal/server merges them in.
+	Contexts() []*ketuiv1.ContextInfo
+	// SubscribeContexts sends a value whenever kubeconfig is reloaded or a connection state
+	// changes. The channel is closed when ctx is done.
+	SubscribeContexts(ctx context.Context) <-chan ContextEvent
+
+	// Clients returns the rate-limited clients of a Context, building them on first use.
+	Clients(contextName string) (*Clients, error)
+
+	// Kinds lists the Context's kinds from discovery, with Column definitions filled in
+	// (typed columns for known kinds, additionalPrinterColumns for custom resources).
+	Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kind, error)
+	// ResolveKind fills in the version/resource of a KindRef (preferred version if Version is empty).
+	ResolveKind(ctx context.Context, contextName string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error)
+
+	// Relations lists the Relations that apply to a kind.
+	Relations(k *ketuiv1.KindRef) []*ketuiv1.RelationInfo
+
+	// Watch serves one Pane. It sends ADDED events for the current snapshot (batched), then
+	// one SYNCED event, then changes as they happen (batched ≤100ms). STATUS events report
+	// forbidden/reconnecting/etc. The channel is closed when ctx is done or on a fatal error
+	// (sent as STATUS first). It uses the shared cache; it never starts its own informer.
+	Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-chan *ketuiv1.WatchEvent, error)
+
+	// WatchGraph sends the full graph around the root at once, then again (debounced ≥250ms)
+	// whenever a resource in the graph changes.
+	WatchGraph(ctx context.Context, req *ketuiv1.WatchGraphRequest) (<-chan *ketuiv1.Graph, error)
+
+	// Summarize turns any object (typed or unstructured) into a Summary. Exposed for ops/tests.
+	Summarize(contextName string, obj any) (*ketuiv1.Summary, error)
+
+	// ActiveContexts returns the Contexts that are currently warm (have running informers).
+	// The lifecycle code exits the process once this is empty and no clients are connected.
+	ActiveContexts() []string
+
+	// Close stops every informer.
+	Close()
+}
+
+// Options configures NewManager (implemented in manager.go).
+type Options struct {
+	Kubeconfig        string  // "" = default loading rules ($KUBECONFIG, ~/.kube/config)
+	QPS               float32 // per Context; default 20
+	Burst             int     // per Context; default 40
+	ContextIdle       int     // seconds without any Watch on a Context before its informers stop; default 600
+	LazyKindIdle      int     // seconds without any Watch on a lazy kind before its informer stops; default 120
+	LazyKindDelayMs   int     // delay before starting a lazy informer for a new Watch; default 300
+	LargeClusterPods  int     // above this many pods, events are watched per namespace; default 5000
+}

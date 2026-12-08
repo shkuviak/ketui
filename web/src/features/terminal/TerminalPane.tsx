@@ -1,0 +1,240 @@
+import { useEffect, useRef, useState } from 'react'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import { RotateCcw, SquareTerminal, X } from 'lucide-react'
+import { dockScope, type DockPaneProps } from '@/features/dock/types'
+import { useProtection } from '@/features/actions/protection'
+import { PaneToolbar, StatusDot, ToolbarButton, ToolbarSep } from '@/features/logs/toolbar'
+import { LEVEL, useKeys, useScope } from '@/keys/keys'
+import { tabActions } from '@/store/tabs'
+import { resolvedDark, useUi } from '@/store/ui'
+import { Kbd } from '@/components/ui/kbd'
+import type { ExecConnection, ExecParams, ExecStatus } from './execSocket'
+import { openExec } from './openExec'
+import { xtermThemeFromCss } from './theme'
+
+type ConnState = 'connecting' | 'open' | 'ended'
+
+function endLine(s: ExecStatus | null, reason: string): string {
+  // exitCode -1 = the Backend refused or failed the session (read-only, confirmation required, …).
+  if (s?.exitCode === -1) return `\r\n\x1b[31m[session failed: ${s.error || reason || 'error'}]\x1b[0m\r\n`
+  const parts: string[] = []
+  if (s?.exitCode !== undefined) parts.push(`exit code ${s.exitCode}`)
+  if (s?.error) parts.push(s.error)
+  else if (reason) parts.push(reason)
+  return `\r\n\x1b[2m[session ended${parts.length ? ': ' + parts.join(' · ') : ''}]\x1b[0m\r\n`
+}
+
+export default function TerminalPane({ tab, pane, focused, visible, onClose }: DockPaneProps) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const termRef = useRef<Terminal | null>(null)
+  const fitRef = useRef<FitAddon | null>(null)
+  const connRef = useRef<ExecConnection | null>(null)
+  const [state, setState] = useState<ConnState>('connecting')
+  const [endInfo, setEndInfo] = useState('')
+  const [nonce, setNonce] = useState(0)
+  const theme = useUi((s) => s.theme)
+  const protection = useProtection(tab.context)
+  const scope = dockScope(pane)
+
+  const params: ExecParams = {
+    context: tab.context,
+    namespace: pane.target.namespace,
+    pod: pane.target.name,
+    container: pane.opts.container,
+    command: pane.opts.command,
+    confirm: pane.opts.confirm,
+  }
+  const paramsRef = useRef(params)
+  paramsRef.current = params
+
+  // ---------- terminal instance (lives as long as the pane) ----------
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const term = new Terminal({
+      fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace",
+      fontSize: 12.5,
+      lineHeight: 1.2,
+      cursorBlink: true,
+      scrollback: 10_000,
+      allowProposedApi: false,
+      theme: xtermThemeFromCss(resolvedDark(useUi.getState().theme)),
+    })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(host)
+    termRef.current = term
+    fitRef.current = fit
+
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true
+      const mod = e.ctrlKey || e.metaKey
+      // App shortcuts: Command Bar and Alt-combos (tab switching, Alt+Q) belong to the app.
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') return false
+      if (e.altKey) return false
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyC') {
+        const sel = term.getSelection()
+        if (sel) void navigator.clipboard?.writeText(sel)
+        e.preventDefault()
+        return false
+      }
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyV') {
+        void navigator.clipboard?.readText().then((t) => t && term.paste(t))
+        e.preventDefault()
+        return false
+      }
+      return true
+    })
+    const dataSub = term.onData((d) => connRef.current?.send(d))
+    const resizeSub = term.onResize(({ cols, rows }) => connRef.current?.resize(cols, rows))
+    const onFocus = () => tabActions.focus(tab.id, 'dock')
+    term.textarea?.addEventListener('focus', onFocus)
+
+    const ro = new ResizeObserver(() => {
+      if (host.clientWidth > 0 && host.clientHeight > 0) {
+        try {
+          fit.fit()
+        } catch {
+          /* not yet laid out */
+        }
+      }
+    })
+    ro.observe(host)
+    return () => {
+      ro.disconnect()
+      term.textarea?.removeEventListener('focus', onFocus)
+      dataSub.dispose()
+      resizeSub.dispose()
+      term.dispose()
+      termRef.current = null
+      fitRef.current = null
+    }
+  }, [tab.id])
+
+  // ---------- connection (re-created on Reconnect) ----------
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    if (nonce > 0) term.write('\r\n\x1b[2m[reconnecting…]\x1b[0m\r\n')
+    setState('connecting')
+    setEndInfo('')
+    const conn = openExec(paramsRef.current)
+    connRef.current = conn
+    let status: ExecStatus | null = null
+    let done = false
+    conn.onOpen(() => {
+      setState('open')
+      conn.resize(term.cols, term.rows)
+    })
+    conn.onData((b) => term.write(b))
+    conn.onStatus((s) => {
+      status = s
+    })
+    conn.onClose((reason) => {
+      if (done) return
+      done = true
+      term.write(endLine(status, reason))
+      setEndInfo(status?.error ?? (status?.exitCode !== undefined && status.exitCode !== -1 ? `exit ${status.exitCode}` : reason))
+      setState('ended')
+      if (connRef.current === conn) connRef.current = null
+    })
+    return () => {
+      done = true
+      conn.close()
+      if (connRef.current === conn) connRef.current = null
+    }
+  }, [nonce])
+
+  // ---------- theme ----------
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    // Wait a frame so the `dark` class / CSS variables have been applied.
+    const id = requestAnimationFrame(() => {
+      term.options.theme = xtermThemeFromCss(resolvedDark(theme))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [theme])
+
+  // ---------- focus & visibility ----------
+  useEffect(() => {
+    if (!visible) return
+    const id = requestAnimationFrame(() => {
+      try {
+        fitRef.current?.fit()
+      } catch {
+        /* ignore */
+      }
+      if (focused) termRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [focused, visible])
+
+  const reconnect = () => setNonce((n) => n + 1)
+
+  useScope(scope, LEVEL.panel, focused && visible)
+  useKeys(scope, [
+    {
+      keys: ['alt+q'],
+      description: 'Leave terminal (focus Primary Pane)',
+      group: 'Terminal',
+      inInput: true,
+      handler: () => {
+        termRef.current?.blur()
+        tabActions.focus(tab.id, 'primary')
+      },
+    },
+    {
+      keys: ['alt+r'],
+      description: 'Reconnect session',
+      group: 'Terminal',
+      inInput: true,
+      handler: () => {
+        if (state === 'ended') reconnect()
+        else return false
+      },
+    },
+  ])
+
+  const tone = state === 'open' ? 'ok' : state === 'connecting' ? 'progressing' : 'muted'
+  const label = state === 'open' ? 'connected' : state === 'connecting' ? 'connecting' : 'session ended'
+  const cmd = pane.opts.command?.length ? pane.opts.command.join(' ') : 'default shell'
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg">
+      <PaneToolbar>
+        <SquareTerminal className="size-3.5 text-fg-subtle" />
+        <span className="mono truncate text-fg">{pane.target.name}</span>
+        <span className="text-fg-subtle">/</span>
+        <span className="mono text-fg-muted">{pane.opts.container || 'default container'}</span>
+        <ToolbarSep />
+        <span className="mono truncate text-fg-subtle">{cmd}</span>
+        {protection.protected && <span className="rounded bg-protected-soft px-1.5 text-2xs font-medium text-protected">protected</span>}
+        <div className="ml-auto flex items-center gap-2">
+          {state === 'ended' && endInfo && (
+            <span className="max-w-[32ch] truncate text-fg-subtle" title={endInfo}>
+              {endInfo}
+            </span>
+          )}
+          <StatusDot tone={tone} label={label} pulse={state === 'connecting'} />
+          <ToolbarSep />
+          <span className="hidden items-center gap-1 text-2xs text-fg-subtle lg:flex">
+            <Kbd>Alt</Kbd>
+            <Kbd>Q</Kbd> leave
+          </span>
+          <ToolbarButton onClick={reconnect} disabled={state !== 'ended'} tip="Reconnect (Alt+R)">
+            <RotateCcw /> Reconnect
+          </ToolbarButton>
+          <ToolbarButton onClick={onClose} tip="Close and end the session">
+            <X />
+          </ToolbarButton>
+        </div>
+      </PaneToolbar>
+      <div className="relative min-h-0 flex-1 bg-[var(--bg)] px-2 pt-1.5">
+        <div ref={hostRef} className="h-full w-full" onMouseDown={() => tabActions.focus(tab.id, 'dock')} />
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,668 @@
+// In-browser mock Backend: a Connect router transport over fake clusters (VITE_MOCK=1).
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError, createRouterTransport, type HandlerContext, type Transport } from "@connectrpc/connect";
+import {
+  ConnectionState,
+  ContextInfoSchema,
+  ContextService,
+  GetLayoutsResponseSchema,
+  ListContextsResponseSchema,
+  LogService,
+  MetricsService,
+  ResourceService,
+  StateService,
+  StreamStatus_Code,
+  SystemService,
+  WatchEvent_Type,
+  WatchEventSchema,
+  type ContextInfo,
+  type GetLayoutsResponse,
+  type ListContextsResponse,
+  type WatchEvent,
+} from "../../gen/ketui/v1/services_pb";
+import { KindRefSchema, MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
+import { isWorkload, listKinds, relationInfos, resolveKind } from "./kinds";
+import { LogGen, nano } from "./logs";
+import { buildGraph, related } from "./relations";
+import { buildWorld } from "./seed";
+import { refOf, summarize } from "./summary";
+import { Channel, guard, hashString, isBackendDown, latency, rng, setBackendDown, sleep } from "./util";
+import { ApplyError, applyYaml, describe, jsonSchema, toYaml } from "./yaml";
+import type { Change, Obj, World } from "./world";
+
+// ---------- contexts ----------
+
+interface Ctx {
+  name: string;
+  cluster: string;
+  user: string;
+  defaultNamespace: string;
+  current: boolean;
+  protected: boolean;
+  readOnly: boolean;
+  state: ConnectionState;
+  error: string;
+  metrics: boolean;
+  authError: boolean;
+  unreachable: boolean;
+}
+
+const CONTEXTS: Ctx[] = [
+  { name: "staging", cluster: "gke_acme-staging_europe-west1_staging", user: "dev@corp", defaultNamespace: "payments", current: true, protected: false, readOnly: false, state: ConnectionState.UNSPECIFIED, error: "", metrics: true, authError: false, unreachable: false },
+  { name: "prod-eu", cluster: "arn:aws:eks:eu-west-1:123456789012:cluster/prod-eu", user: "dev@corp", defaultNamespace: "payments", current: false, protected: true, readOnly: false, state: ConnectionState.UNSPECIFIED, error: "", metrics: true, authError: false, unreachable: false },
+  { name: "prod-us", cluster: "gke_acme-prod_us-central1_prod-us", user: "dev@corp", defaultNamespace: "checkout", current: false, protected: true, readOnly: true, state: ConnectionState.UNSPECIFIED, error: "", metrics: true, authError: false, unreachable: false },
+  { name: "dev-kind", cluster: "kind-dev", user: "kind-dev", defaultNamespace: "demo", current: false, protected: false, readOnly: false, state: ConnectionState.UNSPECIFIED, error: "", metrics: false, authError: false, unreachable: false },
+  {
+    name: "legacy-oidc", cluster: "legacy.k8s.acme.internal", user: "oidc-dev", defaultNamespace: "default", current: false, protected: false, readOnly: false,
+    state: ConnectionState.AUTH_ERROR, error: "oidc: token expired at 2026-12-01T09:14:02Z; run `gcloud auth login` and retry", metrics: false, authError: true, unreachable: false,
+  },
+];
+
+const ctxListeners = new Set<() => void>();
+const notifyContexts = () => ctxListeners.forEach((l) => l());
+
+function contextInfo(c: Ctx): ContextInfo {
+  return create(ContextInfoSchema, { name: c.name, cluster: c.cluster, user: c.user, defaultNamespace: c.defaultNamespace, current: c.current, protected: c.protected, readOnly: c.readOnly, state: c.state, error: c.error });
+}
+function contextList(): ListContextsResponse {
+  return create(ListContextsResponseSchema, { contexts: CONTEXTS.map(contextInfo) });
+}
+
+function getCtx(name: string): Ctx {
+  const c = CONTEXTS.find((x) => x.name === name);
+  if (!c) throw new ConnectError(`context "${name}" not found in kubeconfig`, Code.NotFound);
+  return c;
+}
+
+function requireAuth(c: Ctx): void {
+  if (c.authError) throw new ConnectError(`context "${c.name}": ${c.error}`, Code.Unauthenticated);
+}
+
+function warm(c: Ctx): void {
+  if (c.authError || c.state !== ConnectionState.UNSPECIFIED) return;
+  c.state = ConnectionState.CONNECTING;
+  notifyContexts();
+  setTimeout(() => {
+    c.state = c.unreachable ? ConnectionState.DEGRADED : ConnectionState.READY;
+    notifyContexts();
+  }, 400);
+}
+
+const worlds = new Map<string, World>();
+function world(c: Ctx): World {
+  let w = worlds.get(c.name);
+  if (!w) worlds.set(c.name, (w = buildWorld(c.name)));
+  return w;
+}
+
+function checkMutation(c: Ctx, ref: ResourceRef | undefined, confirmName: string): void {
+  requireAuth(c);
+  if (c.readOnly) throw new ConnectError("context is read-only", Code.PermissionDenied);
+  if (c.protected && confirmName !== ref?.name) throw new ConnectError("confirmation required", Code.FailedPrecondition);
+}
+
+function findRef(w: World, ref: ResourceRef | undefined): Obj | undefined {
+  if (!ref) return undefined;
+  if (ref.uid) {
+    const o = w.get(ref.uid);
+    if (o) return o;
+  }
+  const def = resolveKind(ref.kind);
+  if (!def) return undefined;
+  return w.find(def.kind, ref.namespace, ref.name);
+}
+
+function mustFind(w: World, ref: ResourceRef | undefined): Obj {
+  const o = findRef(w, ref);
+  if (!o) {
+    const def = resolveKind(ref?.kind);
+    throw new ConnectError(`${def?.resource ?? ref?.kind?.kind ?? "resource"} "${ref?.name ?? ""}" not found`, Code.NotFound);
+  }
+  return o;
+}
+
+// ---------- watch helpers ----------
+
+type Pred = (o: Obj) => boolean;
+
+function parseLabelSelector(sel: string): Pred {
+  const parts = sel.split(",").map((s) => s.trim()).filter(Boolean);
+  const preds: Pred[] = parts.map((p) => {
+    let m: RegExpMatchArray | null;
+    if ((m = p.match(/^([^!=\s]+)\s*!=\s*(.*)$/))) {
+      const [, k, v] = m;
+      return (o) => o.labels[k] !== v;
+    }
+    if ((m = p.match(/^([^!=\s]+)\s*==?\s*(.*)$/))) {
+      const [, k, v] = m;
+      return (o) => o.labels[k] === v;
+    }
+    if ((m = p.match(/^!\s*(\S+)$/))) {
+      const k = m[1];
+      return (o) => !(k in o.labels);
+    }
+    if ((m = p.match(/^(\S+)\s+in\s+\(([^)]*)\)$/))) {
+      const k = m[1];
+      const vs = m[2].split(",").map((x) => x.trim());
+      return (o) => vs.includes(o.labels[k]);
+    }
+    return (o) => p in o.labels;
+  });
+  return (o) => preds.every((f) => f(o));
+}
+
+function ev(type: WatchEvent_Type, summaries: Summary[] = []): WatchEvent {
+  return create(WatchEventSchema, { type, summaries });
+}
+function statusEv(code: StreamStatus_Code, message: string): WatchEvent {
+  return create(WatchEventSchema, { type: WatchEvent_Type.STATUS, status: { code, message } });
+}
+
+function pushSnapshot(ch: Channel<WatchEvent>, w: World, objs: Obj[]): void {
+  for (let i = 0; i < objs.length; i += 500) ch.push(ev(WatchEvent_Type.ADDED, objs.slice(i, i + 500).map((o) => summarize(w, o))));
+  ch.push(ev(WatchEvent_Type.SYNCED));
+}
+
+/** Emit grouped ADDED / MODIFIED / DELETED events for one change batch. */
+function pushDiff(ch: Channel<WatchEvent>, w: World, added: Obj[], modified: Obj[], deleted: Obj[]): void {
+  if (added.length) ch.push(ev(WatchEvent_Type.ADDED, added.map((o) => summarize(w, o))));
+  if (modified.length) ch.push(ev(WatchEvent_Type.MODIFIED, modified.map((o) => summarize(w, o))));
+  if (deleted.length) ch.push(ev(WatchEvent_Type.DELETED, deleted.map((o) => summarize(w, o))));
+}
+
+/** Push RECONNECTING / OK status while the mock cluster is marked unreachable. */
+function followReachability(ch: Channel<WatchEvent>, c: Ctx): void {
+  let was = c.unreachable;
+  const l = () => {
+    if (c.unreachable === was) return;
+    was = c.unreachable;
+    ch.push(was ? statusEv(StreamStatus_Code.RECONNECTING, `Get "https://${c.cluster}/api": dial tcp: i/o timeout`) : statusEv(StreamStatus_Code.OK, ""));
+  };
+  ctxListeners.add(l);
+  ch.finally(() => ctxListeners.delete(l));
+  if (was) ch.push(statusEv(StreamStatus_Code.RECONNECTING, `Get "https://${c.cluster}/api": dial tcp: i/o timeout`));
+}
+
+// ---------- metrics ----------
+
+interface MState {
+  cpu: number;
+  mem: number;
+  baseCpu: number;
+  baseMem: number;
+  spiky: boolean;
+  r: () => number;
+}
+const mstate = new Map<string, MState>();
+
+function sample(w: World, o: Obj, time: Date): MetricSample {
+  let s = mstate.get(o.uid);
+  if (!s) {
+    const r = rng(hashString(o.uid));
+    let baseCpu: number, baseMem: number;
+    if (o.kind === "Node") {
+      baseCpu = o.node!.alloc.cpu * (0.15 + r() * 0.5);
+      baseMem = o.node!.alloc.mem * (0.3 + r() * 0.5);
+    } else {
+      const p = o.pod!;
+      baseCpu = Math.max(1, p.requests.cpu * (0.1 + r() * 0.9));
+      baseMem = p.failure === "oom" ? p.limits.mem * 0.97 : p.requests.mem * (0.4 + r() * 0.8);
+    }
+    s = { cpu: baseCpu, mem: baseMem, baseCpu, baseMem, spiky: o.pod?.failure === "crash" || o.pod?.failure === "oom", r };
+    mstate.set(o.uid, s);
+  }
+  const r = s.r;
+  if (s.spiky) {
+    s.cpu = r() < 0.35 ? s.baseCpu * (2 + r() * 3) : s.baseCpu * r() * 0.3;
+    s.mem = s.baseMem * (0.3 + r() * 0.75);
+  } else {
+    s.cpu = Math.max(1, s.cpu + (s.baseCpu - s.cpu) * 0.2 + (r() - 0.5) * s.baseCpu * 0.35);
+    s.mem = Math.max(1, s.mem + (s.baseMem - s.mem) * 0.1 + (r() - 0.5) * s.baseMem * 0.06);
+  }
+  return create(MetricSampleSchema, { ref: refOf(w, o), time: timestampFromDate(time), usage: { cpuMillis: BigInt(Math.round(s.cpu)), memoryBytes: BigInt(Math.round(s.mem)) } });
+}
+
+// ---------- state & layouts ----------
+
+const STATE_KEY = "ketui.mock.state";
+let uiState: string | undefined;
+function loadState(): string {
+  if (uiState === undefined) {
+    try {
+      uiState = typeof localStorage !== "undefined" ? localStorage.getItem(STATE_KEY) ?? "" : "";
+    } catch {
+      uiState = "";
+    }
+  }
+  return uiState;
+}
+
+function layouts(): GetLayoutsResponse {
+  const L = (group: string, kind: string, panes: [string, string][]) => ({
+    kind: create(KindRefSchema, { group, version: kind ? "v1" : "", kind }),
+    panes: panes.map(([relation, title]) => ({ relation, title })),
+    builtin: true,
+  });
+  const PE: [string, string][] = [["pods", "Pods"], ["events", "Events"]];
+  return create(GetLayoutsResponseSchema, {
+    layouts: [
+      L("apps", "Deployment", PE),
+      L("apps", "StatefulSet", PE),
+      L("apps", "DaemonSet", PE),
+      L("apps", "ReplicaSet", PE),
+      L("", "Pod", [["events", "Events"]]),
+      L("", "Service", PE),
+      L("", "Node", PE),
+      L("", "ConfigMap", [["pods", "Pods"]]),
+      L("", "Secret", [["pods", "Pods"]]),
+      L("", "PersistentVolumeClaim", [["pods", "Pods"], ["pv", "PersistentVolume"]]),
+      L("batch", "Job", PE),
+      L("batch", "CronJob", [["owned", "Jobs"], ["events", "Events"]]),
+      L("", "", [["owned", "Owned"], ["events", "Events"]]),
+    ],
+  });
+}
+
+// ---------- the transport ----------
+
+/** Wait until the stream is aborted (or the mock backend goes down). */
+async function* hold<T>(ctx: HandlerContext): AsyncGenerator<T> {
+  const ch = new Channel<T>(ctx.signal);
+  for await (const v of ch) yield v;
+}
+
+export function createMockTransport(): Transport {
+  return createRouterTransport(({ service }) => {
+    service(SystemService, {
+      async hello() {
+        await latency();
+        return { backendVersion: "mock", compatible: true, protocol: 1 };
+      },
+    });
+
+    service(ContextService, {
+      async listContexts(_req, ctx) {
+        await latency(ctx.signal);
+        return contextList();
+      },
+      async *watchContexts(_req, ctx) {
+        guard();
+        const ch = new Channel<ListContextsResponse>(ctx.signal);
+        const l = () => ch.push(contextList());
+        ctxListeners.add(l);
+        ch.finally(() => ctxListeners.delete(l));
+        ch.push(contextList());
+        for await (const v of ch) yield v;
+      },
+      async setProtection(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.context);
+        c.protected = req.protected;
+        c.readOnly = req.protected && req.readOnly;
+        notifyContexts();
+        return { context: contextInfo(c) };
+      },
+      async listNamespaces(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.context);
+        requireAuth(c);
+        return { namespaces: world(c).namespaces() };
+      },
+    });
+
+    service(ResourceService, {
+      async listKinds(req, ctx) {
+        await latency(ctx.signal);
+        getCtx(req.context);
+        return { kinds: listKinds() };
+      },
+      async listRelations(req, ctx) {
+        await latency(ctx.signal);
+        const def = resolveKind(req.kind);
+        return { relations: relationInfos(def?.kind ?? req.kind?.kind ?? "") };
+      },
+
+      async *watch(req, ctx) {
+        guard();
+        const c = getCtx(req.context);
+        const ch = new Channel<WatchEvent>(ctx.signal);
+        if (c.authError) {
+          ch.push(statusEv(StreamStatus_Code.AUTH_ERROR, `context "${c.name}": ${c.error}`));
+          for await (const v of ch) yield v;
+          return;
+        }
+        warm(c);
+        await latency(ctx.signal);
+        const w = world(c);
+        followReachability(ch, c);
+        const sel = req.selector;
+
+        if (sel.case === "kind") {
+          const def = resolveKind(sel.value.kind);
+          if (!def) {
+            ch.push(statusEv(StreamStatus_Code.NOT_FOUND, `the server doesn't have a resource type "${sel.value.kind?.kind ?? ""}"`));
+          } else if (c.name === "prod-eu" && def.kind === "Secret") {
+            ch.push(statusEv(StreamStatus_Code.FORBIDDEN, `secrets is forbidden: User "dev@corp" cannot list resource "secrets" in API group "" at the cluster scope`));
+          } else {
+            const scope = new Set(req.namespaces);
+            const labelPred = sel.value.labelSelector ? parseLabelSelector(sel.value.labelSelector) : () => true;
+            const pred: Pred = (o) => o.kind === def.kind && (!def.namespaced || scope.size === 0 || scope.has(o.ns)) && labelPred(o);
+            const members = new Set<string>();
+            const snap = [...w.ofKind(def.kind)].filter(pred);
+            snap.forEach((o) => members.add(o.uid));
+            const unsub = w.subscribe((changes: Change[]) => {
+              const a: Obj[] = [], m: Obj[] = [], d: Obj[] = [];
+              for (const { type, obj } of changes) {
+                if (obj.kind !== def.kind) continue;
+                const was = members.has(obj.uid);
+                const is = type !== "DELETED" && pred(obj);
+                if (is && !was) {
+                  members.add(obj.uid);
+                  a.push(obj);
+                } else if (is && was) m.push(obj);
+                else if (!is && was) {
+                  members.delete(obj.uid);
+                  d.push(obj);
+                }
+              }
+              pushDiff(ch, w, a, m, d);
+            });
+            ch.finally(unsub);
+            pushSnapshot(ch, w, snap);
+          }
+        } else if (sel.case === "related") {
+          const from = findRef(w, sel.value.from);
+          const relation = sel.value.relation;
+          if (!from) {
+            ch.push(statusEv(StreamStatus_Code.NOT_FOUND, `${sel.value.from?.kind?.kind ?? "object"} "${sel.value.from?.name ?? ""}" not found`));
+          } else {
+            let members = new Map(related(w, from, relation).map((o) => [o.uid, o]));
+            const unsub = w.subscribe((changes: Change[]) => {
+              if (!w.get(from.uid)) {
+                pushDiff(ch, w, [], [], [...members.values()]);
+                members = new Map();
+                ch.push(statusEv(StreamStatus_Code.NOT_FOUND, `${from.kind.toLowerCase()} "${from.name}" was deleted`));
+                unsub();
+                return;
+              }
+              const next = new Map(related(w, from, relation).map((o) => [o.uid, o]));
+              const changed = new Set(changes.map((x) => x.obj.uid));
+              const a: Obj[] = [], m: Obj[] = [], d: Obj[] = [];
+              for (const [uid, o] of next) {
+                if (!members.has(uid)) a.push(o);
+                else if (changed.has(uid)) m.push(o);
+              }
+              for (const [uid, o] of members) if (!next.has(uid)) d.push(o);
+              members = next;
+              pushDiff(ch, w, a, m, d);
+            });
+            ch.finally(unsub);
+            pushSnapshot(ch, w, [...members.values()]);
+          }
+        } else {
+          throw new ConnectError("selector is required", Code.InvalidArgument);
+        }
+        for await (const v of ch) yield v;
+      },
+
+      async *watchGraph(req, ctx) {
+        guard();
+        const c = getCtx(req.root?.context ?? "");
+        requireAuth(c);
+        warm(c);
+        await latency(ctx.signal);
+        const w = world(c);
+        const root = mustFind(w, req.root);
+        const depth = req.depth > 0 ? req.depth : 2;
+        const ch = new Channel<Graph>(ctx.signal);
+        let sig = "";
+        const send = () => {
+          if (!w.get(root.uid)) {
+            ch.close(new ConnectError(`${root.kind.toLowerCase()} "${root.name}" not found`, Code.NotFound));
+            return;
+          }
+          const g = buildGraph(w, root, depth, req.namespaces);
+          const s = g.nodes.map((n) => `${n.summary!.ref!.uid}@${n.summary!.resourceVersion}`).join(",") + "|" + g.edges.map((e) => `${e.fromUid}>${e.toUid}`).join(",");
+          if (s === sig) return;
+          sig = s;
+          ch.push(g);
+        };
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const unsub = w.subscribe(() => {
+          if (!timer) timer = setTimeout(() => ((timer = undefined), send()), 250);
+        });
+        ch.finally(() => {
+          unsub();
+          clearTimeout(timer);
+        });
+        send();
+        for await (const v of ch) yield v;
+      },
+
+      async getObject(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        requireAuth(c);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        if (c.name === "prod-eu" && o.kind === "Secret") throw new ConnectError(`secrets "${o.name}" is forbidden: User "dev@corp" cannot get resource "secrets"`, Code.PermissionDenied);
+        return { yaml: toYaml(w, o), resourceVersion: o.rv, jsonSchema: jsonSchema(o.kind) };
+      },
+      async describe(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        requireAuth(c);
+        const w = world(c);
+        return { text: describe(w, mustFind(w, req.ref)) };
+      },
+
+      async apply(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        checkMutation(c, req.ref, req.confirmName);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        if (req.resourceVersion !== o.rv) {
+          return { conflict: true, currentYaml: toYaml(w, o), currentResourceVersion: o.rv };
+        }
+        let res;
+        try {
+          res = applyYaml(o, req.yaml);
+        } catch (e) {
+          if (e instanceof ApplyError) throw new ConnectError(e.message, Code.InvalidArgument);
+          throw e;
+        }
+        if (res.replicas !== undefined) w.scale(o, res.replicas);
+        else w.touch(o);
+        if (res.imagesChanged && o.kind === "Deployment") w.restart(o);
+        return { conflict: false, resourceVersion: o.rv };
+      },
+      async delete(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        checkMutation(c, req.ref, req.confirmName);
+        const w = world(c);
+        w.deleteObj(mustFind(w, req.ref));
+        return {};
+      },
+      async scale(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        checkMutation(c, req.ref, req.confirmName);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        if (!["Deployment", "ReplicaSet", "StatefulSet"].includes(o.kind)) throw new ConnectError(`${o.kind} "${o.name}" is not scalable`, Code.InvalidArgument);
+        if (req.replicas < 0) throw new ConnectError(`spec.replicas: Invalid value: ${req.replicas}: must be greater than or equal to 0`, Code.InvalidArgument);
+        w.scale(o, req.replicas);
+        return {};
+      },
+      async restart(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        checkMutation(c, req.ref, req.confirmName);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        if (!["Deployment", "StatefulSet", "DaemonSet"].includes(o.kind)) throw new ConnectError(`${o.kind} "${o.name}" cannot be restarted`, Code.InvalidArgument);
+        w.restart(o);
+        return {};
+      },
+    });
+
+    service(LogService, {
+      async *logs(req, ctx) {
+        guard();
+        const c = getCtx(req.ref?.context ?? "");
+        requireAuth(c);
+        await latency(ctx.signal);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        let pods: Obj[];
+        if (o.kind === "Pod") pods = [o];
+        else if (isWorkload(o.kind) || o.kind === "Service") pods = related(w, o, "pods").filter((p) => !p.deleting);
+        else throw new ConnectError(`cannot get logs for ${o.kind}`, Code.InvalidArgument);
+
+        const gens: LogGen[] = [];
+        for (const p of pods) {
+          const cs = p.pod!.containers;
+          let names: string[];
+          if (req.container === "*") names = cs.filter((x) => !x.init).map((x) => x.name);
+          else if (req.container) {
+            if (!cs.some((x) => x.name === req.container)) {
+              if (pods.length === 1) throw new ConnectError(`container ${req.container} is not valid for pod ${p.name}`, Code.InvalidArgument);
+              continue;
+            }
+            names = [req.container];
+          } else names = [cs.find((x) => !x.init)!.name];
+          for (const n of names) {
+            if (req.previous && !(cs.find((x) => x.name === n)!.restarts > 0)) {
+              if (pods.length === 1 && names.length === 1) throw new ConnectError(`previous terminated container "${n}" in pod "${p.name}" not found`, Code.InvalidArgument);
+              continue;
+            }
+            gens.push(new LogGen({ pod: p, container: n }));
+          }
+        }
+        const tail = Number(req.tailLines) > 0 ? Number(req.tailLines) : 500;
+        const r = rng(hashString(o.uid));
+        const mk = (g: LogGen, l: { text: string; time: Date }) => ({ pod: g.src.pod.name, container: g.src.container, text: l.text, timestamp: req.timestamps ? nano(l.time, r) : "" });
+        type Line = ReturnType<typeof mk> & { t: number };
+        const initial: Line[] = [];
+        for (const g of gens) for (const l of g.tail(tail, req.previous)) initial.push({ ...mk(g, l), t: l.time.getTime() });
+        initial.sort((a, b) => a.t - b.t);
+        const lines = initial.slice(-tail).map(({ t, ...rest }) => (void t, rest));
+        for (let i = 0; i < lines.length; i += 500) yield { lines: lines.slice(i, i + 500) };
+        if (!req.follow || req.previous) return;
+
+        let active = gens;
+        while (!ctx.signal.aborted) {
+          await sleep(200 + Math.random() * 700, ctx.signal);
+          if (ctx.signal.aborted) return;
+          if (isBackendDown()) throw new ConnectError("backend unavailable", Code.Unavailable);
+          const out: ReturnType<typeof mk>[] = [];
+          const gone: LogGen[] = [];
+          for (const g of active) {
+            if (!w.get(g.src.pod.uid)) gone.push(g);
+            else for (const l of g.next()) out.push(mk(g, l));
+          }
+          for (const g of gone) {
+            active = active.filter((x) => x !== g);
+            yield { lines: out.splice(0), error: `pods "${g.src.pod.name}" not found` };
+          }
+          if (out.length) yield { lines: out };
+          if (!active.length && gens.length) return;
+        }
+      },
+    });
+
+    service(MetricsService, {
+      async *watchMetrics(req, ctx) {
+        guard();
+        const c = getCtx(req.context);
+        requireAuth(c);
+        if (!c.metrics) throw new ConnectError(`the server could not find the requested resource (get ${req.nodes ? "nodes" : "pods"}.metrics.k8s.io)`, Code.Unavailable);
+        await latency(ctx.signal);
+        const w = world(c);
+        const scope = new Set(req.namespaces);
+        const objs = () =>
+          req.nodes ? [...w.ofKind("Node")].filter((n) => n.node!.ready) : [...w.ofKind("Pod")].filter((p) => p.pod!.phase === "Running" && !p.deleting && (scope.size === 0 || scope.has(p.ns)));
+        const first = objs();
+        const points = first.length > 1500 ? 1 : 60;
+        const now = Date.now();
+        const backfill: MetricSample[] = [];
+        for (let i = points - 1; i >= 0; i--) {
+          const t = new Date(now - i * 15_000);
+          for (const o of first) backfill.push(sample(w, o, t));
+        }
+        for (let i = 0; i < backfill.length; i += 5000) yield { samples: backfill.slice(i, i + 5000) };
+        while (!ctx.signal.aborted) {
+          await sleep(3000, ctx.signal);
+          if (ctx.signal.aborted) return;
+          if (isBackendDown()) throw new ConnectError("backend unavailable", Code.Unavailable);
+          const t = new Date();
+          yield { samples: objs().map((o) => sample(w, o, t)) };
+        }
+      },
+    });
+
+    service(StateService, {
+      async getState(_req, ctx) {
+        await latency(ctx.signal);
+        return { uiStateJson: loadState() };
+      },
+      async saveState(req, ctx) {
+        await latency(ctx.signal);
+        uiState = req.uiStateJson;
+        try {
+          if (typeof localStorage !== "undefined") localStorage.setItem(STATE_KEY, uiState);
+        } catch {
+          /* ignore quota / privacy mode */
+        }
+        return {};
+      },
+      async getLayouts(_req, ctx) {
+        await latency(ctx.signal);
+        return layouts();
+      },
+      async *watchLayouts(_req, ctx) {
+        guard();
+        yield layouts();
+        yield* hold<GetLayoutsResponse>(ctx);
+      },
+    });
+  });
+}
+
+// ---------- control surface (devtools: window.__ketuiMock) ----------
+
+export const mockControl = {
+  /** Simulate the Backend process going away: all RPCs fail with Unavailable, open streams end. */
+  setBackendDown(down: boolean): void {
+    setBackendDown(down);
+  },
+  isBackendDown,
+  /** Simulate a cluster becoming unreachable: Watch streams get STATUS RECONNECTING, the Context goes DEGRADED. */
+  setClusterUnreachable(context: string, unreachable: boolean): void {
+    const c = getCtx(context);
+    c.unreachable = unreachable;
+    if (c.state !== ConnectionState.UNSPECIFIED && !c.authError) {
+      c.state = unreachable ? ConnectionState.DEGRADED : ConnectionState.READY;
+      c.error = unreachable ? `Get "https://${c.cluster}/api": dial tcp: i/o timeout` : "";
+    }
+    notifyContexts();
+  },
+  /** Add a Context at runtime (simulates a kubeconfig change). */
+  addContext(name: string): void {
+    if (CONTEXTS.some((c) => c.name === name)) return;
+    CONTEXTS.push({ name, cluster: `kind-${name}`, user: name, defaultNamespace: "default", current: false, protected: /prod/.test(name), readOnly: false, state: ConnectionState.UNSPECIFIED, error: "", metrics: false, authError: false, unreachable: false });
+    notifyContexts();
+  },
+  removeContext(name: string): void {
+    const i = CONTEXTS.findIndex((c) => c.name === name);
+    if (i >= 0) CONTEXTS.splice(i, 1);
+    notifyContexts();
+  },
+};
+
+if (typeof window !== "undefined") {
+  (window as unknown as { __ketuiMock?: typeof mockControl }).__ketuiMock = mockControl;
+}

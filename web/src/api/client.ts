@@ -1,0 +1,49 @@
+import { createClient, type Client, type Transport } from '@connectrpc/connect'
+import {
+  ContextService,
+  LogService,
+  MetricsService,
+  ResourceService,
+  StateService,
+  SystemService,
+} from '@/gen/ketui/v1/services_pb'
+
+export const isMock = import.meta.env.VITE_MOCK === '1'
+
+export interface Api {
+  system: Client<typeof SystemService>
+  contexts: Client<typeof ContextService>
+  resources: Client<typeof ResourceService>
+  logs: Client<typeof LogService>
+  metrics: Client<typeof MetricsService>
+  state: Client<typeof StateService>
+}
+
+let current: Api | null = null
+
+export function setTransport(t: Transport) {
+  current = {
+    system: createClient(SystemService, t),
+    contexts: createClient(ContextService, t),
+    resources: createClient(ResourceService, t),
+    logs: createClient(LogService, t),
+    metrics: createClient(MetricsService, t),
+    state: createClient(StateService, t),
+  }
+}
+
+/** The API clients. `initTransport` (or `setTransport` in tests) must have run. */
+export function api(): Api {
+  if (!current) throw new Error('transport not initialised')
+  return current
+}
+
+export async function initTransport(): Promise<void> {
+  if (isMock) {
+    const { createMockTransport } = await import('./mock')
+    setTransport(createMockTransport())
+    return
+  }
+  const { createConnectTransport } = await import('@connectrpc/connect-web')
+  setTransport(createConnectTransport({ baseUrl: location.origin, useBinaryFormat: true }))
+}

@@ -1,0 +1,136 @@
+// Package server is the Backend's HTTP surface: Connect handlers for every service, the exec
+// WebSocket, the embedded SPA, local security (Host/Origin/token) and Protected Context checks.
+// Cluster work is delegated to a kube.Manager.
+package server
+
+import (
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"ketui/gen/ketui/v1/ketuiv1connect"
+	"ketui/internal/config"
+	"ketui/internal/kube"
+)
+
+// Options configures a Server.
+type Options struct {
+	Manager kube.Manager
+	Config  *config.Store
+	// Static is the built SPA (index.html at its root). Nil serves a 404 for non-API paths.
+	Static fs.FS
+	// Token is the session token required on the TCP listener.
+	Token string
+	// Port is the TCP port, used for the Host/Origin checks.
+	Port int
+	// Dev additionally accepts the Vite dev server origin (http://localhost:5173) without a token.
+	Dev bool
+	// Version and Protocol are reported by SystemService.Hello.
+	Version  string
+	Protocol int32
+	Logger   *slog.Logger
+
+	// NewExecutor builds the exec executor; nil uses remotecommand (WebSocket, falling back to SPDY).
+	NewExecutor ExecutorFactory
+	// MetricsInterval is the metrics polling period; default 15s.
+	MetricsInterval time.Duration
+	// Now is the clock; default time.Now.
+	Now func() time.Time
+}
+
+// Server implements every Connect service of ketui.v1.
+type Server struct {
+	opts     Options
+	log      *slog.Logger
+	activity *Activity
+
+	schemaMu    sync.Mutex
+	schemaCache map[string]string // context|group|version|kind -> JSON schema
+
+	api http.Handler // Connect handlers + /ws/exec, without security
+}
+
+// New builds a Server.
+func New(opts Options) *Server {
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	if opts.NewExecutor == nil {
+		opts.NewExecutor = remoteExecutor
+	}
+	if opts.MetricsInterval <= 0 {
+		opts.MetricsInterval = 15 * time.Second
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	s := &Server{
+		opts:        opts,
+		log:         opts.Logger,
+		activity:    NewActivity(opts.Now),
+		schemaCache: map[string]string{},
+	}
+	s.api = s.buildAPI()
+	return s
+}
+
+// Activity reports client activity, for idle shutdown.
+func (s *Server) Activity() *Activity { return s.activity }
+
+// SetPort sets the TCP port used by the Host/Origin checks (when it's only known after listening).
+func (s *Server) SetPort(port int) { s.opts.Port = port }
+
+func (s *Server) buildAPI() http.Handler {
+	mux := http.NewServeMux()
+	opts := []connect.HandlerOption{connect.WithInterceptors(protectionInterceptor{s: s})}
+	mux.Handle(ketuiv1connect.NewSystemServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewContextServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewResourceServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewLogServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewMetricsServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewStateServiceHandler(s, opts...))
+	mux.HandleFunc("/ws/exec", s.handleExec)
+	return mux
+}
+
+// isAPIPath reports whether a path is served by Connect or the WebSocket endpoints.
+func isAPIPath(p string) bool {
+	return strings.HasPrefix(p, "/ketui.v1.") || strings.HasPrefix(p, "/ws/")
+}
+
+// Handler returns the handler for the TCP listener (with Host/Origin/token checks).
+func (s *Server) Handler() http.Handler { return s.handler(false) }
+
+// SocketHandler returns the handler for the unix socket (no token; filesystem permissions
+// protect it).
+func (s *Server) SocketHandler() http.Handler { return s.handler(true) }
+
+func (s *Server) handler(trusted bool) http.Handler {
+	static := s.staticHandler()
+	api := s.activity.Track(s.api)
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/healthz":
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("ok"))
+		case isAPIPath(r.URL.Path):
+			api.ServeHTTP(w, r)
+		default:
+			static.ServeHTTP(w, r)
+		}
+	})
+	if trusted {
+		return inner
+	}
+	return &security{
+		token: s.opts.Token,
+		port:  func() int { return s.opts.Port },
+		dev:   s.opts.Dev,
+		next:  inner,
+	}
+}

@@ -1,0 +1,208 @@
+package server
+
+import (
+	"context"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"connectrpc.com/connect"
+
+	ketuiv1 "ketui/gen/ketui/v1"
+	"ketui/gen/ketui/v1/ketuiv1connect"
+)
+
+func mapFS(files map[string]string) fs.FS {
+	m := fstest.MapFS{}
+	for k, v := range files {
+		m[k] = &fstest.MapFile{Data: []byte(v)}
+	}
+	return m
+}
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const helloPath = "/ketui.v1.SystemService/Hello"
+
+// rawHello posts a Connect JSON Hello with the given header tweaks and returns the status code.
+func rawHello(t *testing.T, h *harness, mod func(*http.Request)) int {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, h.http.URL+helloPath, strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	if mod != nil {
+		mod(req)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode
+}
+
+func TestSecurity(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	port := h.http.URL[strings.LastIndex(h.http.URL, ":")+1:]
+	auth := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+h.token) }
+
+	cases := []struct {
+		name string
+		mod  func(*http.Request)
+		want int
+	}{
+		{"no token", nil, http.StatusUnauthorized},
+		{"bearer", auth, http.StatusOK},
+		{"bearer lowercase scheme", func(r *http.Request) { r.Header.Set("Authorization", "bearer "+h.token) }, http.StatusOK},
+		{"wrong bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") }, http.StatusUnauthorized},
+		{"cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SessionCookie, Value: h.token}) }, http.StatusOK},
+		{"wrong cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SessionCookie, Value: "x"}) }, http.StatusUnauthorized},
+		{"localhost host", func(r *http.Request) { auth(r); r.Host = "localhost:" + port }, http.StatusOK},
+		{"rebinding host", func(r *http.Request) { auth(r); r.Host = "evil.example:" + port }, http.StatusForbidden},
+		{"wrong port host", func(r *http.Request) { auth(r); r.Host = "127.0.0.1:1" }, http.StatusForbidden},
+		{"same origin", func(r *http.Request) { auth(r); r.Header.Set("Origin", "http://127.0.0.1:"+port) }, http.StatusOK},
+		{"localhost origin", func(r *http.Request) { auth(r); r.Header.Set("Origin", "http://localhost:"+port) }, http.StatusOK},
+		{"foreign origin", func(r *http.Request) { auth(r); r.Header.Set("Origin", "http://evil.example") }, http.StatusForbidden},
+		{"dev origin without --dev", func(r *http.Request) { r.Header.Set("Origin", DevOrigin) }, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := rawHello(t, h, c.mod); got != c.want {
+				t.Fatalf("status %d, want %d", got, c.want)
+			}
+		})
+	}
+
+	// /healthz needs nothing, not even a valid Host.
+	req, _ := http.NewRequest(http.MethodGet, h.http.URL+"/healthz", nil)
+	req.Host = "evil.example"
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("healthz: %v %v", err, resp)
+	}
+
+	// The unix socket handler needs no token.
+	resp, err = http.Post(h.sock.URL+helloPath, "application/json", strings.NewReader("{}"))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("socket hello: %v %v", err, resp.StatusCode)
+	}
+}
+
+func TestDevOrigin(t *testing.T) {
+	h := newHarness(t, harnessOpts{dev: true})
+	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin) }); got != 200 {
+		t.Fatalf("dev origin: %d", got)
+	}
+	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin); r.Host = "localhost:5173" }); got != 200 {
+		t.Fatalf("dev origin via vite proxy host: %d", got)
+	}
+	if got := rawHello(t, h, nil); got != 401 {
+		t.Fatalf("no origin still needs a token: %d", got)
+	}
+}
+
+func TestTokenBootstrap(t *testing.T) {
+	h := newHarness(t, harnessOpts{static: map[string]string{"index.html": "<html>app</html>"}})
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	resp, err := noRedirect.Get(h.http.URL + "/?token=wrong")
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("bad token: %v %v", err, resp.StatusCode)
+	}
+
+	resp, err = noRedirect.Get(h.http.URL + "/?token=" + h.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/" {
+		t.Fatalf("got %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	var cookie *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == SessionCookie {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Value != h.token || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
+		t.Fatalf("bad cookie: %+v", cookie)
+	}
+	if got := rawHello(t, h, func(r *http.Request) { r.AddCookie(cookie) }); got != 200 {
+		t.Fatalf("cookie auth: %d", got)
+	}
+}
+
+func TestStaticFallback(t *testing.T) {
+	h := newHarness(t, harnessOpts{static: map[string]string{
+		"index.html":    "<html>app</html>",
+		"assets/app.js": "console.log(1)",
+	}})
+	get := func(p string) (int, string) {
+		resp, err := http.Get(h.http.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if c, b := get("/"); c != 200 || b != "<html>app</html>" {
+		t.Fatalf("/: %d %q", c, b)
+	}
+	if c, b := get("/tabs/1"); c != 200 || b != "<html>app</html>" {
+		t.Fatalf("fallback: %d %q", c, b)
+	}
+	if c, b := get("/assets/app.js"); c != 200 || b != "console.log(1)" {
+		t.Fatalf("asset: %d %q", c, b)
+	}
+}
+
+func TestHelloAndActivity(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	c := ketuiv1connect.NewSystemServiceClient(h.bearer(), h.http.URL)
+	res, err := c.Hello(context.Background(), connect.NewRequest(&ketuiv1.HelloRequest{ClientVersion: "1.2.3"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Msg.Compatible || res.Msg.BackendVersion != "1.2.3" || res.Msg.Protocol != 1 {
+		t.Fatalf("hello: %v", res.Msg)
+	}
+	res, _ = c.Hello(context.Background(), connect.NewRequest(&ketuiv1.HelloRequest{ClientVersion: "9.9.9"}))
+	if res.Msg.Compatible {
+		t.Fatal("different release versions should be incompatible")
+	}
+	if h.srv.Activity().Idle(time.Second) {
+		t.Fatal("should not be idle right after a call")
+	}
+	if !h.srv.Activity().Idle(0) || h.srv.Activity().Open() != 0 {
+		t.Fatal("nothing should be in flight")
+	}
+}
+
+func TestCompatible(t *testing.T) {
+	cases := []struct {
+		bv, cv string
+		bp, cp int32
+		want   bool
+	}{
+		{"1.0", "1.0", 1, 1, true},
+		{"1.0", "1.1", 1, 1, false},
+		{"dev", "1.1", 1, 1, true},
+		{"1.0", "dev", 1, 1, true},
+		{"dev", "dev", 1, 2, false},
+	}
+	for _, c := range cases {
+		if got := Compatible(c.bv, c.bp, c.cv, c.cp); got != c.want {
+			t.Errorf("Compatible(%q,%d,%q,%d) = %v", c.bv, c.bp, c.cv, c.cp, got)
+		}
+	}
+}
