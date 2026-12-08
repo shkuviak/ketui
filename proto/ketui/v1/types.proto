@@ -190,3 +190,15 @@ message MetricSample {
   google.protobuf.Timestamp time = 2;
   ResourceAmounts usage = 3;
 }
+
+// ---------- Problems ----------
+
+// One unhealthy resource in the Problems view. See GLOSSARY: Problem.
+message Problem {
+  Summary summary = 1;                // the resource with the problem (for events: the involved object, when cached)
+  Health severity = 2;                // HEALTH_ERROR or HEALTH_WARNING
+  string reason = 3;                  // short machine-ish reason: "CrashLoopBackOff", "Unavailable", "FailedMount"
+  string message = 4;                 // human detail
+  google.protobuf.Timestamp since = 5; // when it started / was last seen
+  int32 count = 6;                    // occurrences (events), 1 otherwise
+}

@@ -18,6 +18,12 @@ A compact description of one resource: its identity, status, owners and the key 
 **Generic Summary**
 The Summary used for a kind with no dedicated Summary, such as a custom resource. It is built from the fields every resource shares and from the columns the kind's definition declares.
 
+**Problem**
+A resource that is unhealthy right now (a crashing pod, an unavailable workload, a pending claim, a not-ready node) or a recent warning event, with a severity and a short reason. The **Problems view** lists every Problem in a Tab's Namespace Scope, most severe first.
+
+**Selection**
+The rows marked for a bulk action in a Pane (several at once). The cursor row is always part of it when nothing else is marked.
+
 **Tab**
 A workspace bound to exactly one Context, inside the app. Comparing clusters means opening several Tabs. Tabs are restored when the app is relaunched.
 _Avoid_: window, session.

@@ -101,6 +101,10 @@ service ResourceService {
   // Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
   // the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
   rpc CheckExec(CheckExecRequest) returns (CheckExecResponse);
+
+  // Everything unhealthy in the Namespace Scope, from the warm cache (see Problem). Sends the
+  // full ranked list at once, then again (debounced ≥500ms) whenever it changes.
+  rpc WatchProblems(WatchProblemsRequest) returns (stream WatchProblemsResponse);
 }
 
 message ListKindsRequest { string context = 1; }
@@ -229,6 +233,16 @@ message LogsRequest {
   int64 tail_lines = 4;       // default 500
   bool previous = 5;
   bool timestamps = 6;
+  repeated ResourceRef refs = 7; // more pods/workloads to interleave with `ref` (bulk logs)
+}
+
+message WatchProblemsRequest {
+  string context = 1;
+  repeated string namespaces = 2; // empty = all namespaces
+}
+
+message WatchProblemsResponse {
+  repeated Problem problems = 1;  // ranked: severity desc, then most recent first
 }
 
 message LogChunk {
