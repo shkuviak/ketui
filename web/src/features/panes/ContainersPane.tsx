@@ -47,10 +47,10 @@ export function ContainersPane({ tab, pod, focused, active }: { tab: Tab; pod: S
   ])
 
   return (
-    <div className="flex h-full min-h-0 flex-col" onMouseDown={() => tabActions.focus(tab.id, 'linked:1')}>
-      <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', focused ? 'bg-bg' : 'bg-bg-subtle')}>
+    <div className={cn('pane-frame flex h-full min-h-0 flex-col', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, 'linked:1')}>
+      <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
         <span className={cn('size-1.5 rounded-full', focused ? 'bg-accent' : 'bg-transparent')} />
-        <span className={cn('text-sm font-semibold tracking-[-0.01em]', !focused && 'text-fg-muted')}>Containers</span>
+        <span className={cn('text-sm font-semibold tracking-[-0.01em]', focused ? 'text-accent' : 'text-fg-muted')}>Containers</span>
         <span className="text-xs text-fg-subtle tabular-nums">{containers.length}</span>
         <div className="flex-1" />
         {focused && <span className="text-2xs text-fg-subtle">↵ logs · s shell</span>}

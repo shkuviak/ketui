@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, ScrollText, SquareTerminal, X } from 'lucide-react'
+import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
+import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs'
@@ -8,6 +8,7 @@ import type { DockPaneProps } from './types'
 import { confirmDiscard } from '@/features/editor/dirty'
 import { ResourceTitle, Spinner, Toolbar } from '@/features/editor/common'
 import { dockLoaders } from './loaders'
+import { isChunkLoadError, reloadOnce } from '@/app/chunkReload'
 
 const LogsPane = lazy(dockLoaders.logs)
 const TerminalPane = lazy(dockLoaders.exec)
@@ -61,6 +62,36 @@ function PaneLoading({ pane }: { pane: DockPane }) {
   )
 }
 
+/**
+ * Keeps a dock pane that fails to load (stale chunk after an upgrade) or crashes from taking the
+ * whole app down. A chunk-load failure also triggers one automatic reload.
+ */
+class PaneBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('dock pane failed', error, info.componentStack)
+    if (isChunkLoadError(error)) reloadOnce()
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+        <TriangleAlert className="size-4 text-error" />
+        <div className="max-w-lg text-sm text-fg-muted">Failed to load this pane.</div>
+        <button type="button" className="text-xs text-accent hover:underline" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </div>
+    )
+  }
+}
+
 function dockTitle(p: DockPane) {
   const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
   return `${p.target.name}${extra}`
@@ -92,8 +123,8 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
   ])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg" onMouseDown={() => tabActions.focus(tab.id, 'dock')}>
-      <div className={cn('flex h-8 shrink-0 items-center gap-1 border-b border-border px-1.5', focused ? 'bg-bg' : 'bg-bg-subtle')}>
+    <div className={cn('pane-frame flex h-full min-h-0 flex-col bg-bg', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, 'dock')}>
+      <div className={cn('flex h-8 shrink-0 items-center gap-1 border-b border-border px-1.5', focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {panes.map((p) => {
             const isCur = p.id === current?.id
@@ -148,9 +179,11 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
           const visible = p.id === current?.id
           return (
             <div key={p.id} className={cn('absolute inset-0', !visible && 'hidden')}>
-              <Suspense fallback={<PaneLoading pane={p} />}>
-                <C tab={tab} pane={p} focused={focused && visible} visible={visible && active} onClose={() => close(p.id)} />
-              </Suspense>
+              <PaneBoundary>
+                <Suspense fallback={<PaneLoading pane={p} />}>
+                  <C tab={tab} pane={p} focused={focused && visible} visible={visible && active} onClose={() => close(p.id)} />
+                </Suspense>
+              </PaneBoundary>
             </div>
           )
         })}

@@ -8,7 +8,7 @@ import (
 )
 
 // staticHandler serves the SPA from Options.Static, falling back to index.html for unknown paths
-// (client-side routes).
+// (client-side routes) but not for missing files under assets/.
 func (s *Server) staticHandler() http.Handler {
 	fsys := s.opts.Static
 	if fsys == nil {
@@ -29,6 +29,13 @@ func (s *Server) staticHandler() http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
+		}
+		// A missing hashed asset (e.g. a lazy chunk requested by a tab loaded before an upgrade)
+		// must be a 404, not index.html: HTML served as JS fails in confusing ways.
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
 		}
 		data, err := fs.ReadFile(fsys, "index.html")
 		if err != nil {

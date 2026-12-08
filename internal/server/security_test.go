@@ -164,6 +164,10 @@ func TestStaticFallback(t *testing.T) {
 	if c, b := get("/assets/app.js"); c != 200 || b != "console.log(1)" {
 		t.Fatalf("asset: %d %q", c, b)
 	}
+	// A missing chunk (stale tab after an upgrade) is a 404, never index.html.
+	if c, b := get("/assets/LogsPane-deadbeef.js"); c != 404 || strings.Contains(b, "<html>") {
+		t.Fatalf("missing asset: %d %q", c, b)
+	}
 }
 
 func TestHelloAndActivity(t *testing.T) {

@@ -254,7 +254,7 @@ export function ResourcePane(p: ResourcePaneProps) {
   return (
     <div
       data-pane={scope}
-      className={cn('flex h-full min-h-0 min-w-0 flex-col bg-bg', !p.focused && 'bg-bg')}
+      className={cn('pane-frame flex h-full min-h-0 min-w-0 flex-col bg-bg', p.focused && 'pane-focused')}
       onMouseDown={() => tabActions.focus(tab.id, paneId)}
     >
       <PaneHeader

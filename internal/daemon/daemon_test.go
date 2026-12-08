@@ -375,3 +375,27 @@ func TestRuntimeDirFallsBackWhenSocketPathTooLong(t *testing.T) {
 		t.Fatalf("socket path still too long: %s", p)
 	}
 }
+
+func TestDevVersionFrom(t *testing.T) {
+	mtime := time.Date(2026, 12, 8, 10, 15, 30, 0, time.UTC)
+	cases := []struct {
+		settings map[string]string
+		want     string
+	}{
+		{map[string]string{}, "dev"},
+		{map[string]string{"vcs.revision": "0123456789abcdef0123"}, "dev-0123456789ab"},
+		{map[string]string{"vcs.revision": "0123456789abcdef", "vcs.modified": "false"}, "dev-0123456789ab"},
+		{map[string]string{"vcs.revision": "0123456789abcdef", "vcs.modified": "true"}, "dev-0123456789ab-dirty-20261208T101530"},
+	}
+	for _, c := range cases {
+		if got := devVersionFrom(c.settings, mtime); got != c.want {
+			t.Errorf("devVersionFrom(%v) = %q, want %q", c.settings, got, c.want)
+		}
+	}
+	// Two dirty rebuilds of the same commit differ, so the launcher restarts the old Backend.
+	a := devVersionFrom(map[string]string{"vcs.revision": "abc", "vcs.modified": "true"}, mtime)
+	b := devVersionFrom(map[string]string{"vcs.revision": "abc", "vcs.modified": "true"}, mtime.Add(time.Minute))
+	if a == b || server.Compatible(a, Protocol, b, Protocol) {
+		t.Fatalf("%q and %q must be incompatible", a, b)
+	}
+}

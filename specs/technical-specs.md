@@ -46,20 +46,21 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 - Writes `backend.json` atomically.
 
 **Idle shutdown**: every 30s the Backend checks two conditions:
-- (a) no client is connected: no open server-stream or WebSocket, and no unary call in the last 60s
+- (a) no client is connected: no open server-stream or WebSocket (including `/ws/rpc` and its streams), and no unary call in the last 60s
 - (b) `kube.Manager.ActiveContexts()` is empty
 
 If both hold, it shuts down cleanly and removes `backend.json` and the socket. Each Context goes cold `ContextIdle` seconds (default 600) after its last Watch ended. While a browser tab is open it keeps a `ContextService.WatchContexts` stream open, which counts as a connected client.
 
-**Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). `protocol` is an integer constant, `1`. The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is `dev`.
+**Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). A `dev` build takes its version from its VCS stamp (`debug.ReadBuildInfo`): `dev-<first 12 chars of vcs.revision>`, plus `-dirty-<binary mtime, UTC>` when `vcs.modified` is set. A rebuilt binary therefore restarts the older Backend. It stays plain `dev` when there is no stamp (`go test`, `go run`). `protocol` is an integer constant, `1`. The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is plain `dev`.
 
 ## 4. Network surface (HTTP on 127.0.0.1)
 
 | Path | What |
 |---|---|
-| `/` and static assets | the embedded SPA (served with `index.html` as fallback) |
+| `/` and static assets | the embedded SPA (`index.html` is the fallback for unknown paths, but a missing file under `assets/` is a 404) |
 | `/ketui.v1.<Service>/<Method>` | Connect handlers (Connect, gRPC and gRPC-Web protocols, all enabled) |
 | `/ws/exec` | exec WebSocket (§4.3) |
+| `/ws/rpc` | Connect calls multiplexed over one WebSocket (§4.4); the web Frontend's transport |
 | `/healthz` | `ok` (no auth) |
 
 ### 4.1 Security (every path except `/healthz` and static assets)
@@ -95,6 +96,32 @@ Browsers can't do bidirectional Connect streams, so exec uses a WebSocket. This 
   - server → client: `1` stdout (TTY, so stderr is merged); `3` status, JSON `{"exitCode":N,"error":"..."}`, after which the server closes the socket
 - The Backend uses `remotecommand.NewWebSocketExecutor` (falling back to SPDY) with `tty=true`.
 - The session ends when either side closes.
+
+### 4.4 RPC WebSocket (`/ws/rpc`)
+Browsers allow only 6 HTTP/1.1 connections per host, and a tab keeps more server streams open than that, so the web Frontend tunnels every Connect call over one WebSocket (ADR 0003). Plain HTTP Connect (§4.2) stays available, and the unix socket uses it.
+
+`GET /ws/rpc` with subprotocol `ketui.rpc.v1` has the same Host, Origin and session checks as every API path (§4.1). If the subprotocol is missing, the server closes the socket with 1008.
+
+**Frames** are binary: `[type u8][stream id u32 big-endian][payload]`. The client picks the ids, which must be unique among its open streams.
+
+| Type | Direction | Payload |
+|---|---|---|
+| `0x01` OPEN | client → server | JSON `{"method":"POST","path":"/ketui.v1.<Service>/<Method>","headers":{"name":["value"]}}` |
+| `0x02` DATA | client → server | request body bytes |
+| `0x03` END | client → server | none; the request body is complete |
+| `0x04` CANCEL | client → server | none; the server cancels the stream's context and sends nothing more for it |
+| `0x11` HEADERS | server → client | JSON `{"status":200,"headers":{…}}`, once, before any DATA |
+| `0x12` DATA | server → client | response body bytes |
+| `0x13` END | server → client | none, or JSON `{"trailers":{…}}` when the handler set HTTP trailers |
+| `0x14` ERROR | server → client | UTF-8 message. The stream failed outside HTTP (refused, too many streams, body too large); nothing follows for it |
+
+- Each stream becomes an in-process HTTP request (`POST <path>`, with the OPEN headers and the DATA bytes as its body). The same Connect handler and interceptors serve it as on plain HTTP, so statuses, errors and the Connect protocol's own framing are unchanged. With the Connect protocol, unary trailers are `trailer-*` headers and stream trailers are in the end-of-stream envelope, so connect-web never needs END's trailers.
+- Only `/ketui.v1.*` paths are accepted. Other paths get ERROR.
+- Limits: 256 concurrent streams per socket, 1 MiB per frame (larger frames close the socket), and 32 MiB of request body per stream. Response DATA frames carry at most 256 KiB.
+- Frames of one stream arrive in order. Frames of different streams are interleaved.
+- When the socket closes, every stream's context is cancelled. The client fails every in-flight call (the stores' retry and backoff reopen them) and opens a new socket on the next call.
+- Activity (§3): an open `/ws/rpc` counts as a connected client, and each stream counts as an in-flight API request.
+- Client (`web/src/api/mux.ts`): `muxFetch` is a `fetch`-compatible function given to `createConnectTransport`. It opens the socket lazily, honours `AbortSignal` by sending CANCEL, and returns a `Response` whose body stream is fed by DATA frames. If the socket can't be opened, or the server doesn't select the subprotocol, it uses plain `fetch`, and it retries the socket after 3s.
 
 ## 5. Config and state (`internal/config`)
 
