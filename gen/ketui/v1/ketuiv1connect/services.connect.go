@@ -87,6 +87,9 @@ const (
 	// ResourceServiceCheckExecProcedure is the fully-qualified name of the ResourceService's CheckExec
 	// RPC.
 	ResourceServiceCheckExecProcedure = "/ketui.v1.ResourceService/CheckExec"
+	// ResourceServiceWatchProblemsProcedure is the fully-qualified name of the ResourceService's
+	// WatchProblems RPC.
+	ResourceServiceWatchProblemsProcedure = "/ketui.v1.ResourceService/WatchProblems"
 	// LogServiceLogsProcedure is the fully-qualified name of the LogService's Logs RPC.
 	LogServiceLogsProcedure = "/ketui.v1.LogService/Logs"
 	// MetricsServiceWatchMetricsProcedure is the fully-qualified name of the MetricsService's
@@ -125,6 +128,7 @@ var (
 	resourceServiceRestartMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("Restart")
 	resourceServiceSearchMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Search")
 	resourceServiceCheckExecMethodDescriptor     = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
+	resourceServiceWatchProblemsMethodDescriptor = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
 	logServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
 	logServiceLogsMethodDescriptor               = logServiceServiceDescriptor.Methods().ByName("Logs")
 	metricsServiceServiceDescriptor              = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
@@ -378,6 +382,9 @@ type ResourceServiceClient interface {
 	// Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
 	// the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
 	CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error)
+	// Everything unhealthy in the Namespace Scope, from the warm cache (see Problem). Sends the
+	// full ranked list at once, then again (debounced ≥500ms) whenever it changes.
+	WatchProblems(context.Context, *connect.Request[v1.WatchProblemsRequest]) (*connect.ServerStreamForClient[v1.WatchProblemsResponse], error)
 }
 
 // NewResourceServiceClient constructs a client for the ketui.v1.ResourceService service. By
@@ -462,6 +469,12 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(resourceServiceCheckExecMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		watchProblems: connect.NewClient[v1.WatchProblemsRequest, v1.WatchProblemsResponse](
+			httpClient,
+			baseURL+ResourceServiceWatchProblemsProcedure,
+			connect.WithSchema(resourceServiceWatchProblemsMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -479,6 +492,7 @@ type resourceServiceClient struct {
 	restart       *connect.Client[v1.RestartRequest, v1.RestartResponse]
 	search        *connect.Client[v1.SearchRequest, v1.SearchResponse]
 	checkExec     *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
+	watchProblems *connect.Client[v1.WatchProblemsRequest, v1.WatchProblemsResponse]
 }
 
 // ListKinds calls ketui.v1.ResourceService.ListKinds.
@@ -541,6 +555,11 @@ func (c *resourceServiceClient) CheckExec(ctx context.Context, req *connect.Requ
 	return c.checkExec.CallUnary(ctx, req)
 }
 
+// WatchProblems calls ketui.v1.ResourceService.WatchProblems.
+func (c *resourceServiceClient) WatchProblems(ctx context.Context, req *connect.Request[v1.WatchProblemsRequest]) (*connect.ServerStreamForClient[v1.WatchProblemsResponse], error) {
+	return c.watchProblems.CallServerStream(ctx, req)
+}
+
 // ResourceServiceHandler is an implementation of the ketui.v1.ResourceService service.
 type ResourceServiceHandler interface {
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
@@ -563,6 +582,9 @@ type ResourceServiceHandler interface {
 	// Exec pre-flight: says whether opening a terminal on the pod/container can work, and whether
 	// the Protected-Context confirmation is needed. Read-only call; not subject to confirm_name.
 	CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error)
+	// Everything unhealthy in the Namespace Scope, from the warm cache (see Problem). Sends the
+	// full ranked list at once, then again (debounced ≥500ms) whenever it changes.
+	WatchProblems(context.Context, *connect.Request[v1.WatchProblemsRequest], *connect.ServerStream[v1.WatchProblemsResponse]) error
 }
 
 // NewResourceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -643,6 +665,12 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithSchema(resourceServiceCheckExecMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceWatchProblemsHandler := connect.NewServerStreamHandler(
+		ResourceServiceWatchProblemsProcedure,
+		svc.WatchProblems,
+		connect.WithSchema(resourceServiceWatchProblemsMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/ketui.v1.ResourceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ResourceServiceListKindsProcedure:
@@ -669,6 +697,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceSearchHandler.ServeHTTP(w, r)
 		case ResourceServiceCheckExecProcedure:
 			resourceServiceCheckExecHandler.ServeHTTP(w, r)
+		case ResourceServiceWatchProblemsProcedure:
+			resourceServiceWatchProblemsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -724,6 +754,10 @@ func (UnimplementedResourceServiceHandler) Search(context.Context, *connect.Requ
 
 func (UnimplementedResourceServiceHandler) CheckExec(context.Context, *connect.Request[v1.CheckExecRequest]) (*connect.Response[v1.CheckExecResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.CheckExec is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) WatchProblems(context.Context, *connect.Request[v1.WatchProblemsRequest], *connect.ServerStream[v1.WatchProblemsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.WatchProblems is not implemented"))
 }
 
 // LogServiceClient is a client for the ketui.v1.LogService service.
