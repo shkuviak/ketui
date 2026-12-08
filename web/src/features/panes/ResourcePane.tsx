@@ -230,6 +230,7 @@ export function ResourcePane(p: ResourcePaneProps) {
       <ResourceTable
         rows={rows}
         columns={columns}
+        kind={p.mixedKinds ? undefined : p.kind?.kind}
         mixedKinds={p.mixedKinds}
         showNamespace={p.showNamespace}
         scope={tab.namespaces}

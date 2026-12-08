@@ -10,6 +10,7 @@ import { ui } from '@/store/ui'
 import { refFromSel, selFromSummary } from './navigate'
 import { startShell } from '@/features/terminal/preflight'
 import { ensureWritable } from './protection'
+import { openWorkloadLogs } from '@/features/logs/workloadLogs'
 
 export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
 
@@ -71,7 +72,7 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     }
     case 'logs':
       if (isPod(target.kind)) openDock(tab, 'logs', target, { container: '' })
-      else ui.dialog({ type: 'logs-pod', tabId: tab.id, context: tab.context, target })
+      else void openWorkloadLogs(tab.id, tab.context, target)
       return
     case 'shell':
     case 'shell-choose': {

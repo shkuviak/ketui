@@ -6,13 +6,15 @@ import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs
 import { Tip } from '@/components/ui/tooltip'
 import type { DockPaneProps } from './types'
 import { confirmDiscard } from '@/features/editor/dirty'
+import { ResourceTitle, Spinner, Toolbar } from '@/features/editor/common'
+import { dockLoaders } from './loaders'
 
-const LogsPane = lazy(() => import('@/features/logs/LogsPane'))
-const TerminalPane = lazy(() => import('@/features/terminal/TerminalPane'))
-const GraphPane = lazy(() => import('@/features/graph/GraphPane'))
-const YamlPane = lazy(() => import('@/features/editor/YamlPane'))
-const DescribePane = lazy(() => import('@/features/editor/DescribePane'))
-const EditPane = lazy(() => import('@/features/editor/EditPane'))
+const LogsPane = lazy(dockLoaders.logs)
+const TerminalPane = lazy(dockLoaders.exec)
+const GraphPane = lazy(dockLoaders.graph)
+const YamlPane = lazy(dockLoaders.yaml)
+const DescribePane = lazy(dockLoaders.describe)
+const EditPane = lazy(dockLoaders.edit)
 
 const components: Record<DockKind, React.ComponentType<DockPaneProps>> = {
   logs: LogsPane,
@@ -33,6 +35,31 @@ const icons: Record<DockKind, React.ReactNode> = {
 }
 
 const verbs: Record<DockKind, string> = { logs: 'logs', exec: 'shell', graph: 'graph', yaml: 'yaml', describe: 'describe', edit: 'edit' }
+
+const loadingLabel: Record<DockKind, string> = {
+  logs: 'Opening logs…',
+  exec: 'Opening shell…',
+  graph: 'Loading graph…',
+  yaml: 'Loading editor…',
+  describe: 'Loading…',
+  edit: 'Loading editor…',
+}
+
+/** Shown in the dock pane while its lazy chunk loads (the editor's is large on first use). */
+function PaneLoading({ pane }: { pane: DockPane }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col" aria-busy="true">
+      {pane.type !== 'logs' && pane.type !== 'exec' && (
+        <Toolbar>
+          <ResourceTitle target={pane.target} />
+        </Toolbar>
+      )}
+      <div className="min-h-0 flex-1">
+        <Spinner label={loadingLabel[pane.type]} />
+      </div>
+    </div>
+  )
+}
 
 function dockTitle(p: DockPane) {
   const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
@@ -121,7 +148,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
           const visible = p.id === current?.id
           return (
             <div key={p.id} className={cn('absolute inset-0', !visible && 'hidden')}>
-              <Suspense fallback={<div className="p-4 text-xs text-fg-subtle">Loading…</div>}>
+              <Suspense fallback={<PaneLoading pane={p} />}>
                 <C tab={tab} pane={p} focused={focused && visible} visible={visible && active} onClose={() => close(p.id)} />
               </Suspense>
             </div>

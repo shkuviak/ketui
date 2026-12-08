@@ -83,6 +83,10 @@ export default function YamlPane({ tab, pane, focused }: DockPaneProps) {
             options={{ ...editorOptions, readOnly: true, domReadOnly: true, renderLineHighlight: 'none' }}
             onMount={(ed) => {
               editorRef.current = ed
+              // A read-only view must never take the keyboard away from the global
+              // key system when it mounts; only `/` (find) or a click focuses it.
+              const active = document.activeElement
+              if (active instanceof HTMLElement && ed.getContainerDomNode().contains(active)) active.blur()
               ed.addCommand(
                 monaco.KeyCode.Escape,
                 () => {

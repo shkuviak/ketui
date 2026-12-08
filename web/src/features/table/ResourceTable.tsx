@@ -3,6 +3,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tan
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
+import { fitColumns, METRIC_WIDTH, specForColumn, STATUS_MIN, wantsGenericStatus, type ColSpec } from './fit'
 import { HealthDot } from '@/components/HealthDot'
 import { healthTextClass } from '@/lib/health'
 import { fuzzyIndices } from '@/lib/fuzzy'
@@ -17,15 +18,24 @@ import { Sparkline } from './Sparkline'
 export const ROW_HEIGHT = 26
 
 interface ColMeta {
-  track: string
   align?: 'right'
   sortId?: string
   title: string
 }
 
+interface TableCol {
+  def: ColumnDef<Summary>
+  spec: ColSpec
+}
+
+/** Row horizontal padding (pl-3 + pr-3) and column gap (gap-x-3), in px. */
+const FIT = { padding: 24, gap: 12 }
+
 export interface ResourceTableProps {
   rows: Summary[]
   columns: Column[]
+  /** Kind of every row (undefined when rows mix kinds). Events get their own column set. */
+  kind?: string
   /** Rows may mix kinds (owner / owned relations): show a Kind column. */
   mixedKinds: boolean
   showNamespace: boolean
@@ -67,30 +77,6 @@ function useWidth(ref: React.RefObject<HTMLElement | null>) {
     return () => ro.disconnect()
   }, [ref])
   return w
-}
-
-function trackFor(c: Column): string {
-  switch (c.key) {
-    case 'message':
-      return 'minmax(200px, 3fr)'
-    case 'node':
-    case 'object':
-    case 'involved':
-      return 'minmax(110px, 1.2fr)'
-    case 'image':
-    case 'images':
-      return 'minmax(140px, 1.4fr)'
-  }
-  switch (c.type) {
-    case ColumnType.AGE:
-      return '64px'
-    case ColumnType.NUMBER:
-      return 'minmax(64px, 0.5fr)'
-    case ColumnType.QUANTITY:
-      return 'minmax(72px, 0.5fr)'
-    default:
-      return 'minmax(72px, 0.8fr)'
-  }
 }
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -152,63 +138,67 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   const scrollRef = useRef<HTMLDivElement>(null)
   const width = useWidth(scrollRef)
   const now = useNow(5000)
-  const maxPriority = width < 520 ? 0 : width < 780 ? 1 : width < 1100 ? 2 : 99
   const scopeSet = useMemo(() => new Set(p.scope), [p.scope])
   const showMetrics = !!p.metrics && p.metrics.view.status === 'available'
+  const isEvent = p.kind === 'Event'
 
-  const defs = useMemo(() => {
-    const cols: ColumnDef<Summary>[] = []
-    const meta = (m: ColMeta) => m
-    cols.push({
-      id: 'name',
-      meta: meta({ track: 'minmax(180px, 2.4fr)', sortId: 'name', title: 'Name' }),
-      cell: ({ row }) => {
-        const s = row.original
-        const ns = s.ref?.namespace ?? ''
-        const outOfScope = !!ns && scopeSet.size > 0 && !scopeSet.has(ns)
-        return (
-          <span className="flex min-w-0 items-center gap-2">
-            <HealthDot health={healthName(s.health)} pulse />
-            <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
-              <Highlight text={s.ref?.name ?? ''} query={p.filter} />
-            </span>
-            {outOfScope && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
-          </span>
-        )
-      },
-    })
+  const all = useMemo(() => {
+    const cols: TableCol[] = []
+    const add = (spec: Omit<ColSpec, 'id'>, def: ColumnDef<Summary> & { id: string; meta: ColMeta }) => cols.push({ spec: { ...spec, id: def.id }, def })
+    if (!isEvent) {
+      add(
+        { min: 224, grow: 0, priority: 0, flex: true },
+        {
+          id: 'name',
+          meta: { sortId: 'name', title: 'Name' },
+          cell: ({ row }) => {
+            const s = row.original
+            const ns = s.ref?.namespace ?? ''
+            const outOfScope = !!ns && scopeSet.size > 0 && !scopeSet.has(ns)
+            return (
+              <span className="flex min-w-0 items-center gap-2">
+                <HealthDot health={healthName(s.health)} pulse />
+                <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
+                  <Highlight text={s.ref?.name ?? ''} query={p.filter} />
+                </span>
+                {outOfScope && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
+              </span>
+            )
+          },
+        },
+      )
+    }
     if (p.mixedKinds) {
-      cols.push({
-        id: 'kind',
-        meta: meta({ track: 'minmax(84px, 0.7fr)', sortId: 'kind', title: 'Kind' }),
-        cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span>,
-      })
+      add(
+        { min: 80, max: 140, grow: 0.3, priority: 0.25 },
+        { id: 'kind', meta: { sortId: 'kind', title: 'Kind' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span> },
+      )
     }
     if (p.showNamespace) {
-      cols.push({
-        id: 'namespace',
-        meta: meta({ track: 'minmax(90px, 0.9fr)', sortId: 'namespace', title: 'Namespace' }),
-        cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span>,
-      })
+      add(
+        { min: 90, max: 160, grow: 0.4, priority: 0.25 },
+        { id: 'namespace', meta: { sortId: 'namespace', title: 'Namespace' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span> },
+      )
     }
-    const visible = p.columns.filter((c) => c.priority <= maxPriority)
-    const hasStatus = visible.some((c) => c.key === 'status')
-    if (!hasStatus) {
-      cols.push({
-        id: 'status',
-        meta: meta({ track: 'minmax(90px, 1fr)', sortId: 'status', title: 'Status' }),
-        cell: ({ row }) => {
-          const s = row.original
-          return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : s.status}</span>
+    if (wantsGenericStatus(p.kind ?? '', p.columns)) {
+      add(
+        { min: STATUS_MIN, max: 150, grow: 0.1, priority: 0 },
+        {
+          id: 'status',
+          meta: { sortId: 'status', title: 'Status' },
+          cell: ({ row }) => {
+            const s = row.original
+            return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : s.status}</span>
+          },
         },
-      })
+      )
     }
-    for (const c of visible) {
+    for (const c of p.columns) {
       if (c.key === 'name' || c.key === 'namespace') continue
       const right = c.type === ColumnType.NUMBER || c.type === ColumnType.QUANTITY || c.type === ColumnType.AGE
-      cols.push({
+      add(specForColumn(c, p.kind), {
         id: `f:${c.key}`,
-        meta: meta({ track: trackFor(c), align: right ? 'right' : undefined, sortId: `f:${c.key}`, title: c.title }),
+        meta: { align: right ? 'right' : undefined, sortId: `f:${c.key}`, title: c.title },
         cell: ({ row }) => {
           const s = row.original
           const v = s.fields[c.key] ?? ''
@@ -219,7 +209,20 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
           if (c.key === 'restarts' && Number(v) > 0) {
             return <span className={cn('tabular-nums', Number(v) > 5 ? 'text-warning' : '')}>{v}</span>
           }
-          if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
+          if (isEvent) {
+            const warn = s.fields.type === 'Warning'
+            if (c.key === 'type') return <span className={cn('truncate', warn ? 'font-medium text-warning' : 'text-fg-muted')}>{v}</span>
+            if (c.key === 'reason') {
+              return (
+                <span className={cn('flex min-w-0 items-center gap-1.5', warn && 'text-warning')}>
+                  {warn && <HealthDot health="warning" />}
+                  <span className="truncate">{v}</span>
+                </span>
+              )
+            }
+            if (c.key === 'object') return <span className="mono truncate text-fg-muted">{v}</span>
+            if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
+          } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
           return (
             <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 40 ? v : undefined}>
               {v}
@@ -229,28 +232,38 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
       })
     }
     if (!p.columns.some((c) => c.type === ColumnType.AGE)) {
-      cols.push({
-        id: 'created',
-        meta: meta({ track: '64px', align: 'right', sortId: 'created', title: 'Age' }),
-        cell: ({ row }) => <span className="tabular-nums text-fg-muted">{formatAge(tsToMs(row.original.created), now)}</span>,
-      })
+      add(
+        { min: 52, max: 64, grow: 0, priority: 0 },
+        {
+          id: 'created',
+          meta: { align: 'right', sortId: 'created', title: 'Age' },
+          cell: ({ row }) => <span className="tabular-nums text-fg-muted">{formatAge(tsToMs(row.original.created), now)}</span>,
+        },
+      )
     }
     if (showMetrics && p.metrics) {
       const { view, nodes } = p.metrics
-      cols.push({
-        id: 'cpu',
-        meta: meta({ track: '140px', align: 'right', sortId: 'cpu', title: 'CPU' }),
-        cell: ({ row }) => <MetricCell s={row.original} view={view} which="cpu" nodes={nodes} />,
-      })
-      cols.push({
-        id: 'mem',
-        meta: meta({ track: '140px', align: 'right', sortId: 'mem', title: 'Memory' }),
-        cell: ({ row }) => <MetricCell s={row.original} view={view} which="mem" nodes={nodes} />,
-      })
+      // A sparkline column is one unit: shown whole or hidden, after the kind's optional columns.
+      add(
+        { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
+        { id: 'cpu', meta: { align: 'right', sortId: 'cpu', title: 'CPU' }, cell: ({ row }) => <MetricCell s={row.original} view={view} which="cpu" nodes={nodes} /> },
+      )
+      add(
+        { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
+        { id: 'mem', meta: { align: 'right', sortId: 'mem', title: 'Memory' }, cell: ({ row }) => <MetricCell s={row.original} view={view} which="mem" nodes={nodes} /> },
+      )
     }
     return cols
     // `now` and metrics version are intentionally part of the deps to refresh cells.
-  }, [p.columns, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, maxPriority, scopeSet, now])
+  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, scopeSet, now])
+
+  const fitted = useMemo(() => fitColumns(all.map((c) => c.spec), width, FIT), [all, width])
+  const visibleKey = fitted.map((f) => f.id).join('|')
+  const defs = useMemo(() => {
+    const ids = new Set(visibleKey.split('|'))
+    return all.filter((c) => ids.has(c.spec.id)).map((c) => c.def)
+  }, [all, visibleKey])
+  const template = fitted.map((f) => `${f.width}px`).join(' ')
 
   const table = useReactTable({
     data: p.rows,
@@ -259,7 +272,6 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
     getRowId: uidOf,
   })
   const rowModel = table.getRowModel()
-  const template = defs.map((d) => (d.meta as ColMeta).track).join(' ')
 
   const virt = useVirtualizer({
     count: p.rows.length,
