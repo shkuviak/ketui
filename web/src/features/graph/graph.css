@@ -1,0 +1,51 @@
+.ketui-flow.react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--border-strong);
+  --xy-edge-stroke: var(--border-strong);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-label-background-color: var(--bg);
+  --xy-edge-label-color: var(--fg-subtle);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-controls-button-background-color: var(--bg-elevated);
+  --xy-controls-button-background-color-hover: var(--bg-muted);
+  --xy-controls-button-color: var(--fg-muted);
+  --xy-controls-button-color-hover: var(--fg);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: var(--shadow-pop);
+  background: var(--bg);
+  font-family: var(--font-sans);
+}
+
+.ketui-flow .react-flow__node {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ketui-flow .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.ketui-flow .react-flow__edge-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ketui-flow .react-flow__edge-textbg {
+  fill: var(--bg);
+}
+
+.ketui-flow .react-flow__controls {
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ketui-flow .react-flow__controls-button {
+  width: 24px;
+  height: 24px;
+}

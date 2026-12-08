@@ -1,0 +1,139 @@
+package kube
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	ketuiv1 "ketui/gen/ketui/v1"
+)
+
+func TestKindsFromDiscovery(t *testing.T) {
+	e := newTestEnv(t, realClock{}, Options{})
+	kinds, err := e.m.Kinds(context.Background(), testCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKind := map[string]*ketuiv1.Kind{}
+	for _, k := range kinds {
+		byKind[k.Group+"/"+k.Kind] = k
+		if k.Resource == "pods/log" {
+			t.Error("subresources must be skipped")
+		}
+	}
+	pod := byKind["/Pod"]
+	if pod == nil || !pod.Core || !pod.Namespaced || len(pod.Columns) != 6 || pod.Columns[0].Key != "ready" {
+		t.Fatalf("bad Pod kind: %v", pod)
+	}
+	if pv := byKind["/PersistentVolume"]; pv == nil || pv.Core {
+		t.Errorf("PersistentVolume must be a lazy kind: %v", pv)
+	}
+	w := byKind["example.com/Widget"]
+	if w == nil || w.Core || w.Resource != "widgets" || w.ShortNames[0] != "wd" {
+		t.Fatalf("bad Widget kind: %v", w)
+	}
+	var keys []string
+	for _, c := range w.Columns {
+		keys = append(keys, c.Key)
+	}
+	if len(keys) != 4 || keys[0] != "size" || keys[1] != "color" || keys[2] != "ports" || keys[3] != "age" {
+		t.Errorf("Widget columns = %v", keys)
+	}
+	if byKind["apiextensions.k8s.io/CustomResourceDefinition"].Columns[0].Key != "age" {
+		t.Error("kinds without typed columns get age")
+	}
+}
+
+func TestResolveKind(t *testing.T) {
+	e := newTestEnv(t, realClock{}, Options{})
+	ctx := context.Background()
+	cases := []struct {
+		ref  *ketuiv1.KindRef
+		want string
+	}{
+		{&ketuiv1.KindRef{Kind: "Pod"}, "/v1, Resource=pods"},
+		{&ketuiv1.KindRef{Group: "apps", Kind: "deploy"}, "apps/v1, Resource=deployments"},
+		{&ketuiv1.KindRef{Group: "apps", Kind: "deployments"}, "apps/v1, Resource=deployments"},
+		{&ketuiv1.KindRef{Group: "example.com", Kind: "Widget"}, "example.com/v1, Resource=widgets"},
+		{&ketuiv1.KindRef{Group: "apps", Version: "v1beta2", Kind: "Deployment"}, "apps/v1beta2, Resource=deployments"},
+	}
+	for _, c := range cases {
+		gvr, k, err := e.m.ResolveKind(ctx, testCtx, c.ref)
+		if err != nil {
+			t.Fatalf("%v: %v", c.ref, err)
+		}
+		if gvr.String() != c.want || k.Version != gvr.Version {
+			t.Errorf("%v: got %s (kind version %s), want %s", c.ref, gvr, k.Version, c.want)
+		}
+	}
+	if _, _, err := e.m.ResolveKind(ctx, testCtx, &ketuiv1.KindRef{Kind: "Nope"}); !errors.Is(err, ErrKindNotFound) {
+		t.Errorf("want ErrKindNotFound, got %v", err)
+	}
+	if _, _, err := e.m.ResolveKind(ctx, "missing", &ketuiv1.KindRef{Kind: "Pod"}); !errors.Is(err, ErrContextNotFound) {
+		t.Errorf("want ErrContextNotFound, got %v", err)
+	}
+}
+
+func TestRelationsList(t *testing.T) {
+	m := &manager{}
+	names := func(k *ketuiv1.KindRef) []string {
+		var out []string
+		for _, r := range m.Relations(k) {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	eq := func(got []string, want ...string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("got %v want %v", got, want)
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Fatalf("got %v want %v", got, want)
+			}
+		}
+	}
+	eq(names(&ketuiv1.KindRef{Group: "apps", Kind: "Deployment"}), "pods", "configmaps", "secrets", "pvcs", "owner", "owned", "events")
+	eq(names(&ketuiv1.KindRef{Kind: "Pod"}), "node", "services", "configmaps", "secrets", "pvcs", "owner", "owned", "events")
+	eq(names(&ketuiv1.KindRef{Kind: "PersistentVolumeClaim"}), "pods", "pv", "owner", "owned", "events")
+	eq(names(&ketuiv1.KindRef{Group: "example.com", Kind: "Widget"}), "owner", "owned", "events")
+	for _, r := range m.Relations(&ketuiv1.KindRef{Kind: "Service"}) {
+		if r.Name == "pods" && (r.Target.Kind != "Pod" || r.Title != "Pods") {
+			t.Errorf("bad pods relation %v", r)
+		}
+		if r.Name == "owned" && r.Target != nil {
+			t.Errorf("owned must have no target")
+		}
+	}
+}
+
+func TestContextsList(t *testing.T) {
+	dir := t.TempDir()
+	path := writeKubeconfig(t, dir, "alpha", "beta")
+	m, err := newManager(Options{Kubeconfig: path}, deps{noWatch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ctxs := m.Contexts()
+	if len(ctxs) != 2 || ctxs[0].Name != "alpha" || !ctxs[0].Current || ctxs[1].Current ||
+		ctxs[0].Cluster != "c" || ctxs[0].User != "u" || ctxs[0].DefaultNamespace != "ns-alpha" ||
+		ctxs[0].State != ketuiv1.ConnectionState_CONNECTION_STATE_UNSPECIFIED {
+		t.Errorf("bad contexts %v", ctxs)
+	}
+	cl, err := m.Clients("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cl.Config.QPS != 20 || cl.Config.Burst != 40 || cl.Config.RateLimiter == nil || cl.Typed == nil || cl.Dynamic == nil || cl.Discovery == nil {
+		t.Errorf("bad clients %+v", cl.Config)
+	}
+	again, _ := m.Clients("alpha")
+	if again != cl {
+		t.Error("clients must be built once per Context")
+	}
+	if _, err := m.Clients("nope"); !errors.Is(err, ErrContextNotFound) {
+		t.Errorf("want ErrContextNotFound, got %v", err)
+	}
+}

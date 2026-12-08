@@ -1,0 +1,47 @@
+# Glossary
+
+**Backend**
+The single local process that talks to Kubernetes clusters on behalf of every Frontend. It keeps cluster state in memory, so views appear instantly.
+
+**Frontend**
+Any user-facing client of the Backend (for example the TUI, or a 3D view). A Frontend never talks to a cluster directly.
+
+**Context**
+One Kubernetes cluster-and-credentials target, as named in the user's kubeconfig.
+
+**Protected Context**
+A Context where every change (delete, scale, edit, restart, exec) needs you to type the resource's name to confirm, and which is clearly marked wherever it appears. A Protected Context can also be made read-only.
+
+**Summary**
+A compact description of one resource: its identity, status, owners and the key fields for its kind. A Frontend works with Summaries and asks for the full resource only when it needs it.
+
+**Generic Summary**
+The Summary used for a kind with no dedicated Summary, such as a custom resource. It is built from the fields every resource shares and from the columns the kind's definition declares.
+
+**Tab**
+A workspace bound to exactly one Context, inside the app. Comparing clusters means opening several Tabs. Tabs are restored when the app is relaunched.
+_Avoid_: window, session.
+
+**Namespace Scope**
+The namespaces a Tab shows: one, several, or all. Panes inherit it and may override it. Relations still follow links to resources outside the scope, and those resources are shown as out-of-scope.
+
+**Pane**
+A region of a Tab that shows a set of resources or details about one resource.
+
+**Primary Pane**
+The Pane whose selection drives the rest of the Tab.
+
+**Linked Pane**
+A Pane whose content comes from the resource selected in the Pane it is linked to, through a Relation. Selection chains: selecting something in a Linked Pane drives the Panes linked after it.
+
+**Graph Pane**
+A Pane that draws a resource and its Relations as a live graph of connected resources, coloured by status.
+
+**Relation**
+A named way to get from one resource to related resources, e.g. _owned-by_, _events-of_, _selected-by-service_, _mounts-configmap_.
+
+**Layout**
+The arrangement of the Primary Pane and its Linked Panes shown for a given resource kind.
+
+**Command Bar**
+A fuzzy palette that searches over both commands and resources. It also accepts k9s-style `:kind` commands.

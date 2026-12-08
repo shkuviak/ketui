@@ -1,0 +1,133 @@
+import { lazy, Suspense } from 'react'
+import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, ScrollText, SquareTerminal, X } from 'lucide-react'
+import { LEVEL, useKeys, useScope } from '@/keys/keys'
+import { cn } from '@/lib/utils'
+import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs'
+import { Tip } from '@/components/ui/tooltip'
+import type { DockPaneProps } from './types'
+import { confirmDiscard } from '@/features/editor/dirty'
+
+const LogsPane = lazy(() => import('@/features/logs/LogsPane'))
+const TerminalPane = lazy(() => import('@/features/terminal/TerminalPane'))
+const GraphPane = lazy(() => import('@/features/graph/GraphPane'))
+const YamlPane = lazy(() => import('@/features/editor/YamlPane'))
+const DescribePane = lazy(() => import('@/features/editor/DescribePane'))
+const EditPane = lazy(() => import('@/features/editor/EditPane'))
+
+const components: Record<DockKind, React.ComponentType<DockPaneProps>> = {
+  logs: LogsPane,
+  exec: TerminalPane,
+  graph: GraphPane,
+  yaml: YamlPane,
+  describe: DescribePane,
+  edit: EditPane,
+}
+
+const icons: Record<DockKind, React.ReactNode> = {
+  logs: <ScrollText />,
+  exec: <SquareTerminal />,
+  graph: <Network />,
+  yaml: <FileCode2 />,
+  describe: <FileText />,
+  edit: <PencilLine />,
+}
+
+const verbs: Record<DockKind, string> = { logs: 'logs', exec: 'shell', graph: 'graph', yaml: 'yaml', describe: 'describe', edit: 'edit' }
+
+function dockTitle(p: DockPane) {
+  const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
+  return `${p.target.name}${extra}`
+}
+
+/** Bottom dock holding tool panes (logs, shell, graph, yaml, describe, edit) as mini-tabs. */
+export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
+  const focused = tab.focus === 'dock' && active
+  const scope = `dock:${tab.id}`
+  const panes = tab.dock.panes
+  const current = panes.find((p) => p.id === tab.dock.active) ?? panes[0]
+
+  const close = (id: string) => {
+    if (confirmDiscard(id)) tabActions.closeDock(tab.id, id)
+  }
+  const cycle = (d: number) => {
+    if (!current || panes.length < 2) return
+    const i = panes.indexOf(current)
+    tabActions.setDock(tab.id, { active: panes[(i + d + panes.length) % panes.length].id })
+  }
+
+  useScope(scope, LEVEL.pane, focused)
+  useKeys(scope, [
+    { keys: ['q'], description: 'Close this dock pane', group: 'Dock', handler: () => current && close(current.id) },
+    { keys: [']'], description: 'Next dock pane', group: 'Dock', handler: () => cycle(1) },
+    { keys: ['['], description: 'Previous dock pane', group: 'Dock', handler: () => cycle(-1) },
+    { keys: ['z'], description: 'Maximise / restore the dock', group: 'Dock', handler: () => tabActions.setDock(tab.id, { maximized: !tab.dock.maximized }) },
+    { keys: ['escape'], description: 'Back to the Primary Pane', group: 'Dock', handler: () => tabActions.focus(tab.id, 'primary') },
+  ])
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg" onMouseDown={() => tabActions.focus(tab.id, 'dock')}>
+      <div className={cn('flex h-8 shrink-0 items-center gap-1 border-b border-border px-1.5', focused ? 'bg-bg' : 'bg-bg-subtle')}>
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+          {panes.map((p) => {
+            const isCur = p.id === current?.id
+            return (
+              <div
+                key={p.id}
+                className={cn(
+                  'group flex h-6 shrink-0 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-xs [&_svg]:size-3.5',
+                  isCur ? 'bg-bg-muted text-fg' : 'text-fg-muted hover:bg-bg-muted/60 hover:text-fg',
+                  isCur && focused && 'ring-1 ring-accent/40',
+                )}
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault()
+                    close(p.id)
+                    return
+                  }
+                  tabActions.setDock(tab.id, { active: p.id })
+                }}
+              >
+                <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{icons[p.type]}</span>
+                <span className="text-fg-subtle">{verbs[p.type]}</span>
+                <span className="mono max-w-56 truncate">{dockTitle(p)}</span>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Close"
+                  className="rounded p-0.5 text-fg-subtle opacity-0 group-hover:opacity-100 hover:bg-border hover:text-fg [&_svg]:size-3"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={() => close(p.id)}
+                >
+                  <X />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <Tip content={tab.dock.maximized ? 'Restore (z)' : 'Maximise (z)'}>
+          <button type="button" className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onClick={() => tabActions.setDock(tab.id, { maximized: !tab.dock.maximized })}>
+            {tab.dock.maximized ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        </Tip>
+        <Tip content="Close (q)">
+          <button type="button" className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onClick={() => current && close(current.id)}>
+            <X />
+          </button>
+        </Tip>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {panes.map((p) => {
+          const C = components[p.type]
+          const visible = p.id === current?.id
+          return (
+            <div key={p.id} className={cn('absolute inset-0', !visible && 'hidden')}>
+              <Suspense fallback={<div className="p-4 text-xs text-fg-subtle">Loading…</div>}>
+                <C tab={tab} pane={p} focused={focused && visible} visible={visible && active} onClose={() => close(p.id)} />
+              </Suspense>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

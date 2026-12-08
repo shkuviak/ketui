@@ -1,0 +1,95 @@
+import { ShieldAlert } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useCluster } from '@/store/cluster'
+import { usePaneStatus } from '@/store/status'
+import { useActiveTab } from '@/store/tabs'
+import { shortKind } from '@/lib/k8s'
+import { ConnectionState } from '@/gen/ketui/v1/services_pb'
+import { actionsFor } from '@/features/actions/actions'
+import { Kbd } from '@/components/ui/kbd'
+import { isMock } from '@/api/client'
+
+const statusText: Record<string, { label: string; cls: string; dot: string }> = {
+  connecting: { label: 'connecting…', cls: 'text-fg-muted', dot: 'bg-unknown animate-pulse-soft' },
+  syncing: { label: 'syncing…', cls: 'text-progressing', dot: 'bg-progressing animate-pulse-soft' },
+  synced: { label: 'synced', cls: 'text-fg-muted', dot: 'bg-ok' },
+  reconnecting: { label: 'reconnecting…', cls: 'text-warning', dot: 'bg-warning animate-pulse-soft' },
+  forbidden: { label: 'forbidden', cls: 'text-warning', dot: 'bg-warning' },
+  auth: { label: 'auth error', cls: 'text-error', dot: 'bg-error' },
+  notfound: { label: 'not found', cls: 'text-fg-muted', dot: 'bg-unknown' },
+  error: { label: 'error', cls: 'text-error', dot: 'bg-error' },
+}
+
+function Sep() {
+  return <span className="h-3 w-px bg-border-strong/70" />
+}
+
+const EMPTY_KINDS: import('@/gen/ketui/v1/types_pb').Kind[] = []
+
+export function StatusBar() {
+  const tab = useActiveTab()
+  const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab?.context))
+  const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
+  const st = usePaneStatus((s) => (tab ? s[tab.id] : undefined))
+  if (!tab) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
+  const prot = !!ctx?.protected
+  let s = statusText[st?.status ?? 'connecting']
+  if (ctx?.state === ConnectionState.DEGRADED) s = statusText.reconnecting
+  if (ctx?.state === ConnectionState.AUTH_ERROR) s = statusText.auth
+  const sel = tab.selection[tab.focus] ?? tab.selection.primary
+  const acts = actionsFor(sel?.kind, !!ctx?.readOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
+  return (
+    <div
+      className={cn(
+        'relative flex h-6 shrink-0 items-center gap-2.5 border-t px-3 text-xs text-fg-muted',
+        prot ? 'border-protected/40 bg-protected-soft' : 'border-border bg-bg-subtle',
+      )}
+    >
+      {prot && <span className="absolute bottom-0 left-0 h-6 w-[3px] bg-protected" />}
+      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')}>
+        {prot && <ShieldAlert className="size-3.5" />}
+        {tab.context}
+        {ctx?.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs">read-only</span>}
+      </span>
+      <Sep />
+      <span>
+        ns: <span className="mono text-fg">{tab.namespaces.length ? tab.namespaces.join(', ') : 'all'}</span>
+      </span>
+      <Sep />
+      <span className={cn('flex items-center gap-1.5', s.cls)} title={st?.message}>
+        <span className={cn('size-1.5 rounded-full', s.dot)} />
+        {s.label}
+      </span>
+      {st && (
+        <span className="text-fg-subtle tabular-nums">
+          {st.shown !== st.total ? `${st.shown.toLocaleString()}/${st.total.toLocaleString()}` : st.total.toLocaleString()} {shortKind(kinds, tab.primary.kind)}
+        </span>
+      )}
+      {sel && (
+        <>
+          <Sep />
+          <span className="mono min-w-0 truncate text-fg">
+            {shortKind(kinds, sel.kind)}:{sel.name}
+          </span>
+        </>
+      )}
+      <div className="flex-1" />
+      <span className="hidden items-center gap-2.5 text-fg-subtle xl:flex">
+        {acts.slice(0, 8).map((a) => (
+          <span key={a.id} className="flex items-center gap-1">
+            <span className="mono text-fg-muted">{a.keys[0] === 'ctrl+d' ? '^D' : a.keys[0]}</span>
+            {a.label.toLowerCase().replace('view ', '').replace('rollout ', '')}
+          </span>
+        ))}
+      </span>
+      <Sep />
+      {isMock && <span className="rounded bg-accent-soft px-1.5 text-2xs font-medium text-accent">mock</span>}
+      <span className="flex items-center gap-1 text-fg-subtle">
+        <Kbd>?</Kbd> help
+      </span>
+      <span className="flex items-center gap-1 text-fg-subtle">
+        <Kbd>⌘K</Kbd> cmd
+      </span>
+    </div>
+  )
+}

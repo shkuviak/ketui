@@ -1,0 +1,191 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ---------- Identity ----------
+
+// A resource kind known to a Context (from API discovery).
+message Kind {
+  string group = 1;      // "" for core
+  string version = 2;    // "v1"
+  string kind = 3;       // "Deployment"
+  string resource = 4;   // plural, "deployments"
+  bool namespaced = 5;
+  repeated string short_names = 6; // "deploy"
+  repeated string verbs = 7;       // "list", "watch", "delete", "patch", ...
+  bool core = 8;                   // true for the eagerly watched core kinds
+  repeated Column columns = 9;     // table columns for this kind (typed or from additionalPrinterColumns)
+}
+
+message Column {
+  string key = 1;    // key into Summary.fields
+  string title = 2;  // header label
+  ColumnType type = 3;
+  int32 priority = 4; // 0 = always shown, higher = hidden first on narrow panes
+}
+
+enum ColumnType {
+  COLUMN_TYPE_UNSPECIFIED = 0;
+  COLUMN_TYPE_STRING = 1;
+  COLUMN_TYPE_NUMBER = 2;
+  COLUMN_TYPE_AGE = 3;      // value is RFC3339 timestamp
+  COLUMN_TYPE_QUANTITY = 4; // k8s quantity string
+}
+
+// Identifies one kind, independently of any object.
+message KindRef {
+  string group = 1;
+  string version = 2; // optional on requests: Backend picks preferred version
+  string kind = 3;
+}
+
+// Identifies one object in one Context.
+message ResourceRef {
+  string context = 1;
+  KindRef kind = 2;
+  string namespace = 3; // "" for cluster-scoped
+  string name = 4;
+  string uid = 5;       // set in responses, optional in requests
+}
+
+// ---------- Summary ----------
+
+enum Health {
+  HEALTH_UNSPECIFIED = 0; // unknown
+  HEALTH_OK = 1;
+  HEALTH_PROGRESSING = 2;
+  HEALTH_WARNING = 3;
+  HEALTH_ERROR = 4;
+}
+
+message OwnerRef {
+  KindRef kind = 1;
+  string name = 2;
+  string uid = 3;
+  bool controller = 4;
+}
+
+// Compact, UI-agnostic view of one resource. See GLOSSARY: Summary / Generic Summary.
+message Summary {
+  ResourceRef ref = 1;
+  string resource_version = 2;
+  google.protobuf.Timestamp created = 3;
+  Health health = 4;
+  string status = 5;              // short human status: "Running", "2/3 ready", "CrashLoopBackOff"
+  repeated OwnerRef owners = 6;
+  map<string, string> labels = 7;
+  map<string, string> fields = 8; // values for Kind.columns, keyed by Column.key
+  bool deleting = 9;              // deletionTimestamp set
+
+  oneof detail {
+    PodDetail pod = 20;
+    WorkloadDetail workload = 21;
+    ServiceDetail service = 22;
+    NodeDetail node = 23;
+    EventDetail event = 24;
+  }
+}
+
+message PodDetail {
+  string node_name = 1;
+  string phase = 2;
+  string pod_ip = 3;
+  int32 restarts = 4;
+  repeated ContainerStatus containers = 5;
+  repeated VolumeRef volumes = 6; // configmaps/secrets/pvcs mounted
+  ResourceAmounts requests = 7;
+  ResourceAmounts limits = 8;
+}
+
+message ContainerStatus {
+  string name = 1;
+  string image = 2;
+  bool ready = 3;
+  int32 restarts = 4;
+  string state = 5;  // "running", "waiting:CrashLoopBackOff", "terminated:Completed"
+  bool init = 6;
+}
+
+message VolumeRef {
+  string kind = 1; // "ConfigMap", "Secret", "PersistentVolumeClaim"
+  string name = 2;
+}
+
+message ResourceAmounts {
+  int64 cpu_millis = 1;
+  int64 memory_bytes = 2;
+}
+
+message WorkloadDetail {
+  int32 desired = 1;
+  int32 ready = 2;
+  int32 updated = 3;
+  int32 available = 4;
+  map<string, string> selector = 5; // matchLabels
+  bool scalable = 6;
+  bool restartable = 7;
+}
+
+message ServiceDetail {
+  string type = 1;
+  string cluster_ip = 2;
+  map<string, string> selector = 3;
+  repeated string ports = 4; // "80/TCP->8080"
+}
+
+message NodeDetail {
+  bool ready = 1;
+  bool unschedulable = 2;
+  repeated string roles = 3;
+  string kubelet_version = 4;
+  ResourceAmounts allocatable = 5;
+}
+
+message EventDetail {
+  string type = 1;   // Normal | Warning
+  string reason = 2;
+  string message = 3;
+  int32 count = 4;
+  google.protobuf.Timestamp last_seen = 5;
+  ResourceRef involved = 6;
+}
+
+// ---------- Relations & graph ----------
+
+// Known relation names (strings so Layouts/config can reference them):
+//   owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv
+message RelationInfo {
+  string name = 1;
+  string title = 2;      // "Pods", "Events"
+  KindRef target = 3;    // empty if heterogeneous (owner, owned)
+}
+
+message GraphNode {
+  Summary summary = 1;
+  bool out_of_scope = 2; // outside the Tab's Namespace Scope
+  int32 depth = 3;       // distance from root
+}
+
+message GraphEdge {
+  string from_uid = 1;
+  string to_uid = 2;
+  string relation = 3;
+}
+
+message Graph {
+  string root_uid = 1;
+  repeated GraphNode nodes = 2;
+  repeated GraphEdge edges = 3;
+}
+
+// ---------- Metrics ----------
+
+message MetricSample {
+  ResourceRef ref = 1;                 // Pod or Node
+  google.protobuf.Timestamp time = 2;
+  ResourceAmounts usage = 3;
+}

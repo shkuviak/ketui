@@ -1,0 +1,160 @@
+import { create } from 'zustand'
+import type { ContextInfo } from '@/gen/ketui/v1/services_pb'
+import type { Kind, RelationInfo } from '@/gen/ketui/v1/types_pb'
+import type { Layout } from '@/gen/ketui/v1/services_pb'
+import { api } from '@/api/client'
+import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
+import { kindKey, toKindRef, type KindId } from '@/lib/k8s'
+import { restartAllFeeds } from './feed'
+
+export type BackendStatus = 'connecting' | 'up' | 'down'
+
+interface ClusterState {
+  backend: BackendStatus
+  backendVersion: string
+  backendError: string
+  contexts: ContextInfo[]
+  contextsLoaded: boolean
+  kinds: Record<string, Kind[]>
+  kindsError: Record<string, string>
+  namespaces: Record<string, string[]>
+  relations: Record<string, RelationInfo[]>
+  layouts: Layout[]
+}
+
+export const useCluster = create<ClusterState>(() => ({
+  backend: 'connecting',
+  backendVersion: '',
+  backendError: '',
+  contexts: [],
+  contextsLoaded: false,
+  kinds: {},
+  kindsError: {},
+  namespaces: {},
+  relations: {},
+  layouts: [],
+}))
+
+const inflight = new Map<string, Promise<unknown>>()
+function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const p = inflight.get(key) as Promise<T> | undefined
+  if (p) return p
+  const np = fn().finally(() => inflight.delete(key))
+  inflight.set(key, np)
+  return np
+}
+
+export function loadKinds(context: string, force = false): Promise<Kind[]> {
+  const have = useCluster.getState().kinds[context]
+  if (have && !force) return Promise.resolve(have)
+  return once(`kinds:${context}`, async () => {
+    try {
+      const res = await api().resources.listKinds({ context })
+      useCluster.setState((s) => ({ kinds: { ...s.kinds, [context]: res.kinds }, kindsError: { ...s.kindsError, [context]: '' } }))
+      return res.kinds
+    } catch (e) {
+      useCluster.setState((s) => ({ kindsError: { ...s.kindsError, [context]: errorMessage(e) } }))
+      return []
+    }
+  })
+}
+
+export function loadNamespaces(context: string, force = false): Promise<string[]> {
+  const have = useCluster.getState().namespaces[context]
+  if (have && !force) return Promise.resolve(have)
+  return once(`ns:${context}`, async () => {
+    try {
+      const res = await api().contexts.listNamespaces({ context })
+      const list = [...res.namespaces].sort()
+      useCluster.setState((s) => ({ namespaces: { ...s.namespaces, [context]: list } }))
+      return list
+    } catch {
+      return have ?? []
+    }
+  })
+}
+
+export function loadRelations(kind: KindId): Promise<RelationInfo[]> {
+  const key = kindKey(kind)
+  const have = useCluster.getState().relations[key]
+  if (have) return Promise.resolve(have)
+  return once(`rel:${key}`, async () => {
+    try {
+      const res = await api().resources.listRelations({ kind: toKindRef(kind) })
+      useCluster.setState((s) => ({ relations: { ...s.relations, [key]: res.relations } }))
+      return res.relations
+    } catch {
+      return []
+    }
+  })
+}
+
+export function contextInfo(name: string): ContextInfo | undefined {
+  return useCluster.getState().contexts.find((c) => c.name === name)
+}
+
+/** Layout for a kind: exact match, else the default Layout (empty kind). */
+export function layoutFor(layouts: Layout[], kind: KindId): Layout | undefined {
+  return (
+    layouts.find((l) => l.kind && l.kind.kind === kind.kind && l.kind.group === kind.group) ??
+    layouts.find((l) => !l.kind || !l.kind.kind)
+  )
+}
+
+/**
+ * Keeps the Backend connection alive: WatchContexts (which also counts as the
+ * "connected client" for idle shutdown) and WatchLayouts. When the stream
+ * breaks we probe Hello; if that fails too the Backend is considered gone and
+ * the full-screen overlay shows until it's back (US-13.3).
+ */
+export function startBackendMonitor(signal: AbortSignal) {
+  void contextsLoop(signal)
+  void layoutsLoop(signal)
+}
+
+async function contextsLoop(signal: AbortSignal) {
+  let attempt = 0
+  let wasDown = false
+  while (!signal.aborted) {
+    try {
+      const hello = await api().system.hello({ clientKind: 'web', clientVersion: __APP_VERSION__ }, { signal, timeoutMs: 5000 })
+      useCluster.setState({ backend: 'up', backendVersion: hello.backendVersion, backendError: '' })
+      if (wasDown) {
+        wasDown = false
+        restartAllFeeds()
+        const ctxs = Object.keys(useCluster.getState().kinds)
+        ctxs.forEach((c) => void loadKinds(c, true))
+      }
+      attempt = 0
+      for await (const res of api().contexts.watchContexts({}, { signal })) {
+        useCluster.setState({ contexts: res.contexts, contextsLoaded: true })
+      }
+    } catch (e) {
+      if (signal.aborted || isAbort(e)) return
+      // Probe: is it just the stream, or the whole Backend?
+      try {
+        await api().system.hello({ clientKind: 'web', clientVersion: __APP_VERSION__ }, { signal, timeoutMs: 3000 })
+      } catch (e2) {
+        if (signal.aborted) return
+        wasDown = true
+        useCluster.setState({ backend: 'down', backendError: errorMessage(e2) })
+      }
+    }
+    await sleep(backoffDelay(attempt++), signal)
+  }
+}
+
+async function layoutsLoop(signal: AbortSignal) {
+  let attempt = 0
+  while (!signal.aborted) {
+    try {
+      for await (const res of api().state.watchLayouts({}, { signal })) {
+        useCluster.setState({ layouts: res.layouts })
+        attempt = 0
+      }
+    } catch (e) {
+      if (signal.aborted || isAbort(e)) return
+    }
+    await sleep(backoffDelay(attempt++), signal)
+  }
+}

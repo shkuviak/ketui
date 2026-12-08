@@ -1,0 +1,261 @@
+# KETUI — Technical Specs
+
+How the product described in [user-specs.md](user-specs.md) is built. Decisions are in [docs/adr](../docs/adr) and terms in [GLOSSARY.md](../GLOSSARY.md).
+
+## 1. Repository layout and who owns what
+
+```
+proto/ketui/v1/*.proto       API contract (source of truth)              — shared, change only with sign-off
+gen/                         generated Go (buf generate)                 — never hand-edit
+web/src/gen/                 generated TS (buf generate)                 — never hand-edit
+internal/kube/               cluster engine: clients, cache, Summaries, Relations, graph
+  contract.go                Go contract between kube and server        — shared, change only with sign-off
+internal/config/             ~/.config/ketui: config.yaml, layouts.yaml, state.json
+internal/server/             HTTP + Connect handlers, security, ops (apply/delete/scale/restart/logs/exec/metrics)
+internal/daemon/             runtime dir, launcher (spawn/reuse/restart), idle shutdown
+cmd/ketui/                   main: `ketui` (launcher) and `ketui serve` (Backend)
+web/                         React + Vite Frontend; web/embed.go embeds web/dist into the binary
+Makefile                     gen, web, build, test, dev
+```
+
+Module path: `ketui`. Go 1.25. Node 20 + pnpm.
+
+## 2. Build and dev
+
+- `make gen`: runs `buf generate`, which writes Go to `gen/` and TS (protoc-gen-es v2, which includes service descriptors) to `web/src/gen/`.
+- `make web`: runs `pnpm -C web build`, which writes `web/dist`.
+- `make build`: runs `make web`, then `go build -o bin/ketui ./cmd/ketui`. The `web` Go package does `//go:embed all:dist`.
+- `make dev`: runs `ketui serve --dev --port 7787` and `pnpm -C web dev` (port 5173) side by side. Vite proxies `/ketui.v1.*` and `/ws/*` to `127.0.0.1:7787`. In `--dev` mode the Backend also accepts `Origin: http://localhost:5173` and skips the token check for those requests.
+- `VITE_MOCK=1 pnpm -C web dev`: the Frontend uses an in-browser mock transport (`createRouterTransport`) with generated fake data. No Backend or cluster is needed.
+
+## 3. Processes and lifecycle
+
+**Runtime dir**: `$XDG_RUNTIME_DIR/ketui/`, falling back to `~/.cache/ketui/run/`, with mode 0700. It contains:
+- `backend.json`: `{pid, port, token, version, started}`, mode 0600
+- `ketui.sock`: the unix socket, mode 0600
+- `backend.lock`: a flock, held by the running Backend
+
+**`ketui` (launcher)**:
+1. Read `backend.json`. If the pid is alive, call `SystemService.Hello` over the socket.
+2. If the Backend answers and is compatible, open `http://127.0.0.1:<port>/?token=<token>`. With `--no-open`, print the URL instead.
+3. Otherwise, if a Backend is running, send it SIGTERM and wait up to 3s, then SIGKILL. Spawn `ketui serve` detached (setsid, stdio sent to `~/.cache/ketui/backend.log`). Wait up to 5s for `backend.json` to show the new pid, then continue from step 2.
+
+**`ketui serve` (Backend)**:
+- Takes the flock; if it's held, exits with code 3.
+- Listens on `127.0.0.1:<port>` (`--port`, default 7787; if that's busy, a random free port) and on the unix socket.
+- Writes `backend.json` atomically.
+
+**Idle shutdown**: every 30s the Backend checks two conditions:
+- (a) no client is connected: no open server-stream or WebSocket, and no unary call in the last 60s
+- (b) `kube.Manager.ActiveContexts()` is empty
+
+If both hold, it shuts down cleanly and removes `backend.json` and the socket. Each Context goes cold `ContextIdle` seconds (default 600) after its last Watch ended. While a browser tab is open it keeps a `ContextService.WatchContexts` stream open, which counts as a connected client.
+
+**Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). `protocol` is an integer constant, `1`. The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is `dev`.
+
+## 4. Network surface (HTTP on 127.0.0.1)
+
+| Path | What |
+|---|---|
+| `/` and static assets | the embedded SPA (served with `index.html` as fallback) |
+| `/ketui.v1.<Service>/<Method>` | Connect handlers (Connect, gRPC and gRPC-Web protocols, all enabled) |
+| `/ws/exec` | exec WebSocket (§4.3) |
+| `/healthz` | `ok` (no auth) |
+
+### 4.1 Security (every path except `/healthz` and static assets)
+- **Host check**: `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, otherwise 403 (blocks DNS rebinding).
+- **Origin check**: if an `Origin` header is present, it must be `http://127.0.0.1:<port>` or `http://localhost:<port>` (plus `http://localhost:5173` in `--dev` mode), otherwise 403.
+- **Session**:
+  - `GET /?token=<t>` with the right token sets the cookie `ketui_session=<t>; HttpOnly; SameSite=Strict; Path=/` and redirects (302) to `/`.
+  - API and WebSocket requests need that cookie or `Authorization: Bearer <t>`, otherwise 401.
+  - Static assets need no auth, but they contain no data.
+  - Tokens are compared in constant time.
+- The unix socket requires no token; filesystem permissions protect it.
+
+### 4.2 Connect
+- Unary and server-streaming only, so browsers can use them.
+- Errors use Connect codes:
+  - `PermissionDenied`: RBAC denied, or the Context is read-only
+  - `FailedPrecondition`: confirmation required or wrong (message `confirmation required`)
+  - `NotFound`
+  - `Unavailable`: cluster unreachable, or no metrics-server
+  - `Unauthenticated`: kube credentials expired
+- A stale edit is **not** an error: `ApplyResponse.conflict=true`.
+
+### 4.3 Exec WebSocket
+Browsers can't do bidirectional Connect streams, so exec uses a WebSocket. This refines ADR 0001.
+
+`GET /ws/exec?context=&namespace=&pod=&container=&cmd=<url-encoded JSON array>&confirm=<name>` with subprotocol `ketui.exec.v1`.
+- If `cmd` is empty, the Backend runs `["/bin/sh","-c","command -v bash >/dev/null 2>&1 && exec bash || exec sh"]`.
+- In a Protected Context, `confirm` must equal the pod name. In a read-only Context, the request is refused. Either refusal is sent as a status frame, then the socket is closed.
+- Frames are binary. The first byte is the channel:
+  - client → server: `0` stdin bytes; `4` resize, JSON `{"cols":N,"rows":N}`
+  - server → client: `1` stdout (TTY, so stderr is merged); `3` status, JSON `{"exitCode":N,"error":"..."}`, after which the server closes the socket
+- The Backend uses `remotecommand.NewWebSocketExecutor` (falling back to SPDY) with `tty=true`.
+- The session ends when either side closes.
+
+## 5. Config and state (`internal/config`)
+
+Directory: `$XDG_CONFIG_HOME/ketui/`, falling back to `~/.config/ketui/`. All files are watched with fsnotify and reloaded live; a write the Backend made itself doesn't trigger a reload.
+
+**`config.yaml`**
+```yaml
+protectPattern: "prod"        # regex, matched against the Context name; default "prod"
+contextIdleSeconds: 600
+contexts:
+  prod-eu: { protected: true, readOnly: false }   # explicit entries override protectPattern
+```
+
+**`layouts.yaml`**, overriding or adding to the built-in Layouts:
+```yaml
+layouts:
+  - kind: { group: apps, kind: Deployment }
+    panes: [ { relation: pods, title: Pods }, { relation: events, title: Events } ]
+```
+
+**`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).
+
+**Built-in Layouts** (they must match user-specs §5.2):
+
+| Kind | Panes (relations) |
+|---|---|
+| apps/Deployment, StatefulSet, DaemonSet, ReplicaSet | pods, events |
+| v1/Pod | events (the containers/logs view is a Frontend detail view, not a Relation) |
+| v1/Service | pods, events |
+| v1/Node | pods, events |
+| v1/ConfigMap, v1/Secret | pods |
+| v1/PersistentVolumeClaim | pods, pv |
+| batch/Job | pods, events |
+| batch/CronJob | owned, events |
+| default (empty kind) | owned, events |
+
+## 6. Cluster engine (`internal/kube`)
+
+The contract is `internal/kube/contract.go`.
+
+### 6.1 Clients
+- `clientcmd` with the default loading rules, watched with fsnotify; a reload emits a `ContextEvent`.
+- Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter.
+- Discovery is cached in memory with a 10-minute TTL.
+
+### 6.2 Cache
+- There's one **dynamic informer** per (Context, GVR), watching all namespaces. The namespace scope is applied in memory.
+  - Exception: on large clusters (more than `LargeClusterPods` pods), `events` gets one informer per namespace in scope.
+- Informers use the default initial list (`resourceVersion=0`, served from the API server's cache) and a resync of 0.
+- **Core kinds**, started eagerly when a Context warms up (on its first Watch):
+  - pods, events (core `v1` Events), nodes, namespaces, services, configmaps, secrets (metadata only, never data), persistentvolumeclaims
+  - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs
+- **Lazy kinds** start `LazyKindDelayMs` after a Watch asks for them, and only if that Watch is still open. They stop `LazyKindIdle` seconds after their last Watch.
+- A Context goes **cold** `ContextIdle` seconds after its last Watch: all of its informers stop.
+- **Secrets**: a metadata-only informer (`metadatainformer`). Secret Summaries never contain data, and only `GetObject` fetches the full Secret, live.
+- **Indexes** on every informer:
+  - `owner-uid`
+  - for pods: `node-name`, plus `volume:<kind>/<ns>/<name>` for every mounted ConfigMap, Secret or PVC
+  - for events: `involved-uid`
+- Summaries are computed when an object changes and kept in a map by uid, so a Watch never re-summarises.
+
+### 6.3 Summaries and health
+
+Health rules:
+
+| Kind | Rules |
+|---|---|
+| Pod | Running and all ready → OK<br>Pending, ContainerCreating or not ready → PROGRESSING<br>CrashLoopBackOff, ImagePullBackOff, Err*, Failed or OOMKilled → ERROR<br>Succeeded → OK<br>more than 5 restarts → WARNING |
+| Workloads | ready = desired → OK<br>a rollout in progress → PROGRESSING<br>0 ready with desired > 0 → ERROR<br>otherwise → WARNING |
+| Node | Ready → OK<br>NotReady → ERROR<br>pressure conditions → WARNING |
+| Event | Warning → WARNING<br>otherwise OK |
+| PVC | Bound → OK<br>Pending → PROGRESSING<br>Lost → ERROR |
+| Job | complete → OK<br>failed → ERROR<br>otherwise PROGRESSING |
+| **Generic** | `status.conditions[type=Ready]` (or `Available`): True → OK, False → ERROR<br>no conditions → UNSPECIFIED |
+
+`fields` holds the Kind's Column keys:
+- Known kinds have typed columns, for example Pod: `ready, status, restarts, node, ip, age`.
+- Custom resources get columns from `additionalPrinterColumns`, evaluated with JSONPath. They always also get `age`.
+
+### 6.4 Relations
+
+| Name | Meaning |
+|---|---|
+| `owner` | ownerReferences, one level up |
+| `owned` | objects whose ownerReferences contain the uid (`owner-uid` index) |
+| `events` | events whose involved object has the uid |
+| `pods` | workloads: pods whose owner chain reaches the object (Deployment → RS → Pod, CronJob → Job → Pod)<br>Service: pods in the same namespace matching the selector<br>Node: `node-name` index<br>ConfigMap, Secret, PVC: `volume:` index |
+| `node` | a Pod's node |
+| `services` | services whose selector matches a Pod |
+| `configmaps`, `secrets`, `pvcs` | mounted by a Pod, or by a workload's pod template |
+| `pv` | a PVC's `spec.volumeName` |
+
+A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from` object or any candidate changes. It sends ADDED and DELETED events as members join or leave the set.
+
+### 6.5 Graph
+- Breadth-first search from the root, to `depth` (default 2), through the relations `owner, owned, pods, services, node, configmaps, secrets, pvcs, pv`. Events are not included.
+- A node outside `namespaces` is still included, with `out_of_scope=true`.
+- Capped at 300 nodes.
+
+## 7. Ops (`internal/server`)
+
+- **Protection** comes from `internal/config` and is checked in a handler middleware before any mutation or exec:
+  - read-only → `PermissionDenied "context is read-only"`
+  - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
+- **Apply**: decode the YAML, check that the name and kind match `ref`, then set `metadata.resourceVersion = req.resource_version` and send an Update through the dynamic client. A 409 Conflict → GET the current object and return `conflict=true` with `current_yaml`.
+- **Delete**: foreground propagation.
+- **Scale**: through the scale subresource.
+- **Restart**: patch `spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"]` with the current time (RFC3339).
+- **Describe**: `k8s.io/kubectl/pkg/describe`, falling back to YAML plus related events for kinds it doesn't support.
+- **Logs**: one `GetLogs` stream per (pod, container). Lines are batched for up to 50ms or 500 lines. A workload `ref` fans out to its pods through `Manager` (relation `pods`). Container `"*"` means every container.
+- **Metrics**: polls the `metrics.k8s.io` API every 15s for the namespaces in scope. If the API isn't there, the stream ends with `Unavailable` straight away.
+- **GetObject**:
+  - strips `metadata.managedFields`
+  - `json_schema` is built from the kind's OpenAPI v3 schema (`/openapi/v3`), converted to JSON Schema and cached per GVK; it is empty if that fails
+  - Secrets are returned as stored, with the data still base64-encoded.
+
+## 8. Frontend (`web/`)
+
+### 8.1 Stack
+- React 19 and Vite, TypeScript in strict mode
+- Tailwind v4 and shadcn/ui (Radix)
+- TanStack Table and TanStack Virtual
+- @xyflow/react with elkjs (layered layout)
+- @xterm/xterm with the fit addon
+- @monaco-editor/react with monaco-yaml
+- Zustand
+- cmdk for the Command Bar
+- @connectrpc/connect-web (`createConnectTransport({baseUrl: location.origin})`; cookie auth comes along automatically, same-origin)
+
+### 8.2 Structure
+```
+web/src/
+  gen/                 generated
+  api/                 transport, clients, mock transport (fake cluster data generator)
+  store/               zustand: tabs, contexts, per-Pane resource stores fed by Watch streams
+  keys/                keyboard system: scoped keymaps (global, tab, pane, overlay), help registry
+  components/ui/       shadcn components
+  features/
+    tabs/ panes/ table/ graph/ logs/ terminal/ editor/ command-bar/ dialogs/ statusbar/ help/
+  app/                 App shell, theme
+```
+
+### 8.3 Data flow
+- Each Pane holds one `Watch` stream. Its store is a `Map<uid, Summary>`, plus a sorted and filtered array that is recomputed with `requestAnimationFrame` batching.
+- When the selection changes, Linked Panes cancel their stream (AbortController) and open a new `RelatedSelector` stream.
+- A stream that drops reconnects with backoff (0.5s up to 10s) and shows `reconnecting`. When the stream comes back, the Pane replaces its store with the new snapshot once `SYNCED` arrives.
+
+### 8.4 `ui_state_json` (owned by the Frontend, versioned)
+```ts
+{ v: 1, activeTab: string, tabs: Array<{ id, name?, context, namespaces: string[],
+  primary: { kind: KindRef, filter?: string }, overrides?: Record<paneIndex, {namespaces}>,
+  splitters?: Record<layoutKey, number[]> }>, theme?: 'light'|'dark'|'system' }
+```
+It is saved, debounced by 1s, through `StateService.SaveState`.
+
+### 8.5 Keyboard
+- One global key dispatcher with scoped keymaps; the deepest active scope wins.
+- Key handling is skipped while focus is in an input, Monaco or xterm, except `Esc` and `Ctrl+K`.
+- Every binding is registered with a description, and the `?` overlay is generated from those registrations.
+
+## 9. Testing
+- **kube**: unit tests with `k8s.io/client-go/dynamic/fake` and fake informers covering Summaries, health, Relations, graph, and the eager/lazy/idle lifecycle (with a fake clock).
+- **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, and the exec WebSocket framing (against a fake executor).
+- **daemon**: launcher reuse/restart logic against a fake Backend.
+- **web**: vitest plus Testing Library against the mock transport, covering the keyboard dispatcher, Pane store reducer, and Command Bar ranking.
+- **Real clusters are READ-ONLY during development.** No mutating call may be made against a real kubeconfig Context. Mutations are tested only with fakes.

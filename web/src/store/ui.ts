@@ -1,0 +1,69 @@
+import { create } from 'zustand'
+import type { SelRef } from './tabs'
+
+export type Theme = 'light' | 'dark' | 'system'
+
+export type Overlay =
+  | { type: 'command'; initial?: string }
+  | { type: 'help' }
+  | { type: 'namespaces' }
+  | { type: 'context'; mode: 'new-tab' | 'switch' }
+  | { type: 'sort'; paneKey: string; columns: Array<{ id: string; title: string }> }
+
+/** Mutating-action dialogs and pickers (features/dialogs). */
+export type Dialog =
+  | { type: 'delete'; tabId: string; context: string; target: SelRef }
+  | { type: 'scale'; tabId: string; context: string; target: SelRef; current: number }
+  | { type: 'restart'; tabId: string; context: string; target: SelRef }
+  | { type: 'exec'; tabId: string; context: string; target: SelRef; containers: string[]; chooseFirst: boolean }
+  | { type: 'logs-pod'; tabId: string; context: string; target: SelRef }
+  | { type: 'confirm-name'; tabId: string; context: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
+
+interface UiState {
+  theme: Theme
+  overlay: Overlay | null
+  dialog: Dialog | null
+}
+
+function initialTheme(): Theme {
+  try {
+    const t = localStorage.getItem('ketui.theme')
+    if (t === 'light' || t === 'dark' || t === 'system') return t
+  } catch {
+    /* ignore */
+  }
+  return 'system'
+}
+
+export const useUi = create<UiState>(() => ({ theme: initialTheme(), overlay: null, dialog: null }))
+
+export const ui = {
+  open(o: Overlay) {
+    useUi.setState({ overlay: o })
+  },
+  close() {
+    useUi.setState({ overlay: null })
+  },
+  dialog(d: Dialog | null) {
+    useUi.setState({ dialog: d })
+  },
+  setTheme(theme: Theme) {
+    useUi.setState({ theme })
+    try {
+      localStorage.setItem('ketui.theme', theme)
+    } catch {
+      /* ignore */
+    }
+  },
+  cycleTheme() {
+    const order: Theme[] = ['system', 'light', 'dark']
+    const t = useUi.getState().theme
+    ui.setTheme(order[(order.indexOf(t) + 1) % order.length])
+  },
+}
+
+export function resolvedDark(theme: Theme): boolean {
+  if (theme === 'dark') return true
+  if (theme === 'light') return false
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+}

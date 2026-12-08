@@ -1,0 +1,263 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// All RPCs are unary or server-streaming, so browsers can call them (Connect over HTTP/1.1).
+// Exec is bidirectional and goes over a WebSocket instead (see specs/technical-specs.md §4.3).
+
+// ================= System =================
+
+service SystemService {
+  // First call made by every Frontend. On a version mismatch the launcher restarts the Backend.
+  rpc Hello(HelloRequest) returns (HelloResponse);
+}
+
+message HelloRequest {
+  string client_version = 1;
+  string client_kind = 2; // "web", "tui"
+}
+
+message HelloResponse {
+  string backend_version = 1;
+  bool compatible = 2;
+  int32 protocol = 3; // bumped on breaking proto changes
+}
+
+// ================= Contexts =================
+
+service ContextService {
+  rpc ListContexts(ListContextsRequest) returns (ListContextsResponse);
+  // Streams the full list each time kubeconfig or protection settings change.
+  rpc WatchContexts(WatchContextsRequest) returns (stream ListContextsResponse);
+  rpc SetProtection(SetProtectionRequest) returns (SetProtectionResponse);
+  // Lists the namespaces of a Context (for the namespace picker).
+  rpc ListNamespaces(ListNamespacesRequest) returns (ListNamespacesResponse);
+}
+
+message ContextInfo {
+  string name = 1;
+  string cluster = 2;
+  string user = 3;
+  string default_namespace = 4;
+  bool current = 5;         // kubeconfig current-context
+  bool protected = 6;
+  bool read_only = 7;
+  ConnectionState state = 8;
+  string error = 9;         // last connection error, if any
+}
+
+enum ConnectionState {
+  CONNECTION_STATE_UNSPECIFIED = 0; // cold: nothing watched
+  CONNECTION_STATE_CONNECTING = 1;
+  CONNECTION_STATE_READY = 2;
+  CONNECTION_STATE_DEGRADED = 3;    // unreachable / reconnecting
+  CONNECTION_STATE_AUTH_ERROR = 4;  // credentials expired / invalid
+}
+
+message ListContextsRequest {}
+message ListContextsResponse { repeated ContextInfo contexts = 1; }
+message WatchContextsRequest {}
+
+message SetProtectionRequest {
+  string context = 1;
+  bool protected = 2;
+  bool read_only = 3;
+}
+message SetProtectionResponse { ContextInfo context = 1; }
+
+message ListNamespacesRequest { string context = 1; }
+message ListNamespacesResponse { repeated string namespaces = 1; }
+
+// ================= Resources =================
+
+service ResourceService {
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  rpc ListRelations(ListRelationsRequest) returns (ListRelationsResponse);
+
+  // Snapshot then changes, for one Pane. See WatchEvent for the order of events.
+  rpc Watch(WatchRequest) returns (stream WatchEvent);
+
+  // Re-sends the whole graph whenever any node in it changes (debounced to ≥250ms).
+  rpc WatchGraph(WatchGraphRequest) returns (stream Graph);
+
+  // Full object, fetched on demand.
+  rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+
+  // Mutations. In a Protected Context, `confirm_name` must equal the ref's name.
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc Scale(ScaleRequest) returns (ScaleResponse);
+  rpc Restart(RestartRequest) returns (RestartResponse);
+}
+
+message ListKindsRequest { string context = 1; }
+message ListKindsResponse { repeated Kind kinds = 1; }
+
+message ListRelationsRequest { KindRef kind = 1; }
+message ListRelationsResponse { repeated RelationInfo relations = 1; }
+
+// What a Pane shows: either all resources of one kind, or the resources
+// related to one resource through a Relation.
+message WatchRequest {
+  string context = 1;
+  repeated string namespaces = 2; // empty = all namespaces (Namespace Scope)
+  oneof selector {
+    KindSelector kind = 3;
+    RelatedSelector related = 4;
+  }
+}
+
+message KindSelector {
+  KindRef kind = 1;
+  string label_selector = 2; // optional, k8s syntax
+}
+
+message RelatedSelector {
+  ResourceRef from = 1;
+  string relation = 2; // see RelationInfo names
+}
+
+message WatchEvent {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_ADDED = 1;
+    TYPE_MODIFIED = 2;
+    TYPE_DELETED = 3;
+    TYPE_SYNCED = 4;   // initial snapshot complete (sent once, after the initial ADDED events)
+    TYPE_STATUS = 5;   // stream-level status change, see `status`
+  }
+  Type type = 1;
+  repeated Summary summaries = 2; // batched: the Backend may group up to ~100ms of changes
+  StreamStatus status = 3;        // only for TYPE_STATUS
+}
+
+message StreamStatus {
+  enum Code {
+    CODE_UNSPECIFIED = 0;
+    CODE_OK = 1;
+    CODE_RECONNECTING = 2;
+    CODE_FORBIDDEN = 3;
+    CODE_AUTH_ERROR = 4;
+    CODE_NOT_FOUND = 5; // kind or `from` object gone
+  }
+  Code code = 1;
+  string message = 2;
+}
+
+message WatchGraphRequest {
+  ResourceRef root = 1;
+  int32 depth = 2;                // default 2
+  repeated string namespaces = 3; // Namespace Scope, to mark out_of_scope
+}
+
+message GetObjectRequest { ResourceRef ref = 1; }
+message GetObjectResponse {
+  string yaml = 1;              // managedFields stripped
+  string resource_version = 2;
+  string json_schema = 3;       // OpenAPI schema of the kind, as JSON, for editor validation (may be empty)
+}
+
+message DescribeRequest { ResourceRef ref = 1; }
+message DescribeResponse {
+  string text = 1; // kubectl-describe-like text
+}
+
+message ApplyRequest {
+  ResourceRef ref = 1;
+  string yaml = 2;
+  string resource_version = 3; // the version the edit is based on; conflict if stale
+  string confirm_name = 4;
+}
+message ApplyResponse {
+  bool conflict = 1;               // object changed since resource_version
+  string current_yaml = 2;         // set when conflict
+  string current_resource_version = 3;
+  string resource_version = 4;     // new version on success
+}
+
+message DeleteRequest { ResourceRef ref = 1; string confirm_name = 2; }
+message DeleteResponse {}
+
+message ScaleRequest { ResourceRef ref = 1; int32 replicas = 2; string confirm_name = 3; }
+message ScaleResponse {}
+
+message RestartRequest { ResourceRef ref = 1; string confirm_name = 2; }
+message RestartResponse {}
+
+// ================= Logs & metrics =================
+
+service LogService {
+  rpc Logs(LogsRequest) returns (stream LogChunk);
+}
+
+message LogsRequest {
+  ResourceRef ref = 1;        // a Pod, or a workload (then `all pods` of it)
+  string container = 2;       // "" = default container; "*" = all containers
+  bool follow = 3;
+  int64 tail_lines = 4;       // default 500
+  bool previous = 5;
+  bool timestamps = 6;
+}
+
+message LogChunk {
+  repeated LogLine lines = 1;
+  string error = 2;           // non-fatal source error (e.g. one pod gone)
+}
+
+message LogLine {
+  string pod = 1;
+  string container = 2;
+  string text = 3;            // raw, may contain ANSI
+  string timestamp = 4;       // RFC3339Nano if requested
+}
+
+service MetricsService {
+  // A sample for each pod/node in scope roughly every 15s. Ends at once with UNAVAILABLE if metrics-server is missing.
+  rpc WatchMetrics(WatchMetricsRequest) returns (stream MetricsBatch);
+}
+
+message WatchMetricsRequest {
+  string context = 1;
+  repeated string namespaces = 2;
+  bool nodes = 3;             // node metrics instead of pod metrics
+}
+
+message MetricsBatch {
+  repeated MetricSample samples = 1;
+}
+
+// ================= State =================
+
+service StateService {
+  rpc GetState(GetStateRequest) returns (GetStateResponse);
+  rpc SaveState(SaveStateRequest) returns (SaveStateResponse);
+  rpc GetLayouts(GetLayoutsRequest) returns (GetLayoutsResponse);
+  // Sends the full set each time layouts.yaml changes.
+  rpc WatchLayouts(GetLayoutsRequest) returns (stream GetLayoutsResponse);
+}
+
+message GetStateRequest {}
+message GetStateResponse {
+  string ui_state_json = 1; // opaque to the Backend; owned by the Frontend (Tabs, active tab, splitters)
+}
+message SaveStateRequest { string ui_state_json = 1; }
+message SaveStateResponse {}
+
+message LayoutPane {
+  string relation = 1; // Relation name
+  string title = 2;
+}
+
+message Layout {
+  KindRef kind = 1;            // empty kind = default Layout for kinds with no Layout of their own
+  repeated LayoutPane panes = 2;
+  bool builtin = 3;
+}
+
+message GetLayoutsRequest {}
+message GetLayoutsResponse { repeated Layout layouts = 1; }
