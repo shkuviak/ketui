@@ -127,3 +127,15 @@ func (s *Server) GetObject(ctx context.Context, req *connect.Request[ketuiv1.Get
 		JsonSchema:      s.jsonSchema(ctx, t),
 	}), nil
 }
+
+// Search serves the Command Bar's resource search from the warm cache (never starts informers).
+func (s *Server) Search(ctx context.Context, req *connect.Request[ketuiv1.SearchRequest]) (*connect.Response[ketuiv1.SearchResponse], error) {
+	if req.Msg.GetContext() == "" {
+		return nil, invalidArg("context is required")
+	}
+	sums, err := s.opts.Manager.Search(ctx, req.Msg)
+	if err != nil {
+		return nil, toConnect(err)
+	}
+	return connect.NewResponse(&ketuiv1.SearchResponse{Summaries: sums}), nil
+}

@@ -36,6 +36,9 @@ type fakeManager struct {
 	watchEvents []*ketuiv1.WatchEvent
 	lastWatch   *ketuiv1.WatchRequest
 	active      []string
+	// searchResults is returned by Search.
+	searchResults []*ketuiv1.Summary
+	lastSearch    *ketuiv1.SearchRequest
 }
 
 var _ kube.Manager = (*fakeManager)(nil)
@@ -275,3 +278,10 @@ func (h *harness) bearer() *http.Client {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func (f *fakeManager) Search(_ context.Context, req *ketuiv1.SearchRequest) ([]*ketuiv1.Summary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastSearch = req
+	return f.searchResults, nil
+}

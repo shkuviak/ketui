@@ -25,6 +25,7 @@ import { KindRefSchema, MetricSampleSchema, type Graph, type MetricSample, type 
 import { isWorkload, listKinds, relationInfos, resolveKind } from "./kinds";
 import { LogGen, nano } from "./logs";
 import { buildGraph, related } from "./relations";
+import { searchWorld } from "./search";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
 import { Channel, guard, hashString, isBackendDown, latency, rng, setBackendDown, sleep } from "./util";
@@ -241,7 +242,8 @@ function loadState(): string {
 function layouts(): GetLayoutsResponse {
   const L = (group: string, kind: string, panes: [string, string][]) => ({
     kind: create(KindRefSchema, { group, version: kind ? "v1" : "", kind }),
-    panes: panes.map(([relation, title]) => ({ relation, title })),
+    // drives_next: built-ins drive the next panes from pods/owned rows only (events, pv are leaves).
+    panes: panes.map(([relation, title]) => ({ relation, title, drivesNext: relation === "pods" || relation === "owned" })),
     builtin: true,
   });
   const PE: [string, string][] = [["pods", "Pods"], ["events", "Events"]];
@@ -455,6 +457,38 @@ export function createMockTransport(): Transport {
         requireAuth(c);
         const w = world(c);
         return { text: describe(w, mustFind(w, req.ref)) };
+      },
+
+      async search(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.context);
+        requireAuth(c);
+        // Like the Backend: only the warm cache is searched, a cold Context yields nothing.
+        if (c.state === ConnectionState.UNSPECIFIED) return { summaries: [] };
+        const w = world(c);
+        return { summaries: searchWorld(w, req.query, req.namespaces, req.limit).map((o) => summarize(w, o)) };
+      },
+      async checkExec(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        requireAuth(c);
+        if (c.readOnly) return { allowed: false, reason: "context is read-only", needsConfirmation: false, containers: [] };
+        const needsConfirmation = c.protected;
+        const w = world(c);
+        const o = findRef(w, req.ref);
+        if (!o || o.kind !== "Pod") return { allowed: false, reason: `pod "${req.ref?.name ?? ""}" not found`, needsConfirmation, containers: [] };
+        const p = o.pod!;
+        const containers = p.containers.filter((x) => !x.init).map((x) => x.name);
+        const deny = (reason: string) => ({ allowed: false, reason, needsConfirmation, containers });
+        if (o.deleting) return deny(`pod "${o.name}" is terminating`);
+        if (p.phase !== "Running") return deny(`pod "${o.name}" is not running (phase ${p.phase})`);
+        const container = req.container || containers[0];
+        const cs = p.containers.find((x) => !x.init && x.name === container);
+        if (!cs) return deny(`container "${container}" is not valid for pod "${o.name}"`);
+        if (cs.state !== "running") return deny(`container "${container}" is not running`);
+        if (c.name === "prod-eu" && o.ns === "kube-system")
+          return deny(`not allowed to exec into pods in namespace "kube-system" (RBAC: create pods/exec): User "dev@corp" cannot create resource "pods/exec"`);
+        return { allowed: true, reason: "", needsConfirmation, containers };
       },
 
       async apply(req, ctx) {

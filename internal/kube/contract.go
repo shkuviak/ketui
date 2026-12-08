@@ -21,11 +21,11 @@ import (
 // rate limiter (QPS/Burst set by Manager), so internal/server must use these clients and never
 // build its own from kubeconfig.
 type Clients struct {
-	Context    string
-	Config     *rest.Config // for SPDY exec / port-forward
-	Typed      kubernetes.Interface
-	Dynamic    dynamic.Interface
-	Discovery  discovery.CachedDiscoveryInterface
+	Context   string
+	Config    *rest.Config // for SPDY exec / port-forward
+	Typed     kubernetes.Interface
+	Dynamic   dynamic.Interface
+	Discovery discovery.CachedDiscoveryInterface
 }
 
 // ContextEvent tells listeners that the kubeconfig or a connection state changed.
@@ -64,6 +64,12 @@ type Manager interface {
 	// whenever a resource in the graph changes.
 	WatchGraph(ctx context.Context, req *ketuiv1.WatchGraphRequest) (<-chan *ketuiv1.Graph, error)
 
+	// Search matches resource names in the Context's already-warm cache (every running informer,
+	// events excluded), best first: exact > prefix > substring > subsequence (case-insensitive).
+	// Namespaced kinds are limited to req.Namespaces (empty = all). limit <= 0 means 50.
+	// It never starts informers: a cold Context returns nothing.
+	Search(ctx context.Context, req *ketuiv1.SearchRequest) ([]*ketuiv1.Summary, error)
+
 	// Summarize turns any object (typed or unstructured) into a Summary. Exposed for ops/tests.
 	Summarize(contextName string, obj any) (*ketuiv1.Summary, error)
 
@@ -77,11 +83,11 @@ type Manager interface {
 
 // Options configures NewManager (implemented in manager.go).
 type Options struct {
-	Kubeconfig        string  // "" = default loading rules ($KUBECONFIG, ~/.kube/config)
-	QPS               float32 // per Context; default 20
-	Burst             int     // per Context; default 40
-	ContextIdle       int     // seconds without any Watch on a Context before its informers stop; default 600
-	LazyKindIdle      int     // seconds without any Watch on a lazy kind before its informer stops; default 120
-	LazyKindDelayMs   int     // delay before starting a lazy informer for a new Watch; default 300
-	LargeClusterPods  int     // above this many pods, events are watched per namespace; default 5000
+	Kubeconfig       string  // "" = default loading rules ($KUBECONFIG, ~/.kube/config)
+	QPS              float32 // per Context; default 20
+	Burst            int     // per Context; default 40
+	ContextIdle      int     // seconds without any Watch on a Context before its informers stop; default 600
+	LazyKindIdle     int     // seconds without any Watch on a lazy kind before its informer stops; default 120
+	LazyKindDelayMs  int     // delay before starting a lazy informer for a new Watch; default 300
+	LargeClusterPods int     // above this many pods, events are watched per namespace; default 5000
 }

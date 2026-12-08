@@ -31,7 +31,7 @@ func summarizePod(s *ketuiv1.Summary, u *unstructured.Unstructured) error {
 		NodeName: pod.Spec.NodeName,
 		Phase:    string(pod.Status.Phase),
 		PodIp:    pod.Status.PodIP,
-		Volumes:  podVolumeRefs(&pod.Spec),
+		Volumes:  podVolumeRefs(pod.Namespace, &pod.Spec),
 	}
 	images := map[string]string{}
 	for _, c := range pod.Spec.InitContainers {
@@ -186,7 +186,8 @@ func containerStatus(cs corev1.ContainerStatus, init bool, specImage string) *ke
 }
 
 // podVolumeRefs lists the ConfigMaps, Secrets and PVCs mounted as volumes (projected included).
-func podVolumeRefs(spec *corev1.PodSpec) []*ketuiv1.VolumeRef {
+// They always live in the pod's namespace.
+func podVolumeRefs(namespace string, spec *corev1.PodSpec) []*ketuiv1.VolumeRef {
 	var out []*ketuiv1.VolumeRef
 	seen := map[string]bool{}
 	add := func(kind, name string) {
@@ -194,7 +195,7 @@ func podVolumeRefs(spec *corev1.PodSpec) []*ketuiv1.VolumeRef {
 			return
 		}
 		seen[kind+"/"+name] = true
-		out = append(out, &ketuiv1.VolumeRef{Kind: kind, Name: name})
+		out = append(out, &ketuiv1.VolumeRef{Kind: kind, Name: name, Namespace: namespace})
 	}
 	for _, v := range spec.Volumes {
 		switch {

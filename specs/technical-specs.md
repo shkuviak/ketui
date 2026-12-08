@@ -85,6 +85,8 @@ If both hold, it shuts down cleanly and removes `backend.json` and the socket. E
 ### 4.3 Exec WebSocket
 Browsers can't do bidirectional Connect streams, so exec uses a WebSocket. This refines ADR 0001.
 
+**Pre-flight**: before opening the WebSocket the Frontend calls `ResourceService.CheckExec{ref, container}` (§7). If `allowed=false` it shows `reason` and doesn't connect; if `needs_confirmation` it asks for the type-the-name confirmation first and sends it as `confirm`. The WebSocket still enforces protection itself (below).
+
 `GET /ws/exec?context=&namespace=&pod=&container=&cmd=<url-encoded JSON array>&confirm=<name>` with subprotocol `ketui.exec.v1`.
 - If `cmd` is empty, the Backend runs `["/bin/sh","-c","command -v bash >/dev/null 2>&1 && exec bash || exec sh"]`.
 - In a Protected Context, `confirm` must equal the pod name. In a read-only Context, the request is refused. Either refusal is sent as a status frame, then the socket is closed.
@@ -110,12 +112,13 @@ contexts:
 ```yaml
 layouts:
   - kind: { group: apps, kind: Deployment }
-    panes: [ { relation: pods, title: Pods }, { relation: events, title: Events } ]
+    panes: [ { relation: pods, title: Pods, drivesNext: true }, { relation: events, title: Events } ]
 ```
+`drivesNext` (→ `LayoutPane.drives_next`) says whether selecting a row in that Linked Pane drives the Linked Panes after it. If omitted it defaults by relation: `true` for `pods, owned, services, configmaps, secrets, pvcs`; `false` for `events, pv, node` (and any other relation).
 
 **`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).
 
-**Built-in Layouts** (they must match user-specs §5.2):
+**Built-in Layouts** (they must match user-specs §5.2). `drives_next` is `true` for the `pods` and `owned` panes, `false` for `events` and `pv`.
 
 | Kind | Panes (relations) |
 |---|---|
@@ -154,6 +157,13 @@ The contract is `internal/kube/contract.go`.
   - for events: `involved-uid`
 - Summaries are computed when an object changes and kept in a map by uid, so a Watch never re-summarises.
 
+### 6.2.1 Search
+`Manager.Search` (→ `ResourceService.Search`, used by the Command Bar) matches resource names in the Summaries of every **running** informer of the Context. It never starts an informer and never warms a Context: a cold Context returns nothing, a lazy kind that isn't running contributes nothing.
+- Events are skipped (their names derive from the involved object).
+- Namespaced kinds are limited to `namespaces` (empty = all); cluster-scoped kinds always match.
+- Case-insensitive, ranked exact > prefix > substring > subsequence, then shorter name, name, kind, namespace.
+- `limit` defaults to 50.
+
 ### 6.3 Summaries and health
 
 Health rules:
@@ -167,6 +177,8 @@ Health rules:
 | PVC | Bound → OK<br>Pending → PROGRESSING<br>Lost → ERROR |
 | Job | complete → OK<br>failed → ERROR<br>otherwise PROGRESSING |
 | **Generic** | `status.conditions[type=Ready]` (or `Available`): True → OK, False → ERROR<br>no conditions → UNSPECIFIED |
+
+`PodDetail.volumes` lists the mounted ConfigMaps, Secrets and PVCs (projected sources included); each `VolumeRef.namespace` is the pod's namespace.
 
 `fields` holds the Kind's Column keys:
 - Known kinds have typed columns, for example Pod: `ready, status, restarts, node, ip, age`.
@@ -197,6 +209,15 @@ A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from`
 - **Protection** comes from `internal/config` and is checked in a handler middleware before any mutation or exec:
   - read-only → `PermissionDenied "context is read-only"`
   - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
+  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart). `CheckExec` and `Search` are read-only and not subject to it.
+- **CheckExec** (exec pre-flight, §4.3), read-only, answers `{allowed, reason, needs_confirmation, containers}`:
+  - read-only Context → `allowed=false, reason "context is read-only"`
+  - `needs_confirmation` = the Context is Protected
+  - GET the pod: missing → `allowed=false` (`pod "x" not found`); terminating, or phase not `Running` → `allowed=false`
+  - `container` (empty = default container, honouring `kubectl.kubernetes.io/default-container`) must exist and, if it has a status, be running
+  - RBAC: a `SelfSubjectAccessReview` for `create pods/exec` on the pod in its namespace; denied → `allowed=false` with the reason
+  - `containers` lists the pod's (non-init) containers whenever the pod was found
+- **Search**: `Manager.Search` (§6.2.1); `context` is required.
 - **Apply**: decode the YAML, check that the name and kind match `ref`, then set `metadata.resourceVersion = req.resource_version` and send an Update through the dynamic client. A 409 Conflict → GET the current object and return `conflict=true` with `current_yaml`.
 - **Delete**: foreground propagation.
 - **Scale**: through the scale subresource.
@@ -238,6 +259,9 @@ web/src/
 ### 8.3 Data flow
 - Each Pane holds one `Watch` stream. Its store is a `Map<uid, Summary>`, plus a sorted and filtered array that is recomputed with `requestAnimationFrame` batching.
 - When the selection changes, Linked Panes cancel their stream (AbortController) and open a new `RelatedSelector` stream.
+- Chaining (US-5.3): when the focused Linked Pane's `LayoutPane.drives_next` is true, its selection is the source of the Linked Panes after it; otherwise they follow the Primary Pane's selection. (Guard: a later pane whose Relation is known, from ListRelations, not to apply to the selected row's kind keeps following the Primary Pane.)
+- **Command Bar data source**: kinds (ListKinds), contexts, namespaces and commands are local; resources come from `ResourceService.Search` (Tab Context and Namespace Scope, `limit` 50), debounced 150ms and only for queries of 2+ characters that aren't k9s commands. Results are re-ranked with the other items client-side. The Command Bar opens no Watch streams.
+- **Shell**: the `s`/`S` actions and the terminal (also on Reconnect) call `CheckExec` before connecting the exec WebSocket (§4.3).
 - A stream that drops reconnects with backoff (0.5s up to 10s) and shows `reconnecting`. When the stream comes back, the Pane replaces its store with the new snapshot once `SYNCED` arrives.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)

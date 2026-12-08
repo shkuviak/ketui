@@ -30,6 +30,17 @@ func RelationTitle(relation string) string {
 	return relation
 }
 
+// DrivesNextDefault says whether a Linked Pane showing this Relation drives the panes after it
+// when layouts.yaml doesn't say (drivesNext): true for Relations whose rows are resources with
+// useful Relations of their own, false for leaves (events, pv, node) and anything else.
+func DrivesNextDefault(relation string) bool {
+	switch relation {
+	case "pods", "owned", "services", "configmaps", "secrets", "pvcs":
+		return true
+	}
+	return false
+}
+
 // BuiltinLayouts returns a fresh copy of the built-in Layouts (technical-specs §5).
 func BuiltinLayouts() []*ketuiv1.Layout {
 	type row struct {
@@ -55,7 +66,7 @@ func BuiltinLayouts() []*ketuiv1.Layout {
 	for _, r := range rows {
 		l := &ketuiv1.Layout{Kind: &ketuiv1.KindRef{Group: r.group, Kind: r.kind}, Builtin: true}
 		for _, rel := range r.rels {
-			l.Panes = append(l.Panes, &ketuiv1.LayoutPane{Relation: rel, Title: RelationTitle(rel)})
+			l.Panes = append(l.Panes, &ketuiv1.LayoutPane{Relation: rel, Title: RelationTitle(rel), DrivesNext: DrivesNextDefault(rel)})
 		}
 		out = append(out, l)
 	}
@@ -70,8 +81,9 @@ type layoutsFile struct {
 			Kind    string `json:"kind"`
 		} `json:"kind"`
 		Panes []struct {
-			Relation string `json:"relation"`
-			Title    string `json:"title"`
+			Relation   string `json:"relation"`
+			Title      string `json:"title"`
+			DrivesNext *bool  `json:"drivesNext"`
 		} `json:"panes"`
 	} `json:"layouts"`
 }
@@ -93,7 +105,11 @@ func parseLayouts(data []byte) ([]*ketuiv1.Layout, error) {
 			if title == "" {
 				title = RelationTitle(p.Relation)
 			}
-			lay.Panes = append(lay.Panes, &ketuiv1.LayoutPane{Relation: p.Relation, Title: title})
+			drives := DrivesNextDefault(p.Relation)
+			if p.DrivesNext != nil {
+				drives = *p.DrivesNext
+			}
+			lay.Panes = append(lay.Panes, &ketuiv1.LayoutPane{Relation: p.Relation, Title: title, DrivesNext: drives})
 		}
 		out = append(out, lay)
 	}
