@@ -38,7 +38,10 @@ mod imp {
     const SKIP: &[&str] = &["PWD", "OLDPWD", "SHLVL", "_", "TERM", "PS1", "PS2"];
 
     pub fn read(shell: &str, timeout: Duration) -> Option<Vec<(String, String)>> {
-        let script = format!("printf '%s' {MARK}; env; printf '%s' {MARK}");
+        // The mark is printed in two halves: some shells (dash) set $_ to the previous command's
+        // last argument, and `env` would print a whole mark inside the output.
+        let (a, b) = MARK.split_at(MARK.len() / 2);
+        let script = format!("printf '%s%s' {a} {b}; env; printf '%s%s' {a} {b}");
         let mut child = Command::new(shell)
             .args(["-ilc", &script])
             .stdin(Stdio::null())

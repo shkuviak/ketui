@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"connectrpc.com/connect"
@@ -617,10 +616,10 @@ func (s *Server) StartPortForward(ctx context.Context, req *connect.Request[ketu
 
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(local))))
 	if err != nil {
-		if errors.Is(err, syscall.EADDRINUSE) {
+		if isAddrInUse(err) {
 			return nil, failedPrecondition(fmt.Sprintf("local port %d is already in use", local))
 		}
-		if errors.Is(err, syscall.EACCES) {
+		if isAddrDenied(err) {
 			return nil, failedPrecondition(fmt.Sprintf("local port %d needs privileges: pick a port ≥ 1024", local))
 		}
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
