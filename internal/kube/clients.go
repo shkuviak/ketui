@@ -32,7 +32,7 @@ func (m *manager) restConfigFor(contextName string) (*rest.Config, error) {
 	if _, ok := raw.Contexts[contextName]; !ok {
 		return nil, fmt.Errorf("%w: %s", ErrContextNotFound, contextName)
 	}
-	cc := clientcmd.NewNonInteractiveClientConfig(*raw, contextName, &clientcmd.ConfigOverrides{}, m.rules)
+	cc := clientcmd.NewNonInteractiveClientConfig(*raw, contextName, &clientcmd.ConfigOverrides{}, m.configAccess(contextName))
 	cfg, err := cc.ClientConfig()
 	if err != nil {
 		return nil, fmt.Errorf("context %s: %w", contextName, err)

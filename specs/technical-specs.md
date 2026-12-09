@@ -31,13 +31,15 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 ## 3. Processes and lifecycle
 
 **Runtime dir**: `$XDG_RUNTIME_DIR/ketui/`, falling back to `~/.cache/ketui/run/`, with mode 0700. It contains:
-- `backend.json`: `{pid, port, token, version, started}`, mode 0600
+- `backend.json`: `{pid, port, token, version, started, kubeconfig, kubeconfigDesc}`, mode 0600. `kubeconfig` is the Backend's `kube.Sources.Key` (§6.1)
 - `ketui.sock`: the unix socket, mode 0600
 - `backend.lock`: a flock, held by the running Backend
 
 **`ketui` (launcher)**:
 1. Read `backend.json`. If the pid is alive, call `SystemService.Hello` over the socket.
 2. If the Backend answers and is compatible, open `http://127.0.0.1:<port>/?token=<token>`. With `--no-open`, print the URL instead.
+   - If its `kubeconfig` key differs from the one this shell would give a new Backend (another `$KUBECONFIG`, `--kubeconfig` or `--kubeconfig-dir`), it is still reused, with a warning on stderr that suggests `--restart`.
+   - `--restart` skips the reuse: a running Backend is stopped as in step 3, so the new one gets this shell's environment.
 3. Otherwise, if a Backend is running, send it SIGTERM and wait up to 3s, then SIGKILL. Spawn `ketui serve` detached (setsid, stdio sent to `~/.cache/ketui/backend.log`). Wait up to 5s for `backend.json` to show the new pid, then continue from step 2.
 
 **`ketui serve` (Backend)**:
@@ -193,7 +195,17 @@ layouts:
 The contract is `internal/kube/contract.go`.
 
 ### 6.1 Clients
-- `clientcmd` with the default loading rules, watched with fsnotify; a reload emits a `ContextEvent`.
+- **Kubeconfig sources** (`sources.go`):
+  - `--kubeconfig PATH` reads only that file.
+  - Otherwise, in this order:
+    - the files of `$KUBECONFIG`, unless `KUBIE_ACTIVE` is set: in a kubie shell `$KUBECONFIG` is kubie's temporary one-Context file;
+    - every file of the kubeconfig directory (`--kubeconfig-dir`, default `~/.kube`) matching the include globs: `configs.include` / `configs.exclude` of `<dir>/kubie.yaml` when it has an include list, else kubie's defaults `config`, `*.yml`, `*.yaml`, `configs/*.y{a,}ml`, `kubie/*.y{a,}ml`. `kubie.yaml` itself is always excluded. Globs are sorted, `~` expanded, relative globs are relative to the directory.
+- **Merging** (`loadFiles`): each file is loaded on its own with relative paths resolved against it.
+  - A Context name already loaded from an earlier file is skipped, with a warning in the Backend log.
+  - A cluster or user whose name is taken by a different definition is renamed `<name>@<file>` (k3s and kind files all name theirs `default`), so every Context keeps its own cluster and credentials.
+  - An unreadable file is skipped with a warning. `current-context` is the first file's that names a loaded Context.
+  - Refreshed credentials are persisted to the Context's own file, unless its user was renamed.
+- Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
 - Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter.
 - Discovery is cached in memory with a 10-minute TTL.
 
@@ -382,7 +394,7 @@ Local programs run by the Backend on one resource (user-specs US-7.8, ADR 0004).
 - **Templates**: Go `text/template` with `missingkey=error`, each argument and env value rendered on its own. The variables are:
   - `Name`, `Namespace`, `Context`, `Kind`, `Group`;
   - `Version` and `Resource`, from `Manager.ResolveKind`, best effort (empty `Resource` if discovery fails);
-  - `Kubeconfig`, the `--kubeconfig` file, absolute, or empty;
+  - `Kubeconfig`, the `--kubeconfig` file, absolute, or else the temporary one-Context file below (empty if it couldn't be written);
   - `APIVersion`, as in manifests: `apps/v1`, or `v1` for core kinds;
   - `FluxKind`, the last word of the flux CLI noun: `kustomization`, `helmrelease`, `git`, `helm`, `oci`, `bucket`, `chart`, `repository` or `update`, and empty for other kinds.
 
@@ -415,7 +427,7 @@ Local programs run by the Backend on one resource (user-specs US-7.8, ADR 0004).
   - Process:
     - `exec.CommandContext` with the resolved path, no shell, and stdin `/dev/null`;
     - the working directory is the home directory;
-    - the environment is the Backend's own, plus `KUBECONFIG=<--kubeconfig>` when one was given, plus the rendered `env`;
+    - the environment is the Backend's own, plus `KUBECONFIG`, plus the rendered `env`. `KUBECONFIG` is the `--kubeconfig` file when one was given; otherwise a temporary 0600 file holding only the Context (`Manager.ContextKubeconfig`, as merged in §6.1), removed when the run ends, so the program sees the same cluster and credentials as KETUI;
     - the process runs in its own process group.
   - Output: stdout and stderr are copied as they come, in chunks of at most 8 KiB, without splitting a UTF-8 sequence; invalid bytes become U+FFFD. At most 4 MiB is streamed per run, then a `… output truncated` notice; the program keeps running and its further output is drained.
   - Ending:

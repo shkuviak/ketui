@@ -51,7 +51,7 @@ type Options struct {
 	PortForwardBackoff time.Duration
 
 	// Kubeconfig is the explicit kubeconfig file (--kubeconfig), passed to custom commands as
-	// KUBECONFIG; "" leaves their environment alone.
+	// KUBECONFIG; "" gives them a temporary one-Context kubeconfig (Manager.ContextKubeconfig).
 	Kubeconfig string
 	// LookPath finds custom-command programs; nil uses exec.LookPath.
 	LookPath func(string) (string, error)

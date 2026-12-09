@@ -104,18 +104,44 @@ func (s *Server) RunCommand(ctx context.Context, req *connect.Request[ketuiv1.Ru
 	if err != nil {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s not found on the Backend's PATH", cmd.Command))
 	}
-	args, env, err := cmd.Render(s.commandVars(ctx, ref))
+	kubeconfig, cleanup := s.commandKubeconfig(ref.GetContext())
+	defer cleanup()
+	args, env, err := cmd.Render(s.commandVars(ctx, ref, kubeconfig))
 	if err != nil {
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("command %s: %w", cmd.ID, err))
 	}
-	return s.runCommand(ctx, cmd, path, args, env, ref, stream)
+	return s.runCommand(ctx, cmd, path, args, env, kubeconfig, ref, stream)
 }
 
-func (s *Server) commandVars(ctx context.Context, ref *ketuiv1.ResourceRef) config.CommandVars {
+// commandKubeconfig is the KUBECONFIG of a command: the --kubeconfig file, or else a temporary
+// file holding only the Context (KETUI merges several kubeconfig files, which kubectl would merge
+// differently). "" leaves the environment alone.
+func (s *Server) commandKubeconfig(contextName string) (string, func()) {
+	if s.opts.Kubeconfig != "" || s.opts.Manager == nil {
+		return s.opts.Kubeconfig, func() {}
+	}
+	b, err := s.opts.Manager.ContextKubeconfig(contextName)
+	if err != nil {
+		return "", func() {}
+	}
+	f, err := os.CreateTemp("", "ketui-kubeconfig-*.yaml") // mode 0600
+	if err != nil {
+		return "", func() {}
+	}
+	name := f.Name()
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		_ = os.Remove(name)
+		return "", func() {}
+	}
+	return name, func() { _ = os.Remove(name) }
+}
+
+func (s *Server) commandVars(ctx context.Context, ref *ketuiv1.ResourceRef, kubeconfig string) config.CommandVars {
 	v := config.CommandVars{
 		Name: ref.GetName(), Namespace: ref.GetNamespace(), Context: ref.GetContext(),
 		Kind: ref.GetKind().GetKind(), Group: ref.GetKind().GetGroup(), Version: ref.GetKind().GetVersion(),
-		Kubeconfig: s.opts.Kubeconfig,
+		Kubeconfig: kubeconfig,
 	}
 	if s.opts.Manager != nil {
 		// Best effort: a local script may not need the cluster at all.
@@ -134,7 +160,7 @@ type cmdChunk struct {
 	stderr bool
 }
 
-func (s *Server) runCommand(ctx context.Context, cmd *config.Command, path string, args, env []string, ref *ketuiv1.ResourceRef, stream *connect.ServerStream[ketuiv1.RunCommandEvent]) error {
+func (s *Server) runCommand(ctx context.Context, cmd *config.Command, path string, args, env []string, kubeconfig string, ref *ketuiv1.ResourceRef, stream *connect.ServerStream[ketuiv1.RunCommandEvent]) error {
 	argv := append([]string{cmd.Command}, args...)
 	if err := stream.Send(&ketuiv1.RunCommandEvent{Event: &ketuiv1.RunCommandEvent_Started{Started: &ketuiv1.CommandStarted{Argv: argv}}}); err != nil {
 		return err
@@ -144,8 +170,8 @@ func (s *Server) runCommand(ctx context.Context, cmd *config.Command, path strin
 
 	c := exec.CommandContext(runCtx, path, args...)
 	c.Env = os.Environ()
-	if s.opts.Kubeconfig != "" {
-		c.Env = append(c.Env, "KUBECONFIG="+s.opts.Kubeconfig)
+	if kubeconfig != "" {
+		c.Env = append(c.Env, "KUBECONFIG="+kubeconfig)
 	}
 	c.Env = append(c.Env, env...)
 	if home, err := os.UserHomeDir(); err == nil {

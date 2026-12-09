@@ -15,32 +15,15 @@ import (
 // reloadDebounce groups the bursts of fsnotify events an editor or `kubectl config` produces.
 const reloadDebounce = 200 * time.Millisecond
 
-// kubeconfigFiles lists the files the loading rules read.
-func (m *manager) kubeconfigFiles() []string {
-	if m.rules.ExplicitPath != "" {
-		return []string{m.rules.ExplicitPath}
-	}
-	return m.rules.GetLoadingPrecedence()
-}
-
 // watchKubeconfig watches the directories of the kubeconfig files (editors and kubectl replace
-// files atomically, so watching the files themselves would lose track of them).
+// files atomically, so watching the files themselves would lose track of them). A file added to
+// the kubeconfig directory that matches the include globs is picked up too.
 func (m *manager) watchKubeconfig() (func(), error) {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-	files := map[string]bool{}
-	dirs := map[string]bool{}
-	for _, f := range m.kubeconfigFiles() {
-		abs, err := filepath.Abs(f)
-		if err != nil {
-			continue
-		}
-		files[abs] = true
-		dirs[filepath.Dir(abs)] = true
-	}
-	for d := range dirs {
+	for _, d := range m.sources.WatchDirs() {
 		_ = w.Add(d) // a missing directory is fine: nothing to reload from it
 	}
 	done := make(chan struct{})
@@ -58,7 +41,7 @@ func (m *manager) watchKubeconfig() (func(), error) {
 					return
 				}
 				abs, _ := filepath.Abs(ev.Name)
-				if !files[abs] {
+				if !m.sources.Matches(abs) {
 					continue
 				}
 				mu.Lock()
@@ -108,10 +91,8 @@ func contextFingerprint(raw *clientcmdapi.Config, name string) string {
 // reloadKubeconfig re-reads kubeconfig. Contexts that disappeared or whose connection settings
 // changed are dropped: their Watches end (STATUS first) and the Frontend reconnects.
 func (m *manager) reloadKubeconfig() {
-	raw, err := m.rules.Load()
-	if raw == nil {
-		raw = clientcmdapi.NewConfig()
-	}
+	l := m.load()
+	raw := l.raw
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -131,7 +112,7 @@ func (m *manager) reloadKubeconfig() {
 			delete(m.contexts, name)
 		}
 	}
-	m.raw, m.loadErr = raw, err
+	m.raw, m.origin, m.renamed = raw, l.origin, l.renamed
 	m.mu.Unlock()
 	for i, cs := range drop {
 		why := &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_RECONNECTING, Message: "kubeconfig changed"}

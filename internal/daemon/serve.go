@@ -85,6 +85,10 @@ func Serve(ctx context.Context, o ServeOptions) error {
 
 	kopts := o.KubeOptions
 	kopts.ContextIdle = cfg.ContextIdleSeconds()
+	if kopts.Logger == nil {
+		kopts.Logger = log
+	}
+	log.Info("kubeconfig", "sources", kube.ResolveSources(kopts).Describe())
 	mgr, err := o.NewManager(kopts)
 	if err != nil {
 		return fmt.Errorf("kube manager: %w", err)
@@ -149,7 +153,9 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		}()
 	}
 
-	info := &Info{PID: os.Getpid(), Port: port, Token: token, Version: Version, Started: time.Now().UTC()}
+	src := kube.ResolveSources(kopts)
+	info := &Info{PID: os.Getpid(), Port: port, Token: token, Version: Version, Started: time.Now().UTC(),
+		Kubeconfig: src.Key(), KubeconfigDesc: src.Describe()}
 	if err := WriteInfo(dir, info); err != nil {
 		return err
 	}

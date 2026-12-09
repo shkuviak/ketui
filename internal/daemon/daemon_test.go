@@ -248,6 +248,9 @@ type idleManager struct {
 }
 
 func (m *idleManager) Contexts() []*ketuiv1.ContextInfo { return nil }
+func (m *idleManager) ContextKubeconfig(string) ([]byte, error) {
+	return nil, errors.New("none")
+}
 func (m *idleManager) SubscribeContexts(ctx context.Context) <-chan kube.ContextEvent {
 	ch := make(chan kube.ContextEvent)
 	go func() { <-ctx.Done(); close(ch) }()
@@ -400,5 +403,71 @@ func TestDevVersionFrom(t *testing.T) {
 	b := devVersionFrom(map[string]string{"vcs.revision": "abc", "vcs.modified": "true"}, mtime.Add(time.Minute))
 	if a == b || server.Compatible(a, Protocol, b, Protocol) {
 		t.Fatalf("%q and %q must be incompatible", a, b)
+	}
+}
+
+func TestLauncherWarnsOnOtherKubeconfig(t *testing.T) {
+	dir := shortDir(t)
+	startFakeBackend(t, dir, "1.0.0")
+	if err := WriteInfo(dir, &Info{PID: 100, Port: 7787, Token: "tok", Version: "1.0.0", Kubeconfig: "dir:/a env:", KubeconfigDesc: "/a"}); err != nil {
+		t.Fatal(err)
+	}
+	procs := &fakeProcs{alive: map[int]bool{100: true}}
+	l, opened, _ := newTestLauncher(dir, procs)
+	warn := &bytes.Buffer{}
+	l.Warn, l.Kubeconfig, l.KubeconfigDesc = warn, "dir:/b env:", "/b"
+	if _, err := l.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(*opened) != 1 || len(procs.signals) != 0 {
+		t.Fatalf("opened %v signals %v", *opened, procs.signals)
+	}
+	if w := warn.String(); !strings.Contains(w, "reads kubeconfig from /a, not /b") || !strings.Contains(w, "--restart") {
+		t.Fatalf("warning %q", w)
+	}
+
+	// Same kubeconfig: no warning.
+	warn.Reset()
+	l.Kubeconfig = "dir:/a env:"
+	if _, err := l.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if warn.Len() != 0 {
+		t.Fatalf("unexpected warning %q", warn.String())
+	}
+}
+
+func TestLauncherRestartFlagReplacesCompatibleBackend(t *testing.T) {
+	dir := shortDir(t)
+	old := startFakeBackend(t, dir, "1.0.0")
+	if err := WriteInfo(dir, &Info{PID: 100, Port: 7787, Token: "old", Version: "1.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	procs := &fakeProcs{alive: map[int]bool{100: true}}
+	procs.onTerm = func(pid int) {
+		old.stop()
+		procs.mu.Lock()
+		delete(procs.alive, pid)
+		procs.mu.Unlock()
+	}
+	l, _, _ := newTestLauncher(dir, procs)
+	l.Restart = true
+	l.Spawn = func() error {
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			startFakeBackend(t, dir, "1.0.0")
+			procs.mu.Lock()
+			procs.alive[200] = true
+			procs.mu.Unlock()
+			_ = WriteInfo(dir, &Info{PID: 200, Port: 9000, Token: "new", Version: "1.0.0"})
+		}()
+		return nil
+	}
+	u, err := l.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u != "http://127.0.0.1:9000/?token=new" || strings.Join(procs.signals, ",") != "terminated" {
+		t.Fatalf("url %q signals %v", u, procs.signals)
 	}
 }

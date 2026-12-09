@@ -49,6 +49,8 @@ make build
 
 `ketui` starts the backend if it isn't running and opens the UI in your browser. The backend stays warm between launches and shuts itself down when idle.
 
+**Kubeconfig**: like kubie, KETUI reads `~/.kube/config` plus every `*.yaml` / `*.yml` in `~/.kube` (and `configs/`, `kubie/`), or the `configs.include` globs of `~/.kube/kubie.yaml`, plus the files of `$KUBECONFIG`. Use `--kubeconfig FILE` for a single file, `--kubeconfig-dir DIR` for another directory, and `--restart` to restart a running backend with this shell's settings.
+
 **Over SSH**: print the URL instead of opening a browser, then forward the port:
 
 ```sh
