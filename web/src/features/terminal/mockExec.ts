@@ -16,7 +16,7 @@ export function openMockExec(p: ExecParams): ExecConnection {
   const history: string[] = []
   let hIdx = 0
   const timers: Array<ReturnType<typeof setTimeout>> = []
-  const shell = p.command?.length ? p.command.join(' ') : 'bash'
+  const shell = p.attach ? 'sh' : p.command?.length ? p.command.join(' ') : 'bash'
   const container = p.container || 'app'
   const cwd = '/app'
 
@@ -150,7 +150,7 @@ export function openMockExec(p: ExecParams): ExecConnection {
     setTimeout(() => {
       if (closed) return
       onOpen()
-      out(`\x1b[2m# mock exec · ${p.context} · ${p.namespace}/${p.pod} · container ${container} · ${shell}\x1b[0m\r\n`)
+      out(`\x1b[2m# mock ${p.attach ? 'attach' : 'exec'} · ${p.context} · ${p.namespace}/${p.pod} · container ${container} · ${shell}\x1b[0m\r\n`)
       prompt()
       if (/crash/i.test(p.pod)) {
         timers.push(

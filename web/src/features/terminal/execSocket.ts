@@ -1,7 +1,8 @@
 /**
  * Exec over WebSocket (technical-specs §4.3).
  *
- * GET /ws/exec?context=&namespace=&pod=&container=&cmd=<JSON array>&confirm=<name>
+ * GET /ws/exec?context=&namespace=&pod=&container=&cmd=<JSON array>&confirm=<name>&attach=1
+ * (attach=1: attach to a debug container's own process instead of running cmd)
  * subprotocol `ketui.exec.v1`, binary frames, first byte = channel:
  *   client → server: 0 stdin, 4 resize {"cols","rows"}
  *   server → client: 1 stdout, 3 status {"exitCode","error"} (then the server closes)
@@ -28,6 +29,8 @@ export interface ExecParams {
   command?: string[]
   /** Pod name typed in a Protected Context. */
   confirm?: string
+  /** Attach to the container's process (a debug container, US-9.3) instead of running a command. */
+  attach?: boolean
 }
 
 export interface ExecConnection {
@@ -89,6 +92,7 @@ export function execUrl(p: ExecParams, loc: { protocol: string; host: string } =
   q.set('container', p.container ?? '')
   if (p.command && p.command.length) q.set('cmd', JSON.stringify(p.command))
   if (p.confirm) q.set('confirm', p.confirm)
+  if (p.attach) q.set('attach', '1')
   return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws/exec?${q.toString()}`
 }
 

@@ -97,6 +97,7 @@ export class PaneBoundary extends Component<{ children: ReactNode }, { error: Er
 }
 
 function dockTitle(p: DockPane) {
+  if (p.opts.debug) return p.opts.debug.of
   if (p.type === 'command') {
     const n = p.opts.runs?.length ?? 1
     return `${p.opts.label ? `${p.opts.label} · ` : ''}${p.target.name}${n > 1 ? ` +${n - 1}` : ''}`
@@ -155,7 +156,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
                 }}
               >
                 <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{icons[p.type]}</span>
-                <span className="text-fg-subtle">{verbs[p.type]}</span>
+                <span className="text-fg-subtle">{p.opts.debug ? 'debug' : verbs[p.type]}</span>
                 <span className="mono max-w-56 truncate">{dockTitle(p)}</span>
                 <button
                   type="button"

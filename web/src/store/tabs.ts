@@ -68,6 +68,17 @@ export interface DockOpts {
   docs?: boolean
   /** Custom-command output: the command's id (a re-run on the same resources reuses the pane). */
   commandId?: string
+  /** Terminal: a debug container (US-9.3), attached to instead of exec'd into. */
+  debug?: DebugInfo
+}
+
+/** A debug session's terminal (US-9.3). */
+export interface DebugInfo {
+  image: string
+  /** What is debugged, e.g. `node/worker-1` or `pod/api-7f9c`. */
+  of: string
+  /** The pod is the Backend's throwaway Node debug pod, deleted when the session ends. */
+  throwaway: boolean
 }
 
 export interface DockPane {

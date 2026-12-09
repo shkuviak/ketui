@@ -25,6 +25,7 @@ export type ActionId =
   | 'logs'
   | 'shell'
   | 'shell-choose'
+  | 'debug'
   | 'scale'
   | 'restart'
   | 'port-forward'
@@ -57,6 +58,8 @@ export const ACTIONS: ActionDef[] = [
   { id: 'logs', keys: ['l'], label: 'Logs', mutating: false, applies: hasLogs },
   { id: 'shell', keys: ['s'], label: 'Shell', mutating: true, applies: isPod },
   { id: 'shell-choose', keys: ['S'], label: 'Shell (choose container / command)', mutating: true, applies: isPod },
+  // Debug container (US-9.3): an ephemeral container in a Pod, a throwaway pod on a Node.
+  { id: 'debug', keys: ['b'], label: 'Debug container', mutating: true, applies: (k) => isPod(k) || isNode(k) },
   { id: 'scale', keys: ['s'], label: 'Scale', mutating: true, applies: isScalable },
   { id: 'restart', keys: ['r'], label: 'Rollout restart', mutating: true, applies: isRestartable },
   // Exec-like: refused in read-only Contexts, type-the-name in Protected ones (user-specs §17).
@@ -113,6 +116,12 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     case 'shell-choose': {
       const containers = summary.detail.case === 'pod' ? summary.detail.value.containers.filter((c) => !c.init).map((c) => c.name) : []
       void startShell(tab, target, id === 'shell-choose', containers)
+      return
+    }
+    case 'debug': {
+      const containers = summary.detail.case === 'pod' ? summary.detail.value.containers.filter((c) => !c.init).map((c) => c.name) : []
+      const namespace = tab.namespaces.length === 1 ? tab.namespaces[0] : 'default'
+      ui.dialog({ type: 'debug', tabId: tab.id, context: tab.context, target, containers, namespace })
       return
     }
     case 'scale': {
