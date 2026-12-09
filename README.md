@@ -1,8 +1,20 @@
 <div align="center">
 
-# ketui
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo-light.svg" alt="ketui" width="440">
+</picture>
 
-**The Kubernetes Extended Terminal Interface: k9s speed, with views that show how your resources connect.**
+**The Kubernetes Extended Terminal Interface. Inspired by k9s, built to be faster: every resource and everything connected to it, one keystroke away.**
+
+[![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)](go.mod)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](web/package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](web/package.json)
+[![Kubernetes](https://img.shields.io/badge/client--go-v0.35-326CE5?logo=kubernetes&logoColor=white)](go.mod)
+[![Connect RPC](https://img.shields.io/badge/API-Connect%20RPC-6E56CF)](proto/ketui/v1)
+[![Last commit](https://img.shields.io/github/last-commit/shkuviak/ketui)](https://github.com/shkuviak/ketui/commits/main)
+
+[Features](#features) · [Quick start](#quick-start) · [Development](#development)
 
 </div>
 
