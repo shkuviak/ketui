@@ -67,6 +67,29 @@ tasks:
     cmds:
       - (go run ./cmd/ketui serve --dev --port {{.PORT}} & pnpm -C web dev; wait)
 
+  desktop:install:
+    desc: Install the desktop app's tooling (Tauri CLI)
+    dir: desktop
+    sources: [package.json, pnpm-lock.yaml]
+    cmds:
+      - pnpm install
+
+  desktop:dev:
+    desc: Run the desktop app (Tauri) from source; needs Rust and the Tauri prerequisites
+    deps: [desktop:install]
+    dir: desktop
+    cmds:
+      - pnpm tauri dev {{.CLI_ARGS}}
+
+  desktop:build:
+    desc: Build the desktop app and its installers into desktop/src-tauri/target/release/bundle
+    deps: [desktop:install]
+    dir: desktop
+    env:
+      KETUI_VERSION: '{{.VERSION}}'
+    cmds:
+      - pnpm tauri build {{.CLI_ARGS}}
+
   mock:
     desc: Frontend only, against the in-browser mock backend (no cluster needed)
     deps: [install]

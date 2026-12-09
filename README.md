@@ -58,6 +58,16 @@ make build
 ssh -L 7787:127.0.0.1:7787 host  # from your machine
 ```
 
+**Desktop app** (Linux, macOS, Windows): the same UI in its own window, built with [Tauri](https://v2.tauri.app). It needs Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) on top of the requirements above:
+
+```sh
+pnpm -C desktop install
+task desktop:dev                 # run from source
+task desktop:build               # installers in desktop/src-tauri/target/release/bundle
+```
+
+The app bundles `ketui` and shares the running backend with the CLI. Arguments are passed on (`ketui-desktop --kubeconfig FILE`). `KETUI_URL=http://localhost:5173` points the window at `task dev`'s Vite server. See [ADR 0005](docs/adr/0005-desktop-shell-loads-the-backend-url.md).
+
 **Try it without a cluster**, using the built-in mock with fake clusters, failures and live churn:
 
 ```sh

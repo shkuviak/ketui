@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"syscall"
 	"time"
 
 	"ketui/internal/config"
@@ -120,8 +119,7 @@ func shortRuntimeDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || (ok && int(st.Uid) != os.Getuid()) {
+	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || !ownedByUs(fi) {
 		return "", fmt.Errorf("runtime dir %s is not a private directory owned by us", dir)
 	}
 	return dir, nil
@@ -178,20 +176,17 @@ func removeInfoIfOurs(dir string, pid int) {
 	}
 }
 
-// Lock is the Backend's flock on backend.lock.
+// Lock is the Backend's exclusive lock on backend.lock (flock on Unix, LockFileEx on Windows).
 type Lock struct{ f *os.File }
 
-// AcquireLock takes the flock without blocking; it returns ErrLocked if it is held.
+// AcquireLock takes the lock without blocking; it returns ErrLocked if it is held.
 func AcquireLock(dir string) (*Lock, error) {
 	f, err := os.OpenFile(filepath.Join(dir, LockFile), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFile(f); err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, ErrLocked
-		}
 		return nil, err
 	}
 	return &Lock{f: f}, nil
@@ -202,7 +197,7 @@ func (l *Lock) Release() {
 	if l == nil || l.f == nil {
 		return
 	}
-	_ = syscall.Flock(int(l.f.Fd()), syscall.LOCK_UN)
+	unlockFile(l.f)
 	_ = l.f.Close()
 	l.f = nil
 }
@@ -217,13 +212,4 @@ func LockHeld(dir string) bool {
 		l.Release()
 	}
 	return false
-}
-
-// processAlive reports whether a pid exists (signal 0).
-func processAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
 }

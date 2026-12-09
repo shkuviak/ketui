@@ -1,0 +1,6 @@
+node_modules
+src-tauri/target
+src-tauri/gen
+# The Go backend, built per target triple by scripts/sidecar.mjs
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
