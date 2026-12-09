@@ -4,11 +4,17 @@ import { cn } from '@/lib/utils'
 import { tabActions, type HistoryEntry, type Tab } from '@/store/tabs'
 import { Tip } from '@/components/ui/tooltip'
 import { pageLabel } from '@/store/visits'
+import { changesScope, scopeLabel } from '@/store/pages'
 
 /** Crumbs shown before the older ones collapse into "…". */
 const VISIBLE = 2
 
-function Crumb({ entry, steps, tabId, primary }: { entry: HistoryEntry; steps: number; tabId: string; primary?: boolean }) {
+/** A step's text: the page, and its Namespace Scope when going back to it changes the scope. */
+function stepText(entry: HistoryEntry, next: { namespaces: string[] }): string {
+  return changesScope(entry, next) ? `${pageLabel(entry)} · ${scopeLabel(entry.namespaces)}` : pageLabel(entry)
+}
+
+function Crumb({ entry, next, steps, tabId, primary }: { entry: HistoryEntry; next: { namespaces: string[] }; steps: number; tabId: string; primary?: boolean }) {
   return (
     <button
       type="button"
@@ -16,7 +22,7 @@ function Crumb({ entry, steps, tabId, primary }: { entry: HistoryEntry; steps: n
       onMouseDown={(e) => e.stopPropagation()}
       onClick={() => tabActions.back(tabId, steps)}
     >
-      <span className="shrink-0">{pageLabel(entry)}</span>
+      <span className="shrink-0">{stepText(entry, next)}</span>
       {entry.selected && <span className="mono max-w-[16ch] truncate text-fg-subtle">{entry.selected.name}</span>}
     </button>
   )
@@ -31,12 +37,14 @@ export function BackTrail({ tab }: { tab: Tab }) {
   if (!h.length) return null
   const shown = h.slice(-VISIBLE)
   const hidden = h.length - shown.length
+  // The page each step leads back from: the next step, or the page shown now.
+  const nextOf = (i: number) => h[i + 1] ?? tab
   const trail = (
     <div className="flex flex-col gap-0.5 text-xs">
       <span className="opacity-70">Back (Esc / Backspace) to:</span>
       {[...h].reverse().map((e, i) => (
         <span key={i} className={i === 0 ? 'font-medium' : 'opacity-70'}>
-          {pageLabel(e)}
+          {stepText(e, nextOf(h.length - 1 - i))}
           {e.selected && <span className="mono"> · {e.selected.name}</span>}
         </span>
       ))}
@@ -66,7 +74,7 @@ export function BackTrail({ tab }: { tab: Tab }) {
           const steps = shown.length - i
           return (
             <Fragment key={hidden + i}>
-              <Crumb entry={e} steps={steps} tabId={tab.id} primary={steps === 1} />
+              <Crumb entry={e} next={nextOf(hidden + i)} steps={steps} tabId={tab.id} primary={steps === 1} />
               <ChevronRight className="size-3 shrink-0 text-fg-subtle/60" />
             </Fragment>
           )

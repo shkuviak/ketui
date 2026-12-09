@@ -519,6 +519,7 @@ web/src/
   - `resourceKey(ref)` (`lib/k8s.ts`) is `<context>|<uid>` (`<context>|<ns>/<name>` without a uid). Feeds, table rows, the Selection, lookups and dialog keys all use it. `sameSel` compares the Context first.
   - Actions, dialogs (`DialogState` carries no Context), dock panes and Linked Panes take their Context from their target, never from the Tab.
   - `tab.context` is the Tab's *home* Context: kinds, namespace list, Command Bar kinds, Problems, and the protect commands.
+- **Back history** (`store/pages.ts`, US-5.4, US-5.7). A **page** is `{kind, namespaces, override, filter, selected}`: the Primary Pane's kind (or Primary view), the Tab's Namespace Scope, the Primary Pane's override, its filter and selected resource. `go(tab, page)` pushes the current page (capped at 50) and shows the new one: selections, Pane filters, edit mode and focus start over, Linked Panes' overrides stay. `back(tab, n)` shows the n-th page back. `setPrimaryKind`, `drillIn`, `restore` and `setNamespaces` (a scope change, which also drops Linked Panes' overrides) all go through it. History is runtime only.
 - **Feeds.** A table Pane reads a `FeedView` (`store/feed.ts`) built by `useFeeds(specs: FeedSpec[])`, where a `FeedSpec` is `{key, make, context}`.
   - One spec gives that feed.
   - Several specs (one per fleet member) give their union. Rows never collide, because items are keyed by `summaryKey`. `members` holds each Context's `{status, message, synced, count}` for the member strip.

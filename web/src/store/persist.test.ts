@@ -12,7 +12,7 @@ describe('ui_state_json v2', () => {
     a.presets = { 'apps/Deployment': 'debug' }
     const root = mkSplit('row', [70, 30], [mkPane({ id: 'main', view: 'primary', sort: { column: 'age', desc: true } }), mkPane({ id: 'logs', view: 'logs' })])
     a.drafts = { 'apps/Deployment': { preset: 'debug', root } }
-    a.history.push({ kind: a.primary.kind, filter: '' }) // runtime only
+    a.history.push({ kind: a.primary.kind, namespaces: a.namespaces, filter: '' }) // runtime only
     a.selection = { primary: { context: 'staging', uid: 'u', name: 'api', namespace: 'payments', kind: a.primary.kind } } // runtime only
     const b = newTabState('staging', [])
     const json = serializeState([a, b], b.id, 'dark')

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { uid } from '@/lib/utils'
 import { POD, sameKind, type KindId } from '@/lib/k8s'
 import type { LayoutNode } from '@/gen/ketui/v1/services_pb'
+import { back as goBack, go, withScope, type Page } from './pages'
 
 /**
  * Pane keys inside a Tab: `primary` for the Primary Pane (whatever its id in the Layout), the
@@ -44,12 +45,8 @@ export interface LayoutEdit {
   drag: { id: string; over?: { target: string; edge: 'left' | 'right' | 'top' | 'bottom' } } | null
 }
 
-export interface HistoryEntry {
-  kind: KindId
-  selected?: SelRef
-  filter?: string
-  override?: string[]
-}
+/** One step of a Tab's back history (`store/pages.ts`). */
+export type HistoryEntry = Page
 
 export type DockKind = 'logs' | 'exec' | 'yaml' | 'describe' | 'edit' | 'graph' | 'command'
 
@@ -274,8 +271,13 @@ export const tabActions = {
     if (!context) return
     patch(id, () => ({ context, fleet, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
   },
+  /** Changes the Namespace Scope: a step of the back history of its own (Esc restores the previous scope). */
   setNamespaces(id: string, namespaces: string[]) {
-    patch(id, () => ({ namespaces, selection: {}, overrides: {} }))
+    patch(id, (t) => {
+      const page = withScope(t, namespaces)
+      // Linked Panes' overrides belong to the old scope.
+      return page ? { ...go(t, page), overrides: {} } : null
+    })
   },
   setOverride(id: string, pane: PaneId, namespaces: string[] | null) {
     patch(id, (t) => {
@@ -285,87 +287,32 @@ export const tabActions = {
       return { overrides }
     })
   },
-  /** Switches the Primary Pane kind (Command Bar, `:kind`). */
+  /** Switches the Primary Pane kind (Command Bar, `:kind`), optionally with a Namespace Scope. */
   setPrimaryKind(id: string, kind: KindId, opts: { select?: SelRef; namespaces?: string[]; pushHistory?: boolean } = {}) {
-    patch(id, (t) => {
-      const history = opts.pushHistory
-        ? [...t.history, { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }].slice(-50)
-        : t.history
-      const overrides = { ...t.overrides }
-      delete overrides.primary
-      return {
-        primary: { kind },
-        edit: null,
-        namespaces: opts.namespaces ?? t.namespaces,
-        selection: opts.select ? { primary: opts.select } : {},
-        filters: {},
-        overrides,
-        history,
-        focus: 'primary',
-      }
-    })
+    patch(id, (t) => go(t, { kind, namespaces: opts.namespaces ?? t.namespaces, selected: opts.select }, !!opts.pushHistory))
   },
   /** Enter on a Linked Pane row (US-5.4). */
   drillIn(id: string, sel: SelRef) {
     patch(id, (t) => {
-      const entry: HistoryEntry = { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }
-      const overrides = { ...t.overrides }
-      delete overrides.primary
       // A drilled-in resource outside the scope stays visible through a pane override.
-      if (sel.namespace && t.namespaces.length && !t.namespaces.includes(sel.namespace)) {
-        overrides.primary = { namespaces: [...t.namespaces, sel.namespace] }
-      }
-      return {
-        history: [...t.history, entry].slice(-50),
-        primary: { kind: sel.kind },
-        edit: null,
-        selection: { primary: { context: sel.context, uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind } },
-        filters: {},
-        overrides,
-        focus: 'primary',
-      }
+      const outside = sel.namespace && t.namespaces.length && !t.namespaces.includes(sel.namespace)
+      const selected: SelRef = { context: sel.context, uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind }
+      return go(t, { kind: sel.kind, namespaces: t.namespaces, override: outside ? [...t.namespaces, sel.namespace] : undefined, selected })
     })
   },
-  /** Goes back `steps` entries of the drill-in / navigation history (US-5.7). */
+  /** Goes back `steps` pages of the back history (US-5.7), Namespace Scope included. */
   back(id: string, steps = 1): boolean {
     let did = false
     patch(id, (t) => {
-      const n = Math.min(Math.max(1, steps), t.history.length)
-      const last = t.history[t.history.length - n]
-      if (!last) return null
-      did = true
-      const overrides = { ...t.overrides }
-      if (last.override) overrides.primary = { namespaces: last.override }
-      else delete overrides.primary
-      return {
-        history: t.history.slice(0, -n),
-        edit: null,
-        primary: { kind: last.kind, filter: last.filter },
-        selection: last.selected ? { primary: last.selected } : {},
-        filters: {},
-        overrides,
-        focus: 'primary',
-      }
+      const next = goBack(t, steps)
+      did = !!next
+      return next
     })
     return did
   },
   /** Reopens a page from the page history (US-5.9), pushing the current one to the back history. */
   restore(id: string, page: { kind: KindId; namespaces: string[]; filter?: string; selected?: SelRef }) {
-    patch(id, (t) => {
-      const entry: HistoryEntry = { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }
-      const overrides = { ...t.overrides }
-      delete overrides.primary
-      return {
-        history: [...t.history, entry].slice(-50),
-        namespaces: page.namespaces,
-        primary: { kind: page.kind, filter: page.filter },
-        edit: null,
-        selection: page.selected ? { primary: page.selected } : {},
-        filters: {},
-        overrides,
-        focus: 'primary',
-      }
-    })
+    patch(id, (t) => go(t, { kind: page.kind, namespaces: page.namespaces, filter: page.filter, selected: page.selected }))
   },
   select(id: string, pane: PaneId, sel: SelRef | undefined) {
     patch(id, (t) => {
