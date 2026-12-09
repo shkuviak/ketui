@@ -9,9 +9,9 @@ import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { findSummaryInFeeds } from '@/store/feed'
 import { loadNamespaces, useCluster } from '@/store/cluster'
-import { activeTab, tabActions, useActiveTab, type Tab } from '@/store/tabs'
+import { activeTab, tabActions, tabContextLabel, tabContexts, useActiveTab, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
-import { kindLabel, toKindId } from '@/lib/k8s'
+import { kindLabel, summaryKey, toKindId } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
 import { HealthDot } from '@/components/HealthDot'
 import { healthName } from '@/lib/k8s'
@@ -45,30 +45,37 @@ function saveRecents(r: Recents) {
 const SEARCH_DEBOUNCE_MS = 150
 const SEARCH_LIMIT = 50
 
-/** Resource-name search for the Command Bar: debounced `ResourceService.Search` over the Backend's warm cache, in the Tab's Namespace Scope. */
+/**
+ * Resource-name search for the Command Bar: debounced `ResourceService.Search` over the Backend's
+ * warm cache, in the Tab's Namespace Scope, in each of its Contexts (a fleet Tab searches all its
+ * members; a Context that fails just adds nothing).
+ */
 function useResourceSearch(tab: Tab | undefined, open: boolean, query: string): Summary[] {
   const [results, setResults] = useState<Summary[]>([])
-  const context = tab?.context
+  const contextsKey = tab ? tabContexts(tab).join('\n') : ''
   const namespaces = tab?.namespaces
   useEffect(() => {
-    if (!open || !context || !query) {
+    if (!open || !contextsKey || !query) {
       setResults([])
       return
     }
     const ac = new AbortController()
     const timer = setTimeout(() => {
-      api()
-        .resources.search({ context, namespaces, query, limit: SEARCH_LIMIT }, { signal: ac.signal })
-        .then((res) => setResults(res.summaries))
-        .catch(() => {
-          if (!ac.signal.aborted) setResults([])
-        })
+      const searches = contextsKey.split('\n').map((context) =>
+        api()
+          .resources.search({ context, namespaces, query, limit: SEARCH_LIMIT }, { signal: ac.signal })
+          .then((res) => res.summaries)
+          .catch(() => [] as Summary[]),
+      )
+      void Promise.all(searches).then((lists) => {
+        if (!ac.signal.aborted) setResults(lists.flat())
+      })
     }, SEARCH_DEBOUNCE_MS)
     return () => {
       clearTimeout(timer)
       ac.abort()
     }
-  }, [open, context, namespaces, query])
+  }, [open, contextsKey, namespaces, query])
   return results
 }
 
@@ -78,7 +85,7 @@ function runOnSelection(id: ActionId) {
   const tab = activeTab()
   if (!tab) return
   const sel = tab.selection[tab.focus] ?? tab.selection.primary
-  const s = findSummaryInFeeds(sel?.uid) ?? findProblemSummary(sel?.uid)
+  const s = findSummaryInFeeds(sel) ?? findProblemSummary(sel)
   if (!s) {
     toast.message('Nothing selected')
     return
@@ -194,6 +201,7 @@ export function CommandBar() {
       cmd('close-tab', 'Close Tab', () => closeTabWithConfirm(tab.id), ['tab close'], 'Alt W'),
       cmd('namespace', 'Namespace picker', () => ui.open({ type: 'namespaces' }), ['ns', 'scope'], 'n'),
       cmd('context', 'Switch Context of this Tab', () => ui.open({ type: 'context', mode: 'switch' }), ['ctx', 'cluster']),
+      cmd('fleet', 'Show several Contexts in this Tab (fleet)…', () => ui.open({ type: 'context', mode: 'switch' }), ['fleet', 'multi context', 'contexts together'], ':fleet'),
       cmd('help', 'Keyboard shortcuts', () => ui.open({ type: 'help' }), ['help', 'keys', '?'], '?'),
       cmd('theme', 'Toggle theme (system → light → dark)', () => ui.cycleTheme(), ['theme', 'dark', 'light']),
       cmd('theme-dark', 'Theme: dark', () => ui.setTheme('dark'), ['theme dark'], undefined, parsed.type === 'theme' && parsed.theme === 'dark' ? 5000 : 0),
@@ -216,10 +224,10 @@ export function CommandBar() {
     }
     // Custom commands on the selected resource (US-7.8).
     const sel = tab.selection[tab.focus] ?? tab.selection.primary
-    const readOnly = !!contexts.find((c) => c.name === ctx)?.readOnly
+    const readOnly = !!contexts.find((c) => c.name === (sel?.context ?? ctx))?.readOnly
     for (const c of commandsFor(commands, sel?.kind, readOnly)) {
       if (!sel || !c.available) continue
-      out.push(cmd(`run:${c.id}`, `${c.label} ${sel.name}`, () => requestRun(tab.id, ctx, c, [sel]), [c.id, c.label.toLowerCase(), `run ${c.label.toLowerCase()}`, c.command], c.key ? `. ${c.key}` : '.'))
+      out.push(cmd(`run:${c.id}`, `${c.label} ${sel.name}`, () => requestRun(tab.id, c, [sel]), [c.id, c.label.toLowerCase(), `run ${c.label.toLowerCase()}`, c.command], c.key ? `. ${c.key}` : '.'))
     }
     const prot = contexts.find((c) => c.name === ctx)
     out.push(
@@ -235,13 +243,14 @@ export function CommandBar() {
     // Layout menu (user-specs §16.4)
     out.push(...layoutPaletteItems(tab, parsed.type === 'layout' ? parsed.arg : null))
     // Resources (only when searching, to keep the empty state calm)
+    const members = tabContexts(tab)
     for (const s of found) {
-      if (!s.ref || s.ref.context !== ctx) continue
+      if (!s.ref || !members.includes(s.ref.context)) continue
       out.push({
-        id: `res:${s.ref.uid}`,
+        id: `res:${summaryKey(s)}`,
         group: 'Resources',
         title: s.ref.name,
-        subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}`,
+        subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}${tab.fleet ? ` · ${s.ref.context}` : ''}`,
         keywords: [`${s.ref.namespace}/${s.ref.name}`],
         run: () => selectInTab(tab.id, selFromSummary(s)),
       })
@@ -265,7 +274,7 @@ export function CommandBar() {
 
   const resourceById = useMemo(() => {
     const m = new Map<string, Summary>()
-    for (const s of found) if (s.ref) m.set(`res:${s.ref.uid}`, s)
+    for (const s of found) if (s.ref) m.set(`res:${summaryKey(s)}`, s)
     return m
   }, [found])
 
@@ -315,7 +324,7 @@ export function CommandBar() {
             placeholder="Kinds, resources, commands, contexts…  (try “deploy payments”, “ctx prod”)"
             className="h-11 flex-1 bg-transparent text-[13.5px] text-fg outline-none placeholder:text-fg-subtle"
           />
-          {tab && <span className="mono shrink-0 rounded bg-bg-muted px-1.5 py-0.5 text-2xs text-fg-muted">{tab.context}</span>}
+          {tab && <span className="mono shrink-0 rounded bg-bg-muted px-1.5 py-0.5 text-2xs text-fg-muted">{tabContextLabel(tab)}</span>}
         </div>
         <Command.List className="min-h-0 flex-1 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-fg-subtle [&_[cmdk-group-heading]]:uppercase">
           <Command.Empty className="px-3 py-8 text-center text-sm text-fg-muted">No matches</Command.Empty>

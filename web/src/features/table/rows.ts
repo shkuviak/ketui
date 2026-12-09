@@ -15,8 +15,8 @@ export function matchesFilter(s: Summary, filter: string): boolean {
   if (isLabelFilter(f)) return matchLabelSelector(s.labels, f)
   const name = s.ref?.name ?? ''
   if (fuzzyScore(f, name) >= 0) return true
-  // "ns/name" style queries.
-  if (f.includes('/')) return fuzzyScore(f, `${s.ref?.namespace}/${name}`) >= 0
+  // "ns/name" style queries; "context/ns/name" too, for fleet Tabs.
+  if (f.includes('/')) return fuzzyScore(f, `${s.ref?.namespace}/${name}`) >= 0 || fuzzyScore(f, `${s.ref?.context}/${s.ref?.namespace}/${name}`) >= 0
   return false
 }
 
@@ -28,6 +28,8 @@ export function sortValue(s: Summary, id: string, columns: Column[], metric?: (s
       return s.ref?.name ?? ''
     case 'namespace':
       return s.ref?.namespace ?? ''
+    case 'context':
+      return s.ref?.context ?? ''
     case 'kind':
       return s.ref?.kind?.kind ?? ''
     case 'health':
@@ -67,6 +69,7 @@ export function sortValue(s: Summary, id: string, columns: Column[], metric?: (s
   return ''
 }
 
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 function cmp(a: SortValue, b: SortValue): number {
@@ -74,10 +77,16 @@ function cmp(a: SortValue, b: SortValue): number {
   return collator.compare(String(a), String(b))
 }
 
-/**
- * Filters and sorts a feed's items. Ties break by namespace then name so the
- * order is stable while rows update live.
- */
+/** Tie-break of every sort: namespace, name, then Context (fleet Tabs), so rows stay put while updating live. */
+function byPlace(a: Summary, b: Summary): number {
+  return (
+    collator.compare(a.ref?.namespace ?? '', b.ref?.namespace ?? '') ||
+    collator.compare(a.ref?.name ?? '', b.ref?.name ?? '') ||
+    collator.compare(a.ref?.context ?? '', b.ref?.context ?? '')
+  )
+}
+
+/** Filters and sorts a feed's items (see `byPlace` for ties). */
 export function computeRows(
   items: Iterable<Summary>,
   filter: string,
@@ -91,13 +100,13 @@ export function computeRows(
   const dir = sort?.desc ? -1 : 1
   if (id === 'name' || id === 'namespace') {
     out.sort((a, b) => {
-      const r = id === 'name' ? collator.compare(a.ref?.name ?? '', b.ref?.name ?? '') || collator.compare(a.ref?.namespace ?? '', b.ref?.namespace ?? '') : collator.compare(a.ref?.namespace ?? '', b.ref?.namespace ?? '') || collator.compare(a.ref?.name ?? '', b.ref?.name ?? '')
+      const r = id === 'name' ? collator.compare(a.ref?.name ?? '', b.ref?.name ?? '') || byPlace(a, b) : byPlace(a, b)
       return r * dir
     })
     return out
   }
   const keyed = out.map((s) => ({ s, v: sortValue(s, id, columns, metric) }))
-  keyed.sort((a, b) => cmp(a.v, b.v) * dir || collator.compare(a.s.ref?.namespace ?? '', b.s.ref?.namespace ?? '') || collator.compare(a.s.ref?.name ?? '', b.s.ref?.name ?? ''))
+  keyed.sort((a, b) => cmp(a.v, b.v) * dir || byPlace(a.s, b.s))
   return keyed.map((k) => k.s)
 }
 

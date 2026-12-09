@@ -6,27 +6,38 @@ import { Dialog, DialogFooter } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { loadNamespaces, useCluster } from '@/store/cluster'
-import { tabActions, useActiveTab, useTabs } from '@/store/tabs'
+import { tabActions, tabContexts, useActiveTab, useTabs } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
-import { defaultNamespacesFor, newTab } from '@/features/tabs/tabCommands'
+import { newTab, setTabContexts } from '@/features/tabs/tabCommands'
+
+const NONE: string[] = []
 
 const listCls =
   'max-h-[min(420px,60vh)] overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-fg-subtle [&_[cmdk-group-heading]]:uppercase'
 const itemCls = 'flex h-8 cursor-default items-center gap-2.5 rounded-md px-2 text-sm data-[selected=true]:bg-bg-muted'
 const inputCls = 'h-11 w-full border-b border-border bg-transparent px-3.5 text-[13.5px] outline-none placeholder:text-fg-subtle'
 
-/** `n`: pick one namespace, several (Space toggles) or all (US-4.1). */
+/**
+ * `n`: pick one namespace, several (Space toggles) or all (US-4.1). A fleet Tab lists the
+ * namespaces of all its members: a scope applies in each Context where the namespace exists.
+ */
 export function NamespacePicker() {
   const open = useUi((s) => s.overlay?.type === 'namespaces')
   const tab = useActiveTab()
-  const all = useCluster((s) => (tab ? s.namespaces[tab.context] : undefined))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const members = useMemo(() => (tab ? tabContexts(tab) : NONE), [tab?.context, tab?.fleet])
+  const byCtx = useCluster((s) => s.namespaces)
+  const all = useMemo(() => {
+    const lists = members.map((c) => byCtx[c]).filter((l): l is string[] => !!l)
+    return lists.length ? [...new Set(lists.flat())].sort() : undefined
+  }, [members, byCtx])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState('')
 
   useEffect(() => {
     if (open && tab) {
-      void loadNamespaces(tab.context, true)
+      for (const c of tabContexts(tab)) void loadNamespaces(c, true)
       setPicked(new Set(tab.namespaces))
       setQuery('')
       setCursor(tab.namespaces[0] ?? '__all')
@@ -64,7 +75,7 @@ export function NamespacePicker() {
         }}
         label="Namespaces"
       >
-        <Command.Input data-autofocus value={query} onValueChange={setQuery} placeholder={`Namespaces of ${tab?.context ?? ''}…`} className={inputCls} />
+        <Command.Input data-autofocus value={query} onValueChange={setQuery} placeholder={`Namespaces of ${members.join(', ')}…`} className={inputCls} />
         <Command.List className={listCls}>
           <Command.Empty className="py-6 text-center text-sm text-fg-muted">No namespace matches</Command.Empty>
           <Command.Item value="__all" keywords={['all', '*']} onSelect={() => apply([])} className={itemCls}>
@@ -126,7 +137,10 @@ export function NamespacePicker() {
   )
 }
 
-/** Alt+T (new Tab) or "switch Context" fuzzy picker, current Context preselected (US-3.1). */
+/**
+ * Alt+T (new Tab) or "switch Context" fuzzy picker, current Context preselected (US-3.1). Space
+ * marks several Contexts; applying two or more makes a fleet Tab (US-3.5).
+ */
 export function ContextPicker() {
   const overlay = useUi((s) => s.overlay)
   const open = overlay?.type === 'context'
@@ -136,27 +150,72 @@ export function ContextPicker() {
   const tabs = useTabs((s) => s.tabs)
   const current = tab?.context ?? contexts.find((c) => c.current)?.name ?? ''
   const [cursor, setCursor] = useState(current)
+  // Marked Contexts, in marking order (the first one becomes the fleet Tab's Context).
+  const [marked, setMarked] = useState<string[]>([])
   useEffect(() => {
-    if (open) setCursor(contexts.some((c) => c.name === current) ? current : (contexts[0]?.name ?? ''))
+    if (open) {
+      setCursor(contexts.some((c) => c.name === current) ? current : (contexts[0]?.name ?? ''))
+      setMarked(mode === 'switch' && tab?.fleet ? tab.fleet : [])
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const pick = (name: string) => {
+  const apply = (names: string[]) => {
     ui.close()
-    if (mode === 'switch' && tab) tabActions.setContext(tab.id, name, defaultNamespacesFor(name))
-    else newTab(name)
+    if (mode === 'switch' && tab) setTabContexts(tab.id, names)
+    else newTab(names)
   }
+  const toggle = (name: string) => setMarked((m) => (m.includes(name) ? m.filter((x) => x !== name) : [...m, name]))
   const sorted = useMemo(() => [...contexts].sort((a, b) => Number(b.current) - Number(a.current) || a.name.localeCompare(b.name)), [contexts])
+  const fleet = marked.length > 1
   return (
     <Dialog open={open} onOpenChange={(o) => !o && ui.close()} scope="overlay:context" top label="Choose Context" className="w-[min(500px,calc(100vw-32px))]">
-      <Command loop value={cursor} onValueChange={setCursor} label="Contexts">
-        <Command.Input data-autofocus placeholder={mode === 'new-tab' ? 'New Tab on Context…' : 'Switch this Tab to Context…'} className={inputCls} />
+      <Command
+        loop
+        value={cursor}
+        onValueChange={setCursor}
+        label="Contexts"
+        onKeyDown={(e) => {
+          if (e.key === ' ' && cursor && cursor !== '__fleet') {
+            e.preventDefault()
+            toggle(cursor)
+          }
+        }}
+      >
+        <Command.Input data-autofocus placeholder={mode === 'new-tab' ? 'New Tab on Context… (Space marks several)' : 'Switch this Tab to Context… (Space marks several)'} className={inputCls} />
         <Command.List className={listCls}>
           <Command.Empty className="py-6 text-center text-sm text-fg-muted">No Context matches</Command.Empty>
+          {fleet && (
+            <Command.Item forceMount value="__fleet" keywords={['fleet', 'apply', 'selected']} onSelect={() => apply(marked)} className={itemCls}>
+              <span className="w-4" />
+              <span className="font-medium text-accent">{mode === 'switch' ? 'Show' : 'Open'} {marked.length} Contexts together</span>
+              <span className="truncate text-xs text-fg-subtle">{marked.join(', ')}</span>
+            </Command.Item>
+          )}
           {sorted.map((c) => {
-            const open = tabs.filter((t) => t.context === c.name).length
+            const open = tabs.filter((t) => tabContexts(t).includes(c.name)).length
+            const on = marked.includes(c.name)
             return (
-              <Command.Item key={c.name} value={c.name} onSelect={() => pick(c.name)} className={itemCls}>
+              <Command.Item
+                key={c.name}
+                value={c.name}
+                // Enter: with several marked (this one among them) apply them, otherwise just this one.
+                onSelect={() => apply(fleet && on ? marked : [c.name])}
+                className={itemCls}
+              >
+                <span
+                  role="checkbox"
+                  aria-checked={on}
+                  aria-label={`Mark ${c.name}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    toggle(c.name)
+                  }}
+                  className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border', on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong')}
+                >
+                  {on && <Check className="size-2.5" strokeWidth={3} />}
+                </span>
                 <span className={cn('size-1.5 shrink-0 rounded-full', c.state === ConnectionState.READY ? 'bg-ok' : c.state === ConnectionState.AUTH_ERROR ? 'bg-error' : c.state === ConnectionState.DEGRADED ? 'bg-warning' : 'bg-unknown/60')} />
                 <span className={cn('mono', c.protected && 'text-protected')}>{c.name}</span>
                 {c.protected && <ShieldAlert className="size-3.5 text-protected" />}
@@ -169,6 +228,20 @@ export function ContextPicker() {
             )
           })}
         </Command.List>
+        <DialogFooter
+          hint={
+            <span className="flex items-center gap-2">
+              <span className="flex items-center gap-1">
+                <Kbd>Space</Kbd> mark several
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>↵</Kbd> open
+              </span>
+            </span>
+          }
+        >
+          <span className="text-xs text-fg-subtle">{marked.length ? `${marked.length} marked` : ''}</span>
+        </DialogFooter>
       </Command>
     </Dialog>
   )

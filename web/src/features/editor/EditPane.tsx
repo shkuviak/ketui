@@ -31,7 +31,7 @@ interface Conflict {
 export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps) {
   const theme = useMonacoTheme()
   const { target } = pane
-  const protection = useProtection(tab.context)
+  const protection = useProtection(target.context)
 
   const [loadState, setLoadState] = useState<{ loading: boolean; error: string }>({ loading: true, error: '' })
   const [original, setOriginal] = useState('') // the cluster YAML the edit is based on
@@ -61,7 +61,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
     let alive = true
     setLoadState({ loading: true, error: '' })
     api()
-      .resources.getObject({ ref: refFromSel(tab.context, target) })
+      .resources.getObject({ ref: refFromSel(target) })
       .then(
         (res) => {
           if (!alive) return
@@ -78,7 +78,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
     return () => {
       alive = false
     }
-  }, [tab.context, target, nonce])
+  }, [target, nonce])
 
   // ---- schema association ----
   useEffect(() => {
@@ -138,12 +138,12 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
       toast.warning(`${schemaIssues} schema issue${schemaIssues > 1 ? 's' : ''}`, { description: 'Press Ctrl+S again to apply anyway.' })
       return
     }
-    if (!ensureWritable(tab.context)) return
-    const confirmName = await askConfirmName(tab.id, tab.context, target, 'apply')
+    if (!ensureWritable(target.context)) return
+    const confirmName = await askConfirmName(tab.id, target, 'apply')
     if (confirmName === null) return
     setApplying(true)
     try {
-      const res = await api().resources.apply({ ref: refFromSel(tab.context, target), yaml: text, resourceVersion: baseRv, confirmName })
+      const res = await api().resources.apply({ ref: refFromSel(target), yaml: text, resourceVersion: baseRv, confirmName })
       if (res.conflict) {
         setConflict({ currentYaml: res.currentYaml, currentRv: res.currentResourceVersion })
         toast.warning('Conflict: the resource changed in the cluster', { description: 'Review the changes, then re-open on the latest version or discard.' })
@@ -158,7 +158,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
     } finally {
       setApplying(false)
     }
-  }, [applying, loadState.loading, conflict, syntaxErrors, schemaIssues, armed, tab.context, tab.id, target, text, baseRv])
+  }, [applying, loadState.loading, conflict, syntaxErrors, schemaIssues, armed, tab.id, target, text, baseRv])
 
   const applyRef = useRef(apply)
   applyRef.current = apply

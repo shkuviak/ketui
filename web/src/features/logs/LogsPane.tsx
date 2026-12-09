@@ -28,12 +28,12 @@ import { stripAnsi } from './ansi'
 
 const ROW_H = 18
 
-function useContainerNames(context: string, pane: DockPaneProps['pane']) {
+function useContainerNames(pane: DockPaneProps['pane']) {
   const [names, setNames] = useState<string[]>([])
   const { target } = pane
   useEffect(() => {
     let cancelled = false
-    const ref = isPod(target.kind) || !pane.opts.pod ? refFromSel(context, target) : refFromSel(context, { ...target, kind: { group: '', version: 'v1', kind: 'Pod' }, name: pane.opts.pod, uid: '' })
+    const ref = isPod(target.kind) || !pane.opts.pod ? refFromSel(target) : refFromSel({ ...target, kind: { group: '', version: 'v1', kind: 'Pod' }, name: pane.opts.pod, uid: '' })
     api()
       .resources.getObject({ ref })
       .then((res) => {
@@ -51,7 +51,7 @@ function useContainerNames(context: string, pane: DockPaneProps['pane']) {
     return () => {
       cancelled = true
     }
-  }, [context, target, pane.opts.pod])
+  }, [target, pane.opts.pod])
   return names
 }
 
@@ -65,7 +65,7 @@ const statusTone: Record<LogStatus, { tone: 'ok' | 'warning' | 'error' | 'muted'
 
 export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdate }: DockPaneProps) {
   const scope = dockScope(pane)
-  const context = tab.context
+  const context = pane.target.context
   const container = pane.opts.container ?? ''
   const [previous, setPrevious] = useState(false)
   const [follow, setFollow] = useState(true)
@@ -81,18 +81,18 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   // Workload with a chosen pod → stream that pod; otherwise the target itself (all pods).
   const ref = useMemo(() => {
     if (!isPod(pane.target.kind) && pane.opts.pod) {
-      return refFromSel(context, { kind: { group: '', version: 'v1', kind: 'Pod' }, name: pane.opts.pod, namespace: pane.target.namespace, uid: '' })
+      return refFromSel({ context, kind: { group: '', version: 'v1', kind: 'Pod' }, name: pane.opts.pod, namespace: pane.target.namespace, uid: '' })
     }
-    return refFromSel(context, pane.target)
+    return refFromSel(pane.target)
   }, [context, pane.target, pane.opts.pod])
 
   // Bulk logs (user-specs §7.6): more pods / workloads interleaved in one stream.
   const extra = pane.opts.refs
-  const refs = useMemo(() => (extra ?? []).map((r) => refFromSel(context, r)), [context, extra])
-  const refsKey = refs.map((r) => `${r.namespace}/${r.kind?.kind}/${r.name}`).join(',')
+  const refs = useMemo(() => (extra ?? []).map((r) => refFromSel(r)), [extra])
+  const refsKey = refs.map((r) => `${r.context}/${r.namespace}/${r.kind?.kind}/${r.name}`).join(',')
   const streamKey = `${context}|${ref.namespace}|${ref.kind?.kind}|${ref.name}|${refsKey}|${container}|${previous}|${nonce}`
   const { lines, version, status, message, containers: seen, pods } = useLogStream({ ref, refs, container, previous, nonce }, streamKey)
-  const declared = useContainerNames(context, pane)
+  const declared = useContainerNames(pane)
   const containerList = useMemo(() => {
     const s = new Set([...declared, ...seen])
     return [...s]

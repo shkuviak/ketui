@@ -7,7 +7,7 @@ import type { HealthName } from '@/lib/k8s'
 import { clamp, cn } from '@/lib/utils'
 import { formatAge, tsToMs } from '@/lib/time'
 import { setPaneStatus } from '@/store/status'
-import { tabActions, type Tab } from '@/store/tabs'
+import { tabActions, tabContexts, type Tab } from '@/store/tabs'
 import { dispatchSelection, selectionKey, useMarked } from '@/features/table/selection'
 import { selFromRef, selectInTab } from '@/features/actions/navigate'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
@@ -72,7 +72,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
   if (selIdx >= 0) lastIdx.current = selIdx
   const selected = selIdx >= 0 ? rows[selIdx] : undefined
 
-  const showContext = useMemo(() => new Set(st.list.map((p) => p.target?.context)).size > 1 || st.list.some((p) => p.target?.context !== tab.context), [st.list, tab.context])
+  const showContext = useMemo(() => new Set(st.list.map((p) => p.target?.context)).size > 1 || st.list.some((p) => p.target?.context !== tab.context) || !!tab.fleet, [st.list, tab.context, tab.fleet])
 
   // Selection (marked rows) keyed by port-forward id; gone sessions drop out.
   const selKey = selectionKey(tab.id, 'primary')
@@ -140,8 +140,8 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
       handler: () => {
         const ref = selected?.target
         if (!ref) return
-        if (ref.context !== tab.context) {
-          const other = useTabs.getState().tabs.find((x) => x.context === ref.context)
+        if (!tabContexts(tab).includes(ref.context)) {
+          const other = useTabs.getState().tabs.find((x) => tabContexts(x).includes(ref.context))
           if (!other) return
           tabActions.activate(other.id)
           selectInTab(other.id, selFromRef(ref))

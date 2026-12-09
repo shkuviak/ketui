@@ -1,6 +1,6 @@
 import { api } from '@/api/client'
 import type { KindId } from '@/lib/k8s'
-import { newTabState, useTabs, type Tab } from './tabs'
+import { fleetOf, newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
 import type { JsonValue } from '@bufbuild/protobuf'
 import { treeFromJson, treeToJson } from '@/features/layout/tree'
@@ -31,6 +31,8 @@ export interface UiStateV2 {
     id: string
     name?: string
     context: string
+    /** Fleet Tab members, `context` first (US-3.5). Optional: absent for one-Context Tabs. */
+    fleet?: string[]
     namespaces: string[]
     primary: { kind: KindId; filter?: string }
     /** Keyed by Pane key (`primary` = the Primary Pane, else the Layout pane id). */
@@ -53,6 +55,7 @@ export function serializeState(tabs: Tab[], activeId: string | null, theme: Them
         id: t.id,
         ...(t.name ? { name: t.name } : {}),
         context: t.context,
+        ...(t.fleet ? { fleet: t.fleet } : {}),
         namespaces: t.namespaces,
         primary: { kind: t.primary.kind, ...(t.primary.filter !== undefined ? { filter: t.primary.filter } : {}) },
         ...(Object.keys(t.overrides).length ? { overrides: t.overrides } : {}),
@@ -100,8 +103,17 @@ export function migrateV1(s: UiStateV1): UiStateV2 {
   }
 }
 
-function isSel(v: unknown): v is NonNullable<Visit['selected']> {
-  return isRecord(v) && typeof v.uid === 'string' && typeof v.name === 'string' && typeof v.namespace === 'string' && isKind(v.kind)
+/** Saved fleet members: strings, `context` first, two or more; anything else is no fleet. */
+function parseFleet(v: unknown, context: string): string[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const fleet = fleetOf(v.filter((c): c is string => typeof c === 'string'))
+  return fleet?.[0] === context ? fleet : undefined
+}
+
+/** A saved selected resource. Saves from before fleet Tabs have no `context`: it is the visit's. */
+function parseSel(v: unknown, context: string): Visit['selected'] {
+  if (!(isRecord(v) && typeof v.uid === 'string' && typeof v.name === 'string' && typeof v.namespace === 'string' && isKind(v.kind))) return undefined
+  return { context: typeof v.context === 'string' && v.context ? v.context : context, uid: v.uid, name: v.name, namespace: v.namespace, kind: v.kind }
 }
 
 /** Keeps the well-formed saved visits. */
@@ -110,12 +122,15 @@ export function parseVisits(v: unknown): Visit[] {
   const out: Visit[] = []
   for (const e of v) {
     if (!isRecord(e) || typeof e.context !== 'string' || !isKind(e.kind) || !Array.isArray(e.namespaces)) continue
+    const selected = parseSel(e.selected, e.context)
+    const fleet = parseFleet(e.fleet, e.context)
     out.push({
       context: e.context,
+      ...(fleet ? { fleet } : {}),
       kind: e.kind,
       namespaces: e.namespaces.filter((n): n is string => typeof n === 'string'),
       ...(typeof e.filter === 'string' ? { filter: e.filter } : {}),
-      ...(isSel(e.selected) ? { selected: e.selected } : {}),
+      ...(selected ? { selected } : {}),
       at: typeof e.at === 'number' ? e.at : 0,
     })
     if (out.length >= MAX_VISITS) break
@@ -142,6 +157,7 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
   for (const t of s.tabs) {
     if (!t || typeof t.context !== 'string' || !isKind(t.primary?.kind)) continue
     const tab = newTabState(t.context, Array.isArray(t.namespaces) ? t.namespaces.filter((n) => typeof n === 'string') : [], t.primary.kind)
+    tab.fleet = parseFleet(t.fleet, t.context)
     tab.id = typeof t.id === 'string' && t.id ? t.id : tab.id
     if (t.name) tab.name = String(t.name)
     if (typeof t.primary.filter === 'string') tab.primary.filter = t.primary.filter

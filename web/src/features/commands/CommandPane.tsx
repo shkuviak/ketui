@@ -56,14 +56,14 @@ export default function CommandPane({ tab, pane, focused }: DockPaneProps) {
   const rerun = () => {
     if (active.length) return
     if (pane.opts.commandId === DRAIN.id) {
-      ui.dialog({ type: 'drain', tabId: tab.id, context: runs[0]?.context ?? tab.context, targets: [pane.target, ...(pane.opts.refs ?? [])] })
+      ui.dialog({ type: 'drain', tabId: tab.id, targets: [pane.target, ...(pane.opts.refs ?? [])] })
       return
     }
     if (!cmd) {
       toast.error('This command no longer exists', { description: 'It was removed from commands.yaml.' })
       return
     }
-    requestRun(tab.id, runs[0]?.context ?? tab.context, cmd, [pane.target, ...(pane.opts.refs ?? [])])
+    requestRun(tab.id, cmd, [pane.target, ...(pane.opts.refs ?? [])])
   }
   const copy = () => {
     const text = runs.map((r) => `$ ${shellQuote(r.argv)}\n${stripAnsi(r.output.map((c) => c.text).join(''))}`).join('\n')

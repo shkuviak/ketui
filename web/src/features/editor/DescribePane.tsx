@@ -34,15 +34,15 @@ function DescribeLine({ line }: { line: string }) {
 }
 
 /** kubectl-describe-like view (`d`). */
-export default function DescribePane({ tab, pane, focused }: DockPaneProps) {
+export default function DescribePane({ pane, focused }: DockPaneProps) {
   const { target } = pane
-  const res = useAsync(() => api().resources.describe({ ref: refFromSel(tab.context, target) }), [tab.context, target.uid, target.name, target.namespace])
+  const res = useAsync(() => api().resources.describe({ ref: refFromSel(target) }), [target.context, target.uid, target.name, target.namespace])
   const scroller = useRef<HTMLDivElement>(null)
   const lines = useMemo(() => (res.data?.text ?? '').split('\n'), [res.data])
 
   // Live: refetch when the resource changes (US-7.7). Describe has no revision of its own, so the
   // live one at the time the text arrived stands for it.
-  const live = useLiveObject(tab.context, target)
+  const live = useLiveObject(target)
   const [loadedRv, setLoadedRv] = useState<string | undefined>(undefined)
   const liveRv = useRef(live.rv)
   liveRv.current = live.rv

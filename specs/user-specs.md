@@ -50,8 +50,17 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 
 **US-3.1** I open a new Tab with `Alt+T`. It asks for a Context through a fuzzy picker, with the current Context preselected.
 **US-3.2** I switch Tabs with `Alt+1…9` or `Alt+←/→`, and close one with `Alt+W`.
-**US-3.3** To compare clusters, I open two Tabs on different Contexts. A Tab never mixes Contexts.
+**US-3.3** To compare clusters, I open two Tabs on different Contexts. A Tab mixes Contexts only when it is a fleet Tab (US-3.5).
 **US-3.4** I can rename a Tab by double-clicking it or with `:rename <name>`.
+**US-3.5** A **fleet Tab** shows several Contexts together, e.g. to find an old HPA in every cluster and delete it everywhere at once.
+- **Opening one.** In the Context picker (`Alt+T`, or `:fleet` / "switch Context" for the current Tab), `Space` marks Contexts. `↵` on a marked one, or the **Open N Contexts together** item, opens them as one Tab. The first one marked is the Tab's Context: kinds, columns and the Command Bar's kinds come from it. The Tab starts on each member's default namespace.
+- **The table.** The Primary Pane lists the kind in every member, with a **Context** column (Protected ones tinted). The filter also matches `context/ns/name`. The same name in two Contexts is two rows. Each Context serves its own preferred version of the kind.
+- **Member states.** A strip under the Pane header shows each member's row count and state (loading, reconnecting, no permission, kind not served, credentials expired). A member that fails never hides or blocks the others' rows. Connection banners name only the members in trouble.
+- **Scope and search.** The namespace picker lists every member's namespaces, and a scope applies wherever the namespace exists. The Command Bar searches resources in every member.
+- **Everything else is per resource.** Linked Panes, YAML, logs, shell, describe, port-forward and single actions use the selected row's own Context.
+- **Labels.** The tab bar, status bar and page title show `staging +2`. A tooltip lists the members. The Tab is shown as Protected if any member is, and as read-only only if all of them are.
+- **Problems** stay per Context. `!` in a fleet Tab offers to open each member's Problems view in its own Tab.
+- Fleet Tabs and their page history are saved like other Tabs. Picking one Context again turns the Tab back into a normal one.
 
 ---
 
@@ -229,6 +238,10 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 `y`, `d`, `e`, `g` and Shell (`s` on a pod when nothing marked is scalable) stay single-target and use the cursor row. With nothing marked, every action applies to the cursor row as before.
 **US-7.6.5** Requests run in the Frontend, at most 4 at a time, with a progress bar. One failure never stops the rest. A summary toast follows, e.g. `Deleted 5 · 1 failed (forbidden: …)`, with a **Details** action listing each failure. If anything failed, the dialog stays open with the result per item.
 **US-7.6.6** In a Protected Context I type the action and the count, e.g. `delete 5` (the dialog shows exactly what to type), instead of one name. Each request is then sent with that resource's own name as its confirmation, so the Backend's rule is unchanged. In a read-only Context, bulk mutations show the read-only toast.
+**US-7.6.7** A Selection can span Contexts (fleet Tab, US-3.5). Each request goes to its resource's own Context. The dialog header counts resources per Context, and each row names its Context.
+- If some marked resources are in a Protected Context, I type the phrase with the protected count, e.g. `delete 3 (2 protected)`. If all are, it is just `delete 3`.
+- Resources in read-only Contexts are dropped before the dialog, with a toast (`Skipped 2 resources in read-only Contexts`). If all of them are read-only, I get the read-only toast.
+- Custom commands (US-7.8) follow the same rules, and each run gets its own `{{.Context}}`.
 
 ---
 

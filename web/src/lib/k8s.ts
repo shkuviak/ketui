@@ -30,6 +30,21 @@ export function makeRef(context: string, kind: KindId, namespace: string, name: 
   return create(ResourceRefSchema, { context, kind: toKindRef(kind), namespace, name, uid })
 }
 
+/**
+ * The one identity of a resource across the app: its Context plus its uid (or `ns/name` when it
+ * has none). Feeds, table rows, the Selection and cursor rows are all keyed by it, so resources
+ * of several Contexts can share a table (fleet Tabs).
+ */
+export function resourceKey(r: { context: string; uid: string; namespace: string; name: string } | undefined): string {
+  if (!r) return ''
+  return `${r.context}|${r.uid || `${r.namespace}/${r.name}`}`
+}
+
+/** `resourceKey` of a Summary's ref. */
+export function summaryKey(s: Summary): string {
+  return resourceKey(s.ref)
+}
+
 export function refOf(s: Summary): ResourceRef {
   return s.ref ?? create(ResourceRefSchema, {})
 }

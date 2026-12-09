@@ -26,10 +26,10 @@ import { decodeDataYaml, type DecodedKey } from './dataDecode'
 export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: DockPaneProps) {
   const theme = useMonacoTheme()
   const { target } = pane
-  const obj = useAsync(() => api().resources.getObject({ ref: refFromSel(tab.context, target) }), [tab.context, target.uid, target.name, target.namespace])
+  const obj = useAsync(() => api().resources.getObject({ ref: refFromSel(target) }), [target.context, target.uid, target.name, target.namespace])
   const focusMode = useEditorFocusMode(() => tabActions.focus(tab.id, focusKey))
   // Live: refetch when the resource changes in the cluster (US-7.7).
-  const live = useLiveObject(tab.context, target)
+  const live = useLiveObject(target)
   useReloadOnChange(live.rv, obj.data?.resourceVersion, obj.reload, !live.gone)
   const flash = useFlash(obj.data?.resourceVersion)
   const raw = obj.data?.yaml
@@ -137,7 +137,7 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
               defaultValue={yaml}
               language="yaml"
               theme={theme}
-              path={`ketui://view/${tab.context}/${target.namespace || '_'}/${target.kind.kind}/${target.name}.yaml`}
+              path={`ketui://view/${target.context}/${target.namespace || '_'}/${target.kind.kind}/${target.name}.yaml`}
               loading={<Spinner />}
               options={{ ...editorOptions, readOnly: true, domReadOnly: true, renderLineHighlight: 'none' }}
               onMount={(ed) => {

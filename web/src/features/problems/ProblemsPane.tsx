@@ -12,9 +12,11 @@ import { useProtection } from '@/features/actions/protection'
 import { selFromSummary } from '@/features/actions/navigate'
 import { commandsFor, useCommands } from '@/store/commands'
 import { toKindId } from '@/lib/k8s'
+import { sameSel } from '@/store/tabs'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
-import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, problemId, problemRows, problemSel } from './problems'
+import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, openProblems, problemId, problemRows, problemSel } from './problems'
+import { newTab } from '@/features/tabs/tabCommands'
 import { countBySeverity, useProblems } from './store'
 import { KindBadge, PROBLEM_ROW_HEIGHT, ProblemsTable } from './ProblemsTable'
 import { BackTrail } from '@/features/panes/BackTrail'
@@ -27,7 +29,36 @@ function scopeText(namespaces: string[]): string {
  * The Problems view (`!`), shown as a Tab's Primary Pane. Its selection is the problem's resource,
  * so the Linked Panes follow that resource's Layout; Enter jumps to the resource.
  */
-export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: boolean; active: boolean }) {
+export function ProblemsPane(p: { tab: Tab; focused: boolean; active: boolean }) {
+  return p.tab.fleet ? <FleetProblems tab={p.tab} focused={p.focused} /> : <ContextProblems {...p} />
+}
+
+/**
+ * Problems cover one Context (its Problems stream); a fleet Tab offers each member's view in a Tab
+ * of its own instead.
+ */
+function FleetProblems({ tab, focused }: { tab: Tab; focused: boolean }) {
+  return (
+    <div data-pane={`pane:${tab.id}:primary`} className={cn('pane-frame flex h-full min-h-0 min-w-0 flex-col bg-bg', focused && 'pane-focused')}>
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-xs font-medium">
+        <BackTrail tab={tab} />
+        Problems
+      </div>
+      <EmptyState title="Problems are shown per Context">
+        <span>A fleet Tab shows resources of several Contexts; open one Context’s Problems in a Tab of its own.</span>
+        <span className="mt-3 flex flex-wrap justify-center gap-2">
+          {(tab.fleet ?? []).map((c) => (
+            <button key={c} type="button" className="mono rounded border border-border px-2 py-0.5 text-xs hover:bg-bg-muted" onClick={() => openProblems(newTab(c))}>
+              {c}
+            </button>
+          ))}
+        </span>
+      </EmptyState>
+    </div>
+  )
+}
+
+function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean; active: boolean }) {
   const st = useProblems(tab.context, tab.namespaces)
   const protection = useProtection(tab.context)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -43,11 +74,12 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
   // The selected row: its own id (several rows can share a resource), else the Tab's selection.
   const [selId, setSelId] = useState<string | undefined>()
   const tabSel = tab.selection.primary
+  const indexOf = useMemo(() => new Map(rows.map((r, i) => [problemId(r), i])), [rows])
   const selIdx = useMemo(() => {
-    let i = selId ? rows.findIndex((r) => problemId(r) === selId) : -1
-    if (i < 0 && tabSel) i = rows.findIndex((r) => (tabSel.uid ? r.summary?.ref?.uid === tabSel.uid : r.summary?.ref?.name === tabSel.name && r.summary?.ref?.namespace === tabSel.namespace))
+    let i = selId ? (indexOf.get(selId) ?? -1) : -1
+    if (i < 0 && tabSel) i = rows.findIndex((r) => r.summary && sameSel(selFromSummary(r.summary), tabSel))
     return i
-  }, [rows, selId, tabSel])
+  }, [rows, indexOf, selId, tabSel])
   if (selIdx >= 0) lastIdx.current = selIdx
   const selected = selIdx >= 0 ? rows[selIdx] : undefined
 
@@ -60,7 +92,7 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
   useEffect(() => {
     if (selected) {
       const sel = problemSel(selected)
-      if (sel && (sel.uid !== tabSel?.uid || sel.name !== tabSel?.name)) tabActions.select(tab.id, 'primary', sel)
+      if (sel && !sameSel(sel, tabSel)) tabActions.select(tab.id, 'primary', sel)
       return
     }
     if (!st.synced) return
@@ -150,7 +182,7 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
       hidden: !runnable.length,
       handler: () => {
         if (!selected?.summary) return false
-        ui.open({ type: 'run-menu', tabId: tab.id, context: tab.context, targets: [selFromSummary(selected.summary)] })
+        ui.open({ type: 'run-menu', tabId: tab.id, targets: [selFromSummary(selected.summary)] })
       },
     },
   ]

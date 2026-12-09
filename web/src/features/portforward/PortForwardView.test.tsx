@@ -45,7 +45,7 @@ describe('Port-forward flow', () => {
   it('Shift+F on a Service → dialog → Enter starts; :pf lists it; the badge counts it; Ctrl+D stops', async () => {
     render(<App />)
     await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
-    act(() => tabActions.setPrimaryKind(tab().id, SERVICE, { select: { uid: '', name: 'api', namespace: 'payments', kind: SERVICE } }))
+    act(() => tabActions.setPrimaryKind(tab().id, SERVICE, { select: { context: tab().context, uid: '', name: 'api', namespace: 'payments', kind: SERVICE } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
 
     // Shift+F opens the dialog with the first port pre-selected and an unprivileged local port.
@@ -115,7 +115,7 @@ describe('Port-forward flow', () => {
     render(<App />)
     await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
     act(() => tabActions.setContext(tab().id, 'prod-us', ['checkout']))
-    act(() => tabActions.setPrimaryKind(tab().id, SERVICE, { select: { uid: '', name: 'cart', namespace: 'checkout', kind: SERVICE } }))
+    act(() => tabActions.setPrimaryKind(tab().id, SERVICE, { select: { context: tab().context, uid: '', name: 'cart', namespace: 'checkout', kind: SERVICE } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     key('F', { shiftKey: true })
     await waitFor(() => expect(screen.getByText('Read-only Context')).toBeTruthy())

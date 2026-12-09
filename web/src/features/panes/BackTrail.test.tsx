@@ -7,7 +7,7 @@ import { newTabState, tabActions, useTabs, type Tab } from '@/store/tabs'
 const DEPLOY = { group: 'apps', version: 'v1', kind: 'Deployment' }
 const RS = { group: 'apps', version: 'v1', kind: 'ReplicaSet' }
 const POD = { group: '', version: 'v1', kind: 'Pod' }
-const sel = (name: string, kind = DEPLOY) => ({ uid: 'u-' + name, name, namespace: 'payments', kind })
+const sel = (name: string, kind = DEPLOY) => ({ context: 'staging', uid: 'u-' + name, name, namespace: 'payments', kind })
 const tab = (): Tab => useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)!
 
 describe('BackTrail (US-5.7)', () => {

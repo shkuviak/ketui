@@ -7,7 +7,7 @@ import { POD } from '@/lib/k8s'
 import { actionsFor } from './actions'
 import { askConfirmName, bulkConfirmationSatisfied, bulkConfirmName, bulkPhrase, confirmationSatisfied, confirmNameFor, protectionOf } from './protection'
 
-const target = { uid: 'u1', name: 'api-7f9c-x2', namespace: 'payments', kind: POD }
+const target = { context: 'staging', uid: 'u1', name: 'api-7f9c-x2', namespace: 'payments', kind: POD }
 
 beforeEach(() => {
   useCluster.setState({
@@ -48,12 +48,12 @@ describe('confirmation rules (US-7.2, US-12.2)', () => {
   })
 
   it('askConfirmName resolves "" without a dialog in normal Contexts', async () => {
-    await expect(askConfirmName('t', 'staging', target, 'apply')).resolves.toBe('')
+    await expect(askConfirmName('t', { ...target, context: 'staging' }, 'apply')).resolves.toBe('')
     expect(useUi.getState().dialog).toBeNull()
   })
 
   it('askConfirmName opens the type-the-name dialog in Protected Contexts', async () => {
-    const p = askConfirmName('t', 'prod-eu', target, 'apply')
+    const p = askConfirmName('t', { ...target, context: 'prod-eu' }, 'apply')
     const d = useUi.getState().dialog
     expect(d?.type).toBe('confirm-name')
     if (d?.type === 'confirm-name') d.onConfirm(target.name)
@@ -61,11 +61,11 @@ describe('confirmation rules (US-7.2, US-12.2)', () => {
   })
 
   it('askConfirmName resolves null on cancel and in read-only Contexts', async () => {
-    const p = askConfirmName('t', 'prod-eu', target, 'apply')
+    const p = askConfirmName('t', { ...target, context: 'prod-eu' }, 'apply')
     const d = useUi.getState().dialog
     if (d?.type === 'confirm-name') d.onCancel()
     await expect(p).resolves.toBeNull()
-    await expect(askConfirmName('t', 'prod-us', target, 'apply')).resolves.toBeNull()
+    await expect(askConfirmName('t', { ...target, context: 'prod-us' }, 'apply')).resolves.toBeNull()
   })
 })
 
@@ -85,7 +85,7 @@ describe('bulk confirmation phrase (US-7.6)', () => {
   it('normal Context: no typing needed, confirm_name empty', () => {
     const p = protectionOf('staging')
     expect(bulkConfirmationSatisfied(p, 'delete', 5, '')).toBe(true)
-    expect(bulkConfirmName(p, 'api')).toBe('')
+    expect(bulkConfirmName({ ...target, name: 'api' })).toBe('')
   })
 
   it('Protected Context: the action and count must be typed', () => {
@@ -96,7 +96,7 @@ describe('bulk confirmation phrase (US-7.6)', () => {
     expect(bulkConfirmationSatisfied(p, 'delete', 5, 'restart 5')).toBe(false)
     expect(bulkConfirmationSatisfied(p, 'delete', 5, ' delete  5 ')).toBe(true)
     // Each request still carries its own resource name.
-    expect(bulkConfirmName(p, 'api-7f9c-x2')).toBe('api-7f9c-x2')
+    expect(bulkConfirmName({ ...target, context: 'prod-eu' })).toBe('api-7f9c-x2')
   })
 
   it('read-only Context and empty selections never confirm', () => {

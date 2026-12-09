@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { create } from '@bufbuild/protobuf'
 import { KeyRound, PlugZap, WifiOff } from 'lucide-react'
 import { ConnectionState, WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
-import { kindKey, toKindRef } from '@/lib/k8s'
-import { feedKey, useFeedItem } from '@/store/feed'
+import { kindKey, resourceKey } from '@/lib/k8s'
+import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
+import { primaryFeedSpecs } from './primaryFeeds'
+import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
 import { tabActions, type PaneId, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
@@ -21,12 +23,15 @@ import { cyclePreset, paneKey, resolveLayout, startEdit } from '@/features/layou
 import { leaves, mkPane, validate } from '@/features/layout/tree'
 
 const PROBLEMS_ONLY = mkPane({ id: 'main', view: 'primary' })
+const NO_FEEDS: FeedSpec[] = []
+const noRequest = () => create(WatchRequestSchema, {})
 
 export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const kinds = useCluster((s) => s.kinds[tab.context])
   const layouts = useCluster((s) => s.layouts)
   const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab.context))
   const contextsLoaded = useCluster((s) => s.contextsLoaded)
+  const info = useTabContexts(tab)
 
   useEffect(() => {
     void loadKinds(tab.context)
@@ -37,18 +42,17 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   // The port-forward list replaces the whole Layout (features/portforward).
   const pfMode = isPortForwards(tab.primary.kind)
 
-  // ---------- Primary Pane feed (shared with the Primary Pane's table) ----------
-  const primaryNs = tab.overrides.primary?.namespaces ?? tab.namespaces
-  const primaryKey = problemsMode || pfMode ? null : feedKey({ context: tab.context, namespaces: primaryNs, selector: { kind: kindKey(tab.primary.kind) } })
-  const makePrimary = useCallback(
-    () => create(WatchRequestSchema, { context: tab.context, namespaces: primaryNs, selector: { case: 'kind', value: { kind: toKindRef(tab.primary.kind) } } }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [primaryKey],
-  )
+  // ---------- Primary Pane feeds (shared with the Primary Pane's table) ----------
+  const specs = problemsMode || pfMode ? NO_FEEDS : primaryFeedSpecs(tab, tab.primary.kind)
+  const specsKey = feedsKey(specs)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const primaryFeeds = useMemo(() => specs, [specsKey])
   const primarySel = tab.selection.primary
-  const feedItem = useFeedItem(primaryKey, makePrimary, primarySel?.uid)
-  const problems = useProblems(problemsMode ? tab.context : null, tab.namespaces)
-  const primaryItem = problemsMode ? problems.problems.find((p) => p.summary?.ref?.uid === primarySel?.uid)?.summary : feedItem
+  // The selected row's item comes from its own Context's feed.
+  const selSpec = primaryFeeds.find((s) => s.context === primarySel?.context)
+  const feedItem = useFeedItem(selSpec?.key ?? null, selSpec?.make ?? noRequest, primarySel)
+  const problems = useProblems(problemsMode && !tab.fleet ? tab.context : null, tab.namespaces)
+  const primaryItem = problemsMode ? problems.problems.find((p) => resourceKey(p.summary?.ref) === resourceKey(primarySel))?.summary : feedItem
 
   // ---------- Layout in effect ----------
   const layoutKind = pfMode ? undefined : problemsMode ? primarySel?.kind : tab.primary.kind
@@ -126,14 +130,18 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     )
   }
 
+  // In a fleet Tab, the members in the worst state (the others keep showing their rows).
+  const troubled = info?.troubled ?? []
+  const names = <b className="font-semibold">{troubled.map((c) => c.name).join(', ')}</b>
+  const why = troubled.length === 1 && troubled[0].error ? troubled[0].error : ''
   const banner =
-    ctx?.state === ConnectionState.AUTH_ERROR ? (
+    info?.state === ConnectionState.AUTH_ERROR ? (
       <Banner tone="error" icon={<KeyRound className="size-3.5" />}>
-        Credentials for <b className="font-semibold">{tab.context}</b> expired or are invalid{ctx.error ? `: ${ctx.error}` : ''}. Re-run your login; KETUI reconnects by itself.
+        Credentials for {names} expired or are invalid{why ? `: ${why}` : ''}. Re-run your login; KETUI reconnects by itself.
       </Banner>
-    ) : ctx?.state === ConnectionState.DEGRADED ? (
+    ) : info?.state === ConnectionState.DEGRADED ? (
       <Banner tone="warning" icon={<WifiOff className="size-3.5" />}>
-        Cluster <b className="font-semibold">{tab.context}</b> is unreachable{ctx.error ? ` (${ctx.error})` : ''}. Showing the last known data; reconnecting…
+        {troubled.length > 1 ? 'Clusters' : 'Cluster'} {names} {troubled.length > 1 ? 'are' : 'is'} unreachable{why ? ` (${why})` : ''}. Showing the last known data; reconnecting…
       </Banner>
     ) : null
 
@@ -151,8 +159,7 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
       editing={editing}
       issues={issues}
       primaryItem={primaryItem}
-      primaryWatchKey={primaryKey}
-      makePrimary={makePrimary}
+      primaryFeeds={primaryFeeds}
     />
   )
 

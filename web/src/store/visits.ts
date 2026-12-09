@@ -3,7 +3,7 @@ import { kindKey, kindLabel, type KindId } from '@/lib/k8s'
 import { fuzzyScore } from '@/lib/fuzzy'
 import { isProblems } from '@/features/problems/problems'
 import { isPortForwards } from '@/features/portforward/portforward'
-import { newTabState, tabActions, useTabs, type SelRef, type Tab } from './tabs'
+import { newTabState, sameSel, tabActions, tabContexts, useTabs, type SelRef, type Tab } from './tabs'
 
 /**
  * Page history (US-5.9): every page shown in a Primary Pane, across Tabs, most recent first.
@@ -12,6 +12,8 @@ import { newTabState, tabActions, useTabs, type SelRef, type Tab } from './tabs'
  */
 export interface Visit {
   context: string
+  /** A fleet Tab's members (US-3.5), `context` first. */
+  fleet?: string[]
   kind: KindId
   /** The Primary Pane's effective Namespace Scope (empty = all namespaces). */
   namespaces: string[]
@@ -30,8 +32,8 @@ interface VisitsState {
 
 export const useVisits = create<VisitsState>(() => ({ visits: [] }))
 
-export function visitKey(v: Pick<Visit, 'context' | 'kind' | 'namespaces'>): string {
-  return `${v.context}|${kindKey(v.kind)}|${[...v.namespaces].sort().join(',')}`
+export function visitKey(v: Pick<Visit, 'context' | 'fleet' | 'kind' | 'namespaces'>): string {
+  return `${tabContexts(v).join('+')}|${kindKey(v.kind)}|${[...v.namespaces].sort().join(',')}`
 }
 
 /** "Pods", "Problems", "Port-forwards"… */
@@ -45,6 +47,7 @@ export function pageLabel(e: { kind: KindId }): string {
 export function visitOf(tab: Tab, at = Date.now()): Visit {
   return {
     context: tab.context,
+    ...(tab.fleet ? { fleet: tab.fleet } : {}),
     kind: tab.primary.kind,
     namespaces: tab.overrides.primary?.namespaces ?? tab.namespaces,
     filter: tab.primary.filter,
@@ -53,9 +56,6 @@ export function visitOf(tab: Tab, at = Date.now()): Visit {
   }
 }
 
-function sameSel(a: SelRef | undefined, b: SelRef | undefined) {
-  return a?.uid === b?.uid && a?.name === b?.name
-}
 
 /** Moves `v` to the top (replacing the entry of the same page). Pure, for the recorder and tests. */
 export function recordVisit(list: Visit[], v: Visit): Visit[] {
@@ -101,7 +101,7 @@ export function startVisitRecorder(): () => void {
 
 /** Search text of a visit: page, Context, namespaces, filter and cursor row. */
 function haystacks(v: Visit): string[] {
-  const out = [pageLabel(v), v.kind.kind, v.context, v.namespaces.length ? v.namespaces.join(' ') : 'all namespaces']
+  const out = [pageLabel(v), v.kind.kind, ...tabContexts(v), v.namespaces.length ? v.namespaces.join(' ') : 'all namespaces']
   if (v.filter) out.push(v.filter)
   if (v.selected) out.push(v.selected.name, `${v.selected.namespace}/${v.selected.name}`)
   return out
@@ -129,13 +129,14 @@ export function searchVisits(visits: Visit[], query: string): Visit[] {
 }
 
 /**
- * Reopens a visited page with its filter and cursor row. Same Context: in `tabId`, pushing the
+ * Reopens a visited page with its filter and cursor row. Same Contexts: in `tabId`, pushing the
  * current page to its back history. Another Context, or `newTab`: in a new Tab.
  */
 export function openVisit(tabId: string, v: Visit, opts: { newTab?: boolean } = {}) {
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || opts.newTab || tab.context !== v.context) {
+  if (!tab || opts.newTab || tabContexts(tab).join('+') !== tabContexts(v).join('+')) {
     const t = newTabState(v.context, v.namespaces, v.kind)
+    t.fleet = v.fleet
     t.primary.filter = v.filter
     if (v.selected) t.selection = { primary: v.selected }
     tabActions.add(t)

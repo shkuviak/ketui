@@ -17,7 +17,7 @@ function key(k: string, opts: KeyboardEventInit = {}) {
 }
 
 const unschedulable = () => {
-  const s = findSummaryInFeeds(tab().selection.primary?.uid)
+  const s = findSummaryInFeeds(tab().selection.primary)
   return s?.detail.case === 'node' ? s.detail.value.unschedulable : undefined
 }
 
@@ -25,7 +25,7 @@ async function openNode(context: string, name: string) {
   render(<App />)
   await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
   if (tab().context !== context) act(() => tabActions.setContext(tab().id, context, ['default']))
-  act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { uid: '', name, namespace: '', kind: NODE } }))
+  act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { context: tab().context, uid: '', name, namespace: '', kind: NODE } }))
   await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
   await waitFor(() => expect(unschedulable()).toBe(false), { timeout: 5000 })
 }

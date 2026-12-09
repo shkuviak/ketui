@@ -16,13 +16,13 @@ function key(k: string, opts: KeyboardEventInit = {}) {
   })
 }
 
-const suspended = () => findSummaryInFeeds(tab().selection.primary?.uid)?.fields['suspend']
+const suspended = () => findSummaryInFeeds(tab().selection.primary)?.fields['suspend']
 
 async function openCronJob(context: string, name: string) {
   render(<App />)
   await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
   if (tab().context !== context) act(() => tabActions.setContext(tab().id, context, ['payments']))
-  act(() => tabActions.setPrimaryKind(tab().id, CRONJOB, { select: { uid: '', name, namespace: 'payments', kind: CRONJOB } }))
+  act(() => tabActions.setPrimaryKind(tab().id, CRONJOB, { select: { context: tab().context, uid: '', name, namespace: 'payments', kind: CRONJOB } }))
   await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
   await waitFor(() => expect(suspended()).toBe('false'), { timeout: 5000 })
 }

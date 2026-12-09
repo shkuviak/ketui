@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
+import { summaryKey } from '@/lib/k8s'
 
 /**
  * The Selection of one Pane (GLOSSARY "Selection"): the rows marked for a bulk
- * action, keyed by row id (uid, or `ns/name` without one). Separate from the
+ * action, keyed by row id (`summaryKey`: Context plus uid). Separate from the
  * cursor row (`Tab.selection`); while nothing is marked, actions apply to the
  * cursor row as before.
  */
@@ -81,10 +82,8 @@ export function selectionReduce(s: SelectionState, a: SelectionAction): Selectio
   }
 }
 
-/** Row id shared by the table, the feed and the Selection. */
-export function rowId(s: Summary): string {
-  return s.ref?.uid || `${s.ref?.namespace}/${s.ref?.name}`
-}
+/** Row id shared by the table, the feed and the Selection: the resource's `summaryKey`. */
+export const rowId: (s: Summary) => string = summaryKey
 
 // ---------- store: one Selection per Pane (`tabId|paneId`) ----------
 

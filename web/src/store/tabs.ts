@@ -9,8 +9,12 @@ import type { LayoutNode } from '@/gen/ketui/v1/services_pb'
  */
 export type PaneId = string
 
-/** A selected resource (plain data, so it can be stored and compared cheaply). */
+/**
+ * A resource: plain data, so it can be stored and compared cheaply. It names its own Context:
+ * actions, dock panes and Linked Panes use it, never the Tab's (a fleet Tab mixes Contexts).
+ */
 export interface SelRef {
+  context: string
   uid: string
   name: string
   namespace: string
@@ -104,7 +108,16 @@ export interface SortSpec {
 export interface Tab {
   id: string
   name?: string
+  /**
+   * The Tab's Context. In a fleet Tab, its first member: kinds, columns, the namespace list and
+   * the Command Bar's kinds come from it.
+   */
   context: string
+  /**
+   * Fleet Tab (user-specs US-3.5): every member Context, `context` first, at least two. Its
+   * Primary Pane shows their resources together. Undefined for a one-Context Tab.
+   */
+  fleet?: string[]
   /** Namespace Scope: empty = all namespaces. */
   namespaces: string[]
   /** `filter` undefined = the Layout's default filter for the Primary Pane. */
@@ -139,6 +152,22 @@ export const useTabs = create<TabsState>(() => ({ tabs: [], activeId: null, hydr
 /** Minimum dock height fraction when a pane of this type opens. */
 export const DOCK_MIN_SIZE: Partial<Record<DockKind, number>> = { graph: 0.62 }
 
+/** Every Context a Tab shows: the fleet members, or its one Context. */
+export function tabContexts(tab: Pick<Tab, 'context' | 'fleet'>): string[] {
+  return tab.fleet ?? [tab.context]
+}
+
+/** A Tab's Context for labels: `prod-eu`, or `prod-eu +2` for a fleet Tab. */
+export function tabContextLabel(tab: Pick<Tab, 'context' | 'fleet'>): string {
+  return tab.fleet ? `${tab.fleet[0]} +${tab.fleet.length - 1}` : tab.context
+}
+
+/** Normalises a member list: unique, non-empty; a single Context is not a fleet. */
+export function fleetOf(contexts: readonly string[]): string[] | undefined {
+  const list = [...new Set(contexts.filter(Boolean))]
+  return list.length > 1 ? list : undefined
+}
+
 export function newTabState(context: string, namespaces: string[], kind: KindId = POD): Tab {
   return {
     id: uid('t'),
@@ -156,6 +185,12 @@ export function newTabState(context: string, namespaces: string[], kind: KindId 
     dock: { panes: [], active: null, size: 0.45, maximized: false },
     edit: null,
   }
+}
+
+/** Same resource (context, then uid or namespace/name). */
+export function sameSel(a: SelRef | undefined, b: SelRef | undefined): boolean {
+  if (!a || !b) return a === b
+  return a.context === b.context && (a.uid && b.uid ? a.uid === b.uid : a.name === b.name && a.namespace === b.namespace && sameKind(a.kind, b.kind))
 }
 
 function patch(id: string, fn: (t: Tab) => Partial<Tab> | null) {
@@ -225,8 +260,19 @@ export const tabActions = {
   rename(id: string, name: string) {
     patch(id, () => ({ name: name.trim() || undefined }))
   },
+  /** Points the Tab at one Context (a fleet Tab stops being one). */
   setContext(id: string, context: string, namespaces: string[]) {
-    patch(id, () => ({ context, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
+    patch(id, () => ({ context, fleet: undefined, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
+  },
+  /**
+   * Sets a Tab's Contexts (US-3.5): two or more make it a fleet Tab, the first being `context`.
+   * Like switching Context, selections, history, overrides and the dock start over.
+   */
+  setContexts(id: string, contexts: string[], namespaces: string[]) {
+    const fleet = fleetOf(contexts)
+    const context = fleet?.[0] ?? contexts[0]
+    if (!context) return
+    patch(id, () => ({ context, fleet, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
   },
   setNamespaces(id: string, namespaces: string[]) {
     patch(id, () => ({ namespaces, selection: {}, overrides: {} }))
@@ -273,7 +319,7 @@ export const tabActions = {
         history: [...t.history, entry].slice(-50),
         primary: { kind: sel.kind },
         edit: null,
-        selection: { primary: { uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind } },
+        selection: { primary: { context: sel.context, uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind } },
         filters: {},
         overrides,
         focus: 'primary',
@@ -324,7 +370,8 @@ export const tabActions = {
   select(id: string, pane: PaneId, sel: SelRef | undefined) {
     patch(id, (t) => {
       const cur = t.selection[pane]
-      if (cur?.uid === sel?.uid && cur?.name === sel?.name && cur?.container === sel?.container) return null
+      // Exact comparison: a selection by name gets its uid filled in once the row is found.
+      if (cur?.context === sel?.context && cur?.uid === sel?.uid && cur?.name === sel?.name && cur?.namespace === sel?.namespace && cur?.container === sel?.container) return null
       return { selection: { ...t.selection, [pane]: sel } }
     })
   },
@@ -369,7 +416,7 @@ export const tabActions = {
       // Some panes need room to be legible: grow the dock (never shrink it) when they open.
       const size = Math.max(t.dock.size, DOCK_MIN_SIZE[pane.type] ?? 0)
       const existing = t.dock.panes.find(
-        (p) => p.type === pane.type && p.target.uid === pane.target.uid && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
+        (p) => p.type === pane.type && sameSel(p.target, pane.target) && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
       )
       if (existing) return { dock: { ...t.dock, size, active: existing.id }, focus: 'dock' }
       const np: DockPane = { ...pane, id: uid('d') }

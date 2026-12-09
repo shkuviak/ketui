@@ -36,11 +36,11 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
   const [endInfo, setEndInfo] = useState('')
   const [nonce, setNonce] = useState(0)
   const theme = useUi((s) => s.theme)
-  const protection = useProtection(tab.context)
+  const protection = useProtection(pane.target.context)
   const scope = dockScope(pane)
 
   const params: ExecParams = {
-    context: tab.context,
+    context: pane.target.context,
     namespace: pane.target.namespace,
     pod: pane.target.name,
     container: pane.opts.container,
@@ -166,7 +166,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
     if (p.attach) connect()
     // Pre-flight (CheckExec) before the WebSocket connects: refusals show their reason here.
     else
-      void checkExec(p.context, { ...targetRef.current }, p.container ?? '', ac.signal).then((res) => {
+      void checkExec({ ...targetRef.current }, p.container ?? '', ac.signal).then((res) => {
         if (done) return
         if (!res.allowed) return refuse(res.reason || 'exec is not allowed')
         if (res.needsConfirmation && p.confirm !== p.pod) return refuse('confirmation required (protected Context)')

@@ -60,7 +60,7 @@ export default function GraphPane(props: DockPaneProps) {
   )
 }
 
-function useGraphStream(context: string, props: DockPaneProps) {
+function useGraphStream(props: DockPaneProps) {
   const { target } = props.pane
   const namespaces = props.tab.namespaces
   const nsKey = namespaces.join(',')
@@ -79,7 +79,7 @@ function useGraphStream(context: string, props: DockPaneProps) {
       while (!signal.aborted) {
         try {
           const stream = api().resources.watchGraph(
-            { root: refFromSel(context, target), depth: 2, namespaces: nsKey ? nsKey.split(',') : [] },
+            { root: refFromSel(target), depth: 2, namespaces: nsKey ? nsKey.split(',') : [] },
             { signal },
           )
           for await (const g of stream) {
@@ -98,7 +98,7 @@ function useGraphStream(context: string, props: DockPaneProps) {
       }
     })()
     return () => ac.abort()
-  }, [context, target, nsKey])
+  }, [target, nsKey])
 
   return { graph, status, error }
 }
@@ -108,7 +108,7 @@ function GraphInner(props: DockPaneProps) {
   const rf = useReactFlow()
   const dark = useDark()
   const container = useRef<HTMLDivElement>(null)
-  const { graph, status, error } = useGraphStream(tab.context, props)
+  const { graph, status, error } = useGraphStream(props)
 
   // ---- layout (only when the node/edge set changes) ----
   const layoutInput = useMemo(() => {

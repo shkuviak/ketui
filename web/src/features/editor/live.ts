@@ -13,7 +13,8 @@ export const LIVE_DEBOUNCE_MS = 500
  * that kind there). `rv` is its current resourceVersion; `gone` turns true once a resource seen
  * in the watch has left it (deleted).
  */
-export function useLiveObject(context: string, target: SelRef | undefined): { rv: string | undefined; gone: boolean } {
+export function useLiveObject(target: SelRef | undefined): { rv: string | undefined; gone: boolean } {
+  const context = target?.context ?? ''
   const key = target ? feedKey({ context, namespaces: target.namespace ? [target.namespace] : [], selector: { kind: kindKey(target.kind) } }) : null
   const make = useCallback(
     () =>
@@ -26,7 +27,7 @@ export function useLiveObject(context: string, target: SelRef | undefined): { rv
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   )
-  const item = useFeedItem(key, make, target?.uid)
+  const item = useFeedItem(key, make, target)
   const seen = useRef<string | null>(null)
   const id = `${key}|${target?.uid}`
   if (item && seen.current !== id) seen.current = id

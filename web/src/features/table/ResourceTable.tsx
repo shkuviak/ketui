@@ -1,5 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type Row } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Check, Minus } from 'lucide-react'
 import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
@@ -8,9 +8,12 @@ import { HealthDot } from '@/components/HealthDot'
 import { healthTextClass } from '@/lib/health'
 import { fuzzyIndices } from '@/lib/fuzzy'
 import { formatBytes, formatCpu, healthName } from '@/lib/k8s'
+import { rowId } from './selection'
+import { useCluster } from '@/store/cluster'
 import { formatAge, parseTime, tsToMs } from '@/lib/time'
+import { useAgeClock } from '@/lib/clock'
 import { cn } from '@/lib/utils'
-import { metricsKey, type MetricsView } from '@/store/metrics'
+import type { MetricsView } from '@/store/metrics'
 import type { SortSpec } from '@/store/tabs'
 import { isLabelFilter } from './rows'
 import { Sparkline } from './Sparkline'
@@ -40,15 +43,18 @@ export interface ResourceTableProps {
   /** Rows may mix kinds (owner / owned relations): show a Kind column. */
   mixedKinds: boolean
   showNamespace: boolean
+  /** Fleet Tab: rows come from several Contexts, shown in a Context column. */
+  showContext?: boolean
   /** Namespace Scope used to dim out-of-scope rows (empty = all in scope). */
   scope: string[]
-  selectedUid?: string
+  selectedKey?: string
   focused: boolean
   sort: SortSpec
   onSort: (s: SortSpec) => void
   onRowClick: (s: Summary, index: number, mods: RowClickMods) => void
   onRowActivate: (s: Summary, index: number) => void
-  changed: Map<string, number>
+  /** When a row (by `rowId`) last changed live, for the highlight. */
+  changedAt: (id: string) => number | undefined
   metrics?: { view: MetricsView; nodes: boolean }
   filter: string
   dimmed?: boolean
@@ -82,8 +88,11 @@ function Marker({ on, partial }: { on: boolean; partial?: boolean }) {
   )
 }
 
-function uidOf(s: Summary) {
-  return s.ref?.uid || `${s.ref?.namespace}/${s.ref?.name}`
+
+/** A row's Context, tinted like the Context itself when Protected. */
+function ContextCell({ context }: { context: string }) {
+  const prot = useCluster((s) => s.contexts.find((c) => c.name === context)?.protected)
+  return <span className={cn('mono truncate', prot ? 'text-protected' : 'text-fg-muted')}>{context}</span>
 }
 
 function useNow(ms: number) {
@@ -93,6 +102,23 @@ function useNow(ms: number) {
     return () => clearInterval(t)
   }, [ms])
   return now
+}
+
+// ---------- live cell inputs ----------
+// Cells that change with time or metrics read them here, not through the column definitions: a
+// new definition rebuilds react-table's row model and re-renders every row, while these refresh
+// only the cells on screen.
+
+function AgeCell({ ms }: { ms: number }) {
+  return <span className="tabular-nums text-fg-muted">{formatAge(ms, useAgeClock())}</span>
+}
+
+/** The table's metrics, for its metric cells. */
+const MetricsCtx = createContext<{ view: MetricsView; nodes: boolean } | undefined>(undefined)
+
+function MetricCellLive(p: { s: Summary; which: 'cpu' | 'mem' }) {
+  const m = useContext(MetricsCtx)
+  return m ? <MetricCell s={p.s} view={m.view} which={p.which} nodes={m.nodes} /> : null
 }
 
 function useWidth(ref: React.RefObject<HTMLElement | null>) {
@@ -132,7 +158,7 @@ function pct(v: number, of: number) {
 }
 
 function MetricCell({ s, view, which, nodes }: { s: Summary; view: MetricsView; which: 'cpu' | 'mem'; nodes: boolean }) {
-  const ser = view.series.get(metricsKey(nodes ? '' : (s.ref?.namespace ?? ''), s.ref?.name ?? ''))
+  const ser = view.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
   if (!ser || !ser.t.length) return <span className="text-fg-subtle">–</span>
   const values = which === 'cpu' ? ser.cpu : ser.mem
   const last = values[values.length - 1]
@@ -162,6 +188,69 @@ function MetricCell({ s, view, which, nodes }: { s: Summary; view: MetricsView; 
     </span>
   )
 }
+
+/**
+ * One table row, memoized: moving the cursor re-renders the two rows whose selection changed, not
+ * every visible row. Its cells depend only on `row`, which react-table rebuilds whenever the data or
+ * the column definitions change (filter highlight, metrics, age tick).
+ */
+const TableRow = memo(function TableRow(p: {
+  row: Row<Summary>
+  index: number
+  start: number
+  template: string
+  selected: boolean
+  focused: boolean
+  marking: boolean
+  isMarked: boolean
+  /** The live change being highlighted, if any. */
+  flashAt: number | undefined
+  outOfScope: boolean
+  onClick: (s: Summary, index: number, mods: RowClickMods) => void
+  onActivate: (s: Summary, index: number) => void
+}) {
+  const s = p.row.original
+  const { selected, isMarked } = p
+  return (
+    <div
+      role="row"
+      aria-selected={selected}
+      aria-checked={p.marking ? isMarked : undefined}
+      data-row-uid={p.row.id}
+      data-marked={isMarked || undefined}
+      className={cn(
+        'absolute top-0 left-0 grid w-full cursor-default items-center gap-x-3 pr-3 pl-3 text-sm',
+        selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : isMarked ? 'bg-accent-soft' : 'hover:bg-row-hover',
+        selected && isMarked && 'shadow-[inset_0_0_0_100vmax_var(--accent-soft)]',
+        p.outOfScope && 'opacity-55',
+      )}
+      style={{ gridTemplateColumns: p.template, height: ROW_HEIGHT, transform: `translateY(${p.start}px)` }}
+      onMouseDown={(e) => {
+        if (e.button !== 0) return
+        // Shift-click would otherwise select text.
+        if (e.shiftKey) e.preventDefault()
+        p.onClick(s, p.index, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })
+      }}
+      onDoubleClick={() => p.onActivate(s, p.index)}
+    >
+      {selected && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', p.focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
+      {p.flashAt !== undefined && <span key={p.flashAt} className="pointer-events-none absolute inset-0 animate-row-flash" />}
+      {p.marking && (
+        <span className="relative flex items-center">
+          <Marker on={isMarked} />
+        </span>
+      )}
+      {p.row.getVisibleCells().map((cell) => {
+        const m = cell.column.columnDef.meta as ColMeta
+        return (
+          <div key={cell.id} className={cn('relative flex min-w-0 items-center overflow-hidden', m.align === 'right' && 'justify-end')} role="gridcell">
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </div>
+        )
+      })}
+    </div>
+  )
+})
 
 export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -198,6 +287,12 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
       )
     }
     const want = new Set(p.visible ?? [])
+    if (p.showContext) {
+      add(
+        { min: 90, max: 180, grow: 0.4, priority: 0.5 },
+        { id: 'context', meta: { sortId: 'context', title: 'Context' }, cell: ({ row }) => <ContextCell context={row.original.ref?.context ?? ''} /> },
+      )
+    }
     if (p.mixedKinds || want.has('kind')) {
       add(
         { min: 80, max: 140, grow: 0.3, priority: 0.25 },
@@ -235,7 +330,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
           if (c.key === 'status') {
             return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : v || s.status}</span>
           }
-          if (c.type === ColumnType.AGE) return <span className="tabular-nums text-fg-muted">{formatAge(parseTime(v), now)}</span>
+          if (c.type === ColumnType.AGE) return <AgeCell ms={parseTime(v)} />
           if (c.key === 'restarts' && Number(v) > 0) {
             return <span className={cn('tabular-nums', Number(v) > 5 ? 'text-warning' : '')}>{v}</span>
           }
@@ -267,28 +362,30 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         {
           id: 'created',
           meta: { align: 'right', sortId: 'created', title: 'Age' },
-          cell: ({ row }) => <span className="tabular-nums text-fg-muted">{formatAge(tsToMs(row.original.created), now)}</span>,
+          cell: ({ row }) => <AgeCell ms={tsToMs(row.original.created)} />,
         },
       )
     }
-    if (showMetrics && p.metrics) {
-      const { view, nodes } = p.metrics
+    if (showMetrics) {
       // A sparkline column is one unit: shown whole or hidden, after the kind's optional columns.
       add(
         { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
-        { id: 'cpu', meta: { align: 'right', sortId: 'cpu', title: 'CPU' }, cell: ({ row }) => <MetricCell s={row.original} view={view} which="cpu" nodes={nodes} /> },
+        { id: 'cpu', meta: { align: 'right', sortId: 'cpu', title: 'CPU' }, cell: ({ row }) => <MetricCellLive s={row.original} which="cpu" /> },
       )
       add(
         { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
-        { id: 'mem', meta: { align: 'right', sortId: 'mem', title: 'Memory' }, cell: ({ row }) => <MetricCell s={row.original} view={view} which="mem" nodes={nodes} /> },
+        { id: 'mem', meta: { align: 'right', sortId: 'mem', title: 'Memory' }, cell: ({ row }) => <MetricCellLive s={row.original} which="mem" /> },
       )
     }
     if (!p.visible?.length) return cols
     const order = new Map(p.visible.map((k, i) => [k, i]))
-    const rank = (c: TableCol) => (c.spec.id === 'name' ? (order.get('name') ?? -1) : (order.get(columnKeyOf(c.spec.id)) ?? 1e9))
-    return cols.filter((c) => c.spec.id === 'name' || order.has(columnKeyOf(c.spec.id))).sort((a, b) => rank(a) - rank(b))
-    // `now` and metrics version are intentionally part of the deps to refresh cells.
-  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.filter, p.metrics, showMetrics, scopeSet, now, p.visible])
+    // A Layout's column choice is per kind, not per Tab: Name, and a fleet Tab's Context, always show.
+    const always = (c: TableCol) => c.spec.id === 'name' || c.spec.id === 'context'
+    const rank = (c: TableCol) => order.get(columnKeyOf(c.spec.id)) ?? (always(c) ? -1 : 1e9)
+    return cols.filter((c) => always(c) || order.has(columnKeyOf(c.spec.id))).sort((a, b) => rank(a) - rank(b))
+    // Age and metric cells refresh themselves (AgeCell, MetricsCtx): neither the clock nor the
+    // metrics version may be a dependency here.
+  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.showContext, p.filter, showMetrics, scopeSet, p.visible])
 
   const marked = p.marked ?? NO_MARKS
   const marking = marked.size > 0
@@ -300,13 +397,13 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
     return all.filter((c) => ids.has(c.spec.id)).map((c) => c.def)
   }, [all, visibleKey])
   const template = (marking ? `${MARK_COL}px ` : '') + fitted.map((f) => `${f.width}px`).join(' ')
-  const allMarked = marking && p.rows.every((r) => marked.has(uidOf(r)))
+  const allMarked = marking && p.rows.every((r) => marked.has(rowId(r)))
 
   const table = useReactTable({
     data: p.rows,
     columns: defs,
     getCoreRowModel: getCoreRowModel(),
-    getRowId: uidOf,
+    getRowId: rowId,
   })
   const rowModel = table.getRowModel()
 
@@ -317,14 +414,25 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
     overscan: 12,
   })
 
-  const selIndex = useMemo(() => (p.selectedUid ? p.rows.findIndex((r) => uidOf(r) === p.selectedUid) : -1), [p.rows, p.selectedUid])
+  // Row index by id, built once per row set: moving the cursor is then O(1).
+  const indexOf = useMemo(() => new Map(p.rows.map((r, i) => [rowId(r), i])), [p.rows])
+  const selIndex = p.selectedKey ? (indexOf.get(p.selectedKey) ?? -1) : -1
   useEffect(() => {
     if (selIndex >= 0) virt.scrollToIndex(selIndex, { align: 'auto' })
   }, [selIndex, virt])
 
+  // Stable row handlers (the parent's change every render), so unchanged rows skip re-rendering.
+  const handlers = useRef({ click: p.onRowClick, activate: p.onRowActivate })
+  useLayoutEffect(() => {
+    handlers.current = { click: p.onRowClick, activate: p.onRowActivate }
+  })
+  const onRowClick = useCallback((s: Summary, i: number, mods: RowClickMods) => handlers.current.click(s, i, mods), [])
+  const onRowActivate = useCallback((s: Summary, i: number) => handlers.current.activate(s, i), [])
+
   const headerGroup = table.getHeaderGroups()[0]
 
   return (
+    <MetricsCtx.Provider value={p.metrics}>
     <div ref={scrollRef} className={cn('relative h-full overflow-auto', p.dimmed && 'opacity-60 saturate-50 transition-opacity')} role="grid" aria-rowcount={p.rows.length}>
       <div
         className="sticky top-0 z-10 grid h-[26px] items-center gap-x-3 border-b border-border bg-bg-subtle/95 pr-3 pl-3 text-2xs font-medium tracking-wide text-fg-subtle uppercase backdrop-blur"
@@ -360,56 +468,29 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         {virt.getVirtualItems().map((vi) => {
           const row = rowModel.rows[vi.index]
           if (!row) return null
-          const s = row.original
           const id = row.id
-          const selected = id === p.selectedUid
-          const isMarked = marking && marked.has(id)
-          const changedAt = p.changed.get(id)
-          const flash = changedAt !== undefined && now - changedAt < 1600 && Date.now() - changedAt < 1600
-          const ns = s.ref?.namespace ?? ''
-          const outOfScope = !!ns && scopeSet.size > 0 && !scopeSet.has(ns)
+          const changedAt = p.changedAt(id)
+          const ns = row.original.ref?.namespace ?? ''
           return (
-            <div
+            <TableRow
               key={id}
-              role="row"
-              aria-selected={selected}
-              aria-checked={marking ? isMarked : undefined}
-              data-row-uid={id}
-              data-marked={isMarked || undefined}
-              className={cn(
-                'absolute top-0 left-0 grid w-full cursor-default items-center gap-x-3 pr-3 pl-3 text-sm',
-                selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : isMarked ? 'bg-accent-soft' : 'hover:bg-row-hover',
-                selected && isMarked && 'shadow-[inset_0_0_0_100vmax_var(--accent-soft)]',
-                outOfScope && 'opacity-55',
-              )}
-              style={{ gridTemplateColumns: template, height: ROW_HEIGHT, transform: `translateY(${vi.start}px)` }}
-              onMouseDown={(e) => {
-                if (e.button !== 0) return
-                // Shift-click would otherwise select text.
-                if (e.shiftKey) e.preventDefault()
-                p.onRowClick(s, vi.index, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })
-              }}
-              onDoubleClick={() => p.onRowActivate(s, vi.index)}
-            >
-              {selected && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', p.focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
-              {flash && <span key={changedAt} className="pointer-events-none absolute inset-0 animate-row-flash" />}
-              {marking && (
-                <span className="relative flex items-center">
-                  <Marker on={isMarked} />
-                </span>
-              )}
-              {row.getVisibleCells().map((cell) => {
-                const m = cell.column.columnDef.meta as ColMeta
-                return (
-                  <div key={cell.id} className={cn('relative flex min-w-0 items-center overflow-hidden', m.align === 'right' && 'justify-end')} role="gridcell">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </div>
-                )
-              })}
-            </div>
+              row={row}
+              index={vi.index}
+              start={vi.start}
+              template={template}
+              selected={id === p.selectedKey}
+              focused={p.focused}
+              marking={marking}
+              isMarked={marking && marked.has(id)}
+              flashAt={changedAt !== undefined && now - changedAt < 1600 && Date.now() - changedAt < 1600 ? changedAt : undefined}
+              outOfScope={!!ns && scopeSet.size > 0 && !scopeSet.has(ns)}
+              onClick={onRowClick}
+              onActivate={onRowActivate}
+            />
           )
         })}
       </div>
     </div>
+    </MetricsCtx.Provider>
   )
 })

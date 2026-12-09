@@ -71,7 +71,6 @@ export function portsLabel(pf: PortForward): string {
 
 /** Starts a port-forward; toasts the result. Resolves with the session, or null on error. */
 export async function startPortForward(
-  context: string,
   target: SelRef,
   remote: { port: number } | { name: string },
   localPort: number,
@@ -79,7 +78,7 @@ export async function startPortForward(
 ): Promise<PortForward | null> {
   try {
     const pf = await api().portForwards.startPortForward({
-      ref: refFromSel(context, target),
+      ref: refFromSel(target),
       remotePort: 'port' in remote ? remote.port : 0,
       remotePortName: 'name' in remote ? remote.name : '',
       localPort,
@@ -120,12 +119,12 @@ export function copyAddress(pfs: PortForward[]) {
  */
 export async function beginPortForward(tab: Tab, target: SelRef): Promise<void> {
   try {
-    const check = await api().portForwards.checkPortForward({ ref: refFromSel(tab.context, target) })
+    const check = await api().portForwards.checkPortForward({ ref: refFromSel(target) })
     if (!check.allowed) {
       toast.error(`Cannot port-forward to ${target.name}`, { description: check.reason || 'port-forward is not allowed' })
       return
     }
-    ui.dialog({ type: 'port-forward', tabId: tab.id, context: tab.context, target, check })
+    ui.dialog({ type: 'port-forward', tabId: tab.id, target, check })
   } catch (e) {
     toast.error(`Cannot port-forward to ${target.name}`, { description: errorMessage(e) })
   }

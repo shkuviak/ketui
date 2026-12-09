@@ -1,6 +1,6 @@
 import { api } from '@/api/client'
 import { refFromSel } from '@/features/actions/navigate'
-import { bulkConfirmName, protectionOf } from '@/features/actions/protection'
+import { bulkConfirmName } from '@/features/actions/protection'
 import { reportRuns, showInDock, type RunMeta } from '@/features/commands/run'
 import { limiter, startStreamRun } from '@/store/commands'
 import type { SelRef } from '@/store/tabs'
@@ -26,16 +26,14 @@ export const DEFAULT_DRAIN: DrainOptions = { deleteEmptydirData: false, force: f
  * remaining Nodes). `confirmNames` holds the typed name for a single Node in a Protected Context;
  * with several, each request carries its own name (the batch was confirmed with a phrase).
  */
-export function executeDrain(tabId: string, context: string, targets: SelRef[], opts: DrainOptions, confirmNames: string[] = []) {
-  const p = protectionOf(context)
+export function executeDrain(tabId: string, targets: SelRef[], opts: DrainOptions, confirmNames: string[] = []) {
   const acquire = targets.length > 1 ? limiter(1) : undefined
   const runs = targets.map((t, i) => ({
     t,
     run: startStreamRun(
-      context,
       t,
       { commandId: DRAIN.id, label: DRAIN.label },
-      (signal) => api().nodes.drain({ ref: refFromSel(context, t), confirmName: confirmNames[i] ?? bulkConfirmName(p, t.name), ...opts }, { signal }),
+      (signal) => api().nodes.drain({ ref: refFromSel(t), confirmName: confirmNames[i] ?? bulkConfirmName(t), ...opts }, { signal }),
       { inDock: true, acquire },
     ),
   }))

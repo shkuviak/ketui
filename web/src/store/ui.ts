@@ -12,24 +12,27 @@ export type Overlay =
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }
   /** `.`: the custom commands for the cursor row or the Selection (US-7.8). */
-  | { type: 'run-menu'; tabId: string; context: string; targets: SelRef[] }
+  | { type: 'run-menu'; tabId: string; targets: SelRef[] }
   | { type: 'sort'; columns: Array<{ id: string; title: string }>; current?: SortSpec; onPick: (s: SortSpec) => void }
 
-/** Mutating-action dialogs and pickers (features/dialogs). */
+/**
+ * Mutating-action dialogs and pickers (features/dialogs). They carry no Context: each target
+ * names its own (`SelRef.context`), and a bulk dialog may span several (fleet Tabs).
+ */
 export type Dialog =
-  | { type: 'delete'; tabId: string; context: string; target: SelRef }
-  | { type: 'scale'; tabId: string; context: string; target: SelRef; current: number }
-  | { type: 'restart'; tabId: string; context: string; target: SelRef }
-  | { type: 'exec'; tabId: string; context: string; target: SelRef; containers: string[]; chooseFirst: boolean }
-  | { type: 'logs-pod'; tabId: string; context: string; target: SelRef }
-  | { type: 'confirm-name'; tabId: string; context: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
-  | { type: 'bulk'; tabId: string; context: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
-  | { type: 'port-forward'; tabId: string; context: string; target: SelRef; check: CheckPortForwardResponse }
-  | { type: 'run-command'; tabId: string; context: string; command: Command; targets: SelRef[] }
+  | { type: 'delete'; tabId: string; target: SelRef }
+  | { type: 'scale'; tabId: string; target: SelRef; current: number }
+  | { type: 'restart'; tabId: string; target: SelRef }
+  | { type: 'exec'; tabId: string; target: SelRef; containers: string[]; chooseFirst: boolean }
+  | { type: 'logs-pod'; tabId: string; target: SelRef }
+  | { type: 'confirm-name'; tabId: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
+  | { type: 'bulk'; tabId: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
+  | { type: 'port-forward'; tabId: string; target: SelRef; check: CheckPortForwardResponse }
+  | { type: 'run-command'; tabId: string; command: Command; targets: SelRef[] }
   /** Debug container on a Pod or a Node (user-specs US-9.3). */
-  | { type: 'debug'; tabId: string; context: string; target: SelRef; containers: string[]; namespace: string }
+  | { type: 'debug'; tabId: string; target: SelRef; containers: string[]; namespace: string }
   /** Drain one or several Nodes (user-specs §7.9). */
-  | { type: 'drain'; tabId: string; context: string; targets: SelRef[] }
+  | { type: 'drain'; tabId: string; targets: SelRef[] }
 
 /** Mutations that can run on a Selection (user-specs §7.6). */
 export type BulkMutation = 'delete' | 'restart' | 'scale' | 'cordon' | 'uncordon'

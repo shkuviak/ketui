@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Code } from '@connectrpc/connect'
 import { api } from '@/api/client'
 import { backoffDelay, errorCode, isAbort, sleep } from '@/api/errors'
@@ -94,7 +94,7 @@ class MetricsFeed {
   }
 }
 
-export function metricsKey(namespace: string, name: string) {
+function metricsKey(namespace: string, name: string) {
   return namespace ? `${namespace}/${name}` : name
 }
 
@@ -126,31 +126,51 @@ function acquire(context: string, namespaces: string[], nodes: boolean) {
   }
 }
 
+/**
+ * Pod (or Node) metrics of one or several Contexts (a fleet Tab watches each member's stream).
+ * Available as soon as one Context has metrics-server.
+ */
 export interface MetricsView {
   status: MetricsStatus
-  series: Map<string, Series>
   version: number
+  /** The samples of one pod, or one node (namespace ignored), in one of the watched Contexts. */
+  series(context: string, namespace: string, name: string): Series | undefined
 }
 
-const empty: MetricsView = { status: 'loading', series: new Map(), version: 0 }
+const none = () => undefined
+const empty: MetricsView = { status: 'loading', version: 0, series: none }
 
-/** Pod (or Node) metrics for a scope; `enabled=false` opens no stream. */
-export function useMetrics(context: string, namespaces: string[], nodes: boolean, enabled: boolean): MetricsView {
-  const [feed, setFeed] = useState<MetricsFeed | null>(null)
+/** Pod (or Node) metrics for a scope in each of `contexts`; `enabled=false` opens no stream. */
+export function useMetrics(contexts: readonly string[], namespaces: string[], nodes: boolean, enabled: boolean): MetricsView {
+  const [byCtx, setByCtx] = useState<Map<string, MetricsFeed> | null>(null)
   const nsKey = [...namespaces].sort().join(',')
+  const ctxKey = contexts.filter(Boolean).join('\n')
   useEffect(() => {
-    if (!enabled || !context) {
-      setFeed(null)
+    if (!enabled || !ctxKey) {
+      setByCtx(null)
       return
     }
-    const h = acquire(context, nsKey ? nsKey.split(',') : [], nodes)
-    setFeed(h.feed)
-    return h.release
-  }, [context, nsKey, nodes, enabled])
-  useSyncExternalStore(feed ? feed.subscribe : noop, feed ? feed.getVersion : zero)
-  if (!feed) return empty
-  return { status: feed.status, series: feed.series, version: feed.version }
+    const handles = ctxKey.split('\n').map((c) => [c, acquire(c, nsKey ? nsKey.split(',') : [], nodes)] as const)
+    setByCtx(new Map(handles.map(([c, h]) => [c, h.feed])))
+    return () => handles.forEach(([, h]) => h.release())
+  }, [ctxKey, nsKey, nodes, enabled])
+  const subscribe = useCallback(
+    (fn: () => void) => {
+      const unsubs = [...(byCtx?.values() ?? [])].map((f) => f.subscribe(fn))
+      return () => unsubs.forEach((u) => u())
+    },
+    [byCtx],
+  )
+  // Versions only grow, so their sum changes whenever any stream does.
+  const version = useSyncExternalStore(subscribe, () => {
+    let v = 0
+    for (const f of byCtx?.values() ?? []) v += f.version
+    return v
+  })
+  return useMemo(() => {
+    if (!byCtx) return empty
+    const feeds = [...byCtx.values()]
+    const status: MetricsStatus = feeds.some((f) => f.status === 'available') ? 'available' : feeds.every((f) => f.status === 'unavailable') ? 'unavailable' : 'loading'
+    return { status, version, series: (context, namespace, name) => byCtx.get(context)?.series.get(metricsKey(nodes ? '' : namespace, name)) }
+  }, [byCtx, version, nodes])
 }
-
-const noop = () => () => {}
-const zero = () => 0

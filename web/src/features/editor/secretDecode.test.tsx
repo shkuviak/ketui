@@ -36,7 +36,7 @@ describe('Secret decode (US-7.10)', () => {
     render(<App />)
     await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
     if (tab().context !== 'staging') act(() => tabActions.setContext(tab().id, 'staging', ['payments']))
-    act(() => tabActions.setPrimaryKind(tab().id, SECRET, { select: { uid: '', name: 'api-secrets', namespace: 'payments', kind: SECRET } }))
+    act(() => tabActions.setPrimaryKind(tab().id, SECRET, { select: { context: tab().context, uid: '', name: 'api-secrets', namespace: 'payments', kind: SECRET } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     key('x')
     const view = await screen.findByTestId('monaco', {}, { timeout: 5000 })

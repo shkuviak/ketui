@@ -1,15 +1,29 @@
 import { isDockPaneDirty } from '@/features/editor/dirty'
 import { useCluster } from '@/store/cluster'
-import { newTabState, tabActions, useTabs } from '@/store/tabs'
+import { fleetOf, newTabState, tabActions, useTabs } from '@/store/tabs'
 
 export function defaultNamespacesFor(context: string): string[] {
   const c = useCluster.getState().contexts.find((x) => x.name === context)
   return [c?.defaultNamespace || 'default']
 }
 
-/** New Tab on a Context (US-3.1): default namespace, Pods. */
-export function newTab(context: string) {
-  tabActions.add(newTabState(context, defaultNamespacesFor(context)))
+/** The default Namespace Scope of a set of Contexts: each one's default namespace. */
+export function defaultNamespacesForAll(contexts: readonly string[]): string[] {
+  return [...new Set(contexts.flatMap(defaultNamespacesFor))]
+}
+
+/** New Tab on a Context (US-3.1), or a fleet Tab on several (US-3.5): default namespaces, Pods. */
+export function newTab(context: string | readonly string[]): string {
+  const contexts = typeof context === 'string' ? [context] : context
+  const t = newTabState(contexts[0], defaultNamespacesForAll(contexts))
+  t.fleet = fleetOf(contexts)
+  tabActions.add(t)
+  return t.id
+}
+
+/** Points a Tab at one or several Contexts, with their default namespaces. */
+export function setTabContexts(tabId: string, contexts: readonly string[]) {
+  tabActions.setContexts(tabId, [...contexts], defaultNamespacesForAll(contexts))
 }
 
 /** `ctx <name>`: switch to a Tab on that Context, or open one (US-6.2). */

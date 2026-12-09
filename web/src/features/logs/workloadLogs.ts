@@ -9,16 +9,17 @@ import { ui } from '@/store/ui'
 import { refFromSel } from '@/features/actions/navigate'
 
 /** Feed of the pods of a workload (shared by the pod picker and the pre-check below). */
-export function workloadPodsFeed(context: string, target: SelRef): { key: string; make: () => WatchRequest } {
+export function workloadPodsFeed(target: SelRef): { key: string; make: () => WatchRequest } {
+  const context = target.context
   return {
     key: feedKey({ context, namespaces: [], selector: { related: { from: target.uid, kind: kindKey(target.kind), relation: 'pods' } } }),
-    make: () => create(WatchRequestSchema, { context, namespaces: [], selector: { case: 'related', value: { from: refFromSel(context, target), relation: 'pods' } } }),
+    make: () => create(WatchRequestSchema, { context, namespaces: [], selector: { case: 'related', value: { from: refFromSel(target), relation: 'pods' } } }),
   }
 }
 
 /** Resolves once the feed holds a complete snapshot (or failed / timed out). */
-function podsOf(context: string, target: SelRef, timeoutMs = 4000): Promise<Summary[]> {
-  const { key, make } = workloadPodsFeed(context, target)
+function podsOf(target: SelRef, timeoutMs = 4000): Promise<Summary[]> {
+  const { key, make } = workloadPodsFeed(target)
   const { feed, release } = acquireFeed(key, make)
   return new Promise((resolve) => {
     let unsub = () => {}
@@ -42,8 +43,8 @@ function podsOf(context: string, target: SelRef, timeoutMs = 4000): Promise<Summ
  * `l` on a workload (US-8.3): no pods → a toast; one pod → its logs directly;
  * several → the pod picker (one pod, or all interleaved).
  */
-export async function openWorkloadLogs(tabId: string, context: string, target: SelRef) {
-  const pods = await podsOf(context, target)
+export async function openWorkloadLogs(tabId: string, target: SelRef) {
+  const pods = await podsOf(target)
   if (pods.length === 0) {
     toast(`No pods for ${target.kind.kind.toLowerCase()}/${target.name}`)
     return
@@ -52,5 +53,5 @@ export async function openWorkloadLogs(tabId: string, context: string, target: S
     tabActions.openDock(tabId, { type: 'logs', target, opts: { container: '', pod: pods[0].ref?.name } })
     return
   }
-  ui.dialog({ type: 'logs-pod', tabId, context, target })
+  ui.dialog({ type: 'logs-pod', tabId, target })
 }

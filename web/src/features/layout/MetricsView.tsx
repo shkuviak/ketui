@@ -3,8 +3,8 @@ import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { formatBytes, formatCpu, isPod, NODE, sameKind } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
 import { useFeed } from '@/store/feed'
-import { metricsKey, useMetrics, type Series } from '@/store/metrics'
-import type { SelRef, Tab } from '@/store/tabs'
+import { useMetrics, type Series } from '@/store/metrics'
+import type { SelRef } from '@/store/tabs'
 import { workloadPodsFeed } from '@/features/logs/workloadLogs'
 import { EmptyState } from '@/features/panes/ResourcePane'
 
@@ -71,26 +71,25 @@ function Chart({ label, values, format, tone, reference, refLabel }: { label: st
 }
 
 /** `metrics` Pane View: CPU and memory over time for a pod, a node, or the sum of a workload's pods. */
-export default function MetricsView({ tab, target, summary, active }: { tab: Tab; target: SelRef; summary?: Summary; active: boolean }) {
+export default function MetricsView({ target, summary, active }: { target: SelRef; summary?: Summary; active: boolean }) {
   const node = sameKind(target.kind, NODE)
   const pod = isPod(target.kind)
-  const pods = workloadPodsFeed(tab.context, target)
+  const pods = workloadPodsFeed(target)
   const feed = useFeed(!node && !pod ? pods.key : null, pods.make)
-  const metrics = useMetrics(tab.context, node ? [] : [target.namespace], node, active)
+  const metrics = useMetrics([target.context], node ? [] : [target.namespace], node, active)
   const podNames = useMemo(
     () => (feed ? [...feed.state.items.values()].map((s) => s.ref?.name ?? '') : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [feed, feed?.state.version],
   )
   const series = useMemo(() => {
-    if (node || pod) return metrics.series.get(metricsKey(node ? '' : target.namespace, target.name))
-    const list = podNames.map((n) => metrics.series.get(metricsKey(target.namespace, n))).filter((s): s is Series => !!s)
+    if (node || pod) return metrics.series(target.context, target.namespace, target.name)
+    const list = podNames.map((n) => metrics.series(target.context, target.namespace, n)).filter((s): s is Series => !!s)
     return list.length ? sumSeries(list) : undefined
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metrics.version, metrics.series, podNames, node, pod, target.namespace, target.name])
+  }, [metrics, podNames, node, pod, target.context, target.namespace, target.name])
 
   if (metrics.status === 'unavailable') {
-    return <EmptyState title="Metrics aren’t available">No metrics-server in {tab.context}.</EmptyState>
+    return <EmptyState title="Metrics aren’t available">No metrics-server in {target.context}.</EmptyState>
   }
   let cpuRef: number | undefined
   let memRef: number | undefined

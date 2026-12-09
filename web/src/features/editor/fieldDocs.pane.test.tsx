@@ -37,7 +37,7 @@ describe('Field docs (US-7.12)', () => {
     render(<App />)
     await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
     if (tab().context !== 'staging') act(() => tabActions.setContext(tab().id, 'staging', ['payments']))
-    act(() => tabActions.setPrimaryKind(tab().id, DEPLOYMENT, { select: { uid: '', name: 'api', namespace: 'payments', kind: DEPLOYMENT } }))
+    act(() => tabActions.setPrimaryKind(tab().id, DEPLOYMENT, { select: { context: tab().context, uid: '', name: 'api', namespace: 'payments', kind: DEPLOYMENT } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     key('y')
     await screen.findByTestId('monaco', {}, { timeout: 5000 })

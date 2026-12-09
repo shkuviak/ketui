@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { AlertTriangle, KeyRound, Lock, SearchX, WifiOff } from 'lucide-react'
-import type { WatchRequest } from '@/gen/ketui/v1/services_pb'
 import type { Column, Kind, Summary } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
-import { useFeed } from '@/store/feed'
-import { useMetrics, metricsKey } from '@/store/metrics'
+import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
+import { useMetrics } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { cn, clamp } from '@/lib/utils'
-import { isPod, NODE, sameKind } from '@/lib/k8s'
+import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
@@ -17,7 +16,9 @@ import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/ta
 import { SelectionBar } from '@/features/table/SelectionBar'
 import { toKindId } from '@/lib/k8s'
 import { selFromSummary } from '@/features/actions/navigate'
-import { useProtection } from '@/features/actions/protection'
+import { useProtection, useProtectionOfTargets } from '@/features/actions/protection'
+import { FleetStrip } from './FleetStrip'
+import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
 import { PaneHeader } from './PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
@@ -27,8 +28,8 @@ export interface ResourcePaneProps {
   paneId: PaneId
   title: string
   subtitle?: string
-  watchKey: string | null
-  makeRequest: () => WatchRequest
+  /** The watches the Pane shows: none (placeholder), one, or one per Context (fleet Tab). */
+  feeds: FeedSpec[]
   kind?: Kind
   /** Kind used for columns when `kind` is unknown (mixed relation results). */
   mixedKinds: boolean
@@ -59,7 +60,7 @@ export interface ResourcePaneProps {
 }
 
 function matchSel(s: Summary, sel: SelRef | undefined) {
-  if (!sel) return false
+  if (!sel || s.ref?.context !== sel.context) return false
   if (sel.uid && s.ref?.uid) return s.ref.uid === sel.uid
   return s.ref?.name === sel.name && (s.ref?.namespace ?? '') === sel.namespace && sameKind(s.ref?.kind, sel.kind)
 }
@@ -68,11 +69,9 @@ const genericColumns: Column[] = []
 
 export function ResourcePane(p: ResourcePaneProps) {
   const { tab, paneId } = p
-  const feed = useFeed(p.watchKey, p.makeRequest)
-  const state = feed?.state
-  const version = state?.version ?? 0
+  const view = useFeeds(p.feeds)
+  const version = view?.version ?? 0
   const scope = `pane:${tab.id}:${paneId}`
-  const protection = useProtection(tab.context)
   const filterRef = useRef<HTMLInputElement>(null)
   const lastIdx = useRef(0)
 
@@ -82,35 +81,50 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   const isPodKind = !!p.kind && isPod(p.kind)
   const isNodeKind = !!p.kind && sameKind(p.kind, NODE)
-  const metrics = useMetrics(tab.context, isNodeKind ? [] : p.namespaces, isNodeKind, (isPodKind || isNodeKind) && p.active)
+  const contexts = useMemo(() => p.feeds.map((f) => f.context), [p.feeds])
+  // Rows from several Contexts: a Context column and each one's state.
+  const fleet = contexts.length > 1
+  const metrics = useMetrics(contexts, isNodeKind ? [] : p.namespaces, isNodeKind, (isPodKind || isNodeKind) && p.active)
   const metricsOn = metrics.status === 'available'
   const metricVersion = metricsOn && (sort.id === 'cpu' || sort.id === 'mem') ? metrics.version : 0
 
-  const rows = useMemo(() => {
-    if (!state) return []
+  // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).
+  const rows = useLiveRows(() => {
+    if (!view) return []
     const metric = metricsOn
       ? (s: Summary, which: 'cpu' | 'mem') => {
-          const ser = metrics.series.get(metricsKey(isNodeKind ? '' : (s.ref?.namespace ?? ''), s.ref?.name ?? ''))
+          const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
           const arr = which === 'cpu' ? ser?.cpu : ser?.mem
           return arr?.length ? arr[arr.length - 1] : -1
         }
       : undefined
-    return computeRows(state.items.values(), filter, sort, columns, metric)
-    // version drives recomputation; state is mutated in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, version, filter, sort.id, sort.desc, columns, metricsOn, metricVersion])
+    return computeRows(view.values(), filter, sort, columns, metric)
+  }, version + metricVersion, [view, filter, sort.id, sort.desc, columns, metricsOn])
 
-  const total = state?.items.size ?? 0
-  const status: FeedStatus = state?.status ?? 'connecting'
-  const message = state?.message ?? ''
+  // Stable while metrics don't change: a new object would rebuild the table's columns and row model.
+  const tableMetrics = useMemo(() => (isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined), [isPodKind, isNodeKind, metrics])
 
-  const selIdx = useMemo(() => rows.findIndex((r) => matchSel(r, p.selected)), [rows, p.selected])
+  const total = view?.size ?? 0
+  const status: FeedStatus = view?.status ?? 'connecting'
+  const message = view?.message ?? ''
+
+  // Row index by key, built once per row set: moving the cursor is O(1). A selection by name (drill-in
+  // before the uid is known) falls back to a scan.
+  const indexOf = useMemo(() => new Map(rows.map((r, i) => [rowId(r), i])), [rows])
+  const selIdx = useMemo(() => {
+    const sel = p.selected
+    if (!sel) return -1
+    const i = sel.uid ? indexOf.get(resourceKey(sel)) : undefined
+    return i ?? rows.findIndex((r) => matchSel(r, sel))
+  }, [rows, indexOf, p.selected])
   if (selIdx >= 0) lastIdx.current = selIdx
   const selectedRow = selIdx >= 0 ? rows[selIdx] : undefined
+  // Rows name their Context (several in a fleet Tab): the cursor row's decides its actions.
+  const rowProtection = useProtection(selectedRow?.ref?.context ?? tab.context)
 
   // Keep the selection valid: fill in uid, fall back to a neighbour when the row vanished.
   const { onSelect, autoSelect, focused } = p
-  const synced = !!state?.synced
+  const synced = !!view?.synced
   useEffect(() => {
     if (selectedRow) {
       if (p.selected && !p.selected.uid && selectedRow.ref?.uid) onSelect(selFromSummary(selectedRow))
@@ -151,19 +165,19 @@ export function ResourcePane(p: ResourcePaneProps) {
   // ---------- Selection (rows marked for bulk actions, user-specs §7.6) ----------
   const selKey = selectionKey(tab.id, paneId)
   const marked = useMarked(selKey)
-  const contentKey = p.placeholder ? null : p.watchKey
+  const contentKey = p.placeholder ? null : feedsKey(p.feeds) || null
   useEffect(() => {
     // Other kind / relation / namespace: start over.
     dispatchSelection(selKey, { type: 'content', content: contentKey })
   }, [selKey, contentKey])
   useEffect(() => {
     // Live updates keep the Selection; rows deleted from the cluster drop out (once the snapshot is complete).
-    if (state && synced) dispatchSelection(selKey, { type: 'prune', exists: (id) => state.items.has(id) })
-  }, [selKey, state, synced, version])
+    if (view && synced) dispatchSelection(selKey, { type: 'prune', exists: (id) => view.get(id) !== undefined })
+  }, [selKey, view, synced, version])
   const markedItems = useMemo(
-    () => (state ? [...marked].map((id) => state.items.get(id)).filter((x): x is Summary => !!x) : []),
+    () => (view ? [...marked].map((id) => view.get(id)).filter((x): x is Summary => !!x) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [marked, state, version],
+    [marked, view, version],
   )
   const bulk = markedItems.length > 0
   const bulkDefs = useMemo(
@@ -186,11 +200,14 @@ export function ResourcePane(p: ResourcePaneProps) {
   }
   // Custom commands (US-7.8): `.` opens the run menu for the Selection, else the cursor row.
   const allCommands = useCommands((s) => s.commands)
-  const runTargets = bulk ? markedItems.map(selFromSummary) : selectedRow ? [selFromSummary(selectedRow)] : []
+  const runTargets = useMemo(() => (bulk ? markedItems.map(selFromSummary) : selectedRow ? [selFromSummary(selectedRow)] : []), [bulk, markedItems, selectedRow])
+  // Mutations stay offered while one target is writable; read-only ones are skipped when run.
+  const targetsReadOnly = useProtectionOfTargets(runTargets).readOnly
+  const bulkReadOnly = useProtectionOfTargets(useMemo(() => markedItems.map(selFromSummary), [markedItems])).readOnly
   const runnable = commandsForAny(
     allCommands,
     runTargets.map((t) => t.kind),
-    protection.readOnly,
+    targetsReadOnly,
   )
   const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
   const singleDefs = bulk ? actionDefs.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : actionDefs
@@ -273,7 +290,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         keys: a.keys,
         description: bulk ? `${a.label} (cursor row)` : a.label,
         group: 'Actions',
-        hidden: protection.readOnly && a.mutating,
+        hidden: rowProtection.readOnly && a.mutating,
         handler: () => {
           if (selectedRow) runAction(a.id, tab, selectedRow)
         },
@@ -286,7 +303,7 @@ export function ResourcePane(p: ResourcePaneProps) {
       hidden: !runnable.length,
       handler: () => {
         if (!runTargets.length) return false
-        ui.open({ type: 'run-menu', tabId: tab.id, context: tab.context, targets: runTargets })
+        ui.open({ type: 'run-menu', tabId: tab.id, targets: runTargets })
       },
     },
     ...bulkDefs.map(
@@ -294,7 +311,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         keys: a.keys,
         description: `${a.label} (${markedItems.length} selected)`,
         group: 'Selection',
-        hidden: protection.readOnly && a.mutating,
+        hidden: bulkReadOnly && a.mutating,
         handler: () => runBulkAction(a.id, tab, markedItems),
       }),
     ),
@@ -315,7 +332,7 @@ export function ResourcePane(p: ResourcePaneProps) {
     )
   } else if (status === 'auth') {
     body = (
-      <EmptyState icon={<KeyRound className="size-4" />} tone="error" title={`Credentials for ${tab.context} are expired or invalid`}>
+      <EmptyState icon={<KeyRound className="size-4" />} tone="error" title={`Credentials for ${contexts.join(', ')} are expired or invalid`}>
         {message || 'Re-run your cluster login (for example your OIDC / cloud CLI login), then KETUI reconnects by itself.'}
       </EmptyState>
     )
@@ -341,8 +358,9 @@ export function ResourcePane(p: ResourcePaneProps) {
         kind={p.mixedKinds ? undefined : p.kind?.kind}
         mixedKinds={p.mixedKinds}
         showNamespace={p.showNamespace}
+        showContext={fleet}
         scope={tab.namespaces}
-        selectedUid={selectedRow ? selectedRow.ref?.uid || `${selectedRow.ref?.namespace}/${selectedRow.ref?.name}` : undefined}
+        selectedKey={selectedRow ? rowId(selectedRow) : undefined}
         focused={p.focused}
         sort={sort}
         onSort={onSort}
@@ -354,8 +372,8 @@ export function ResourcePane(p: ResourcePaneProps) {
         }}
         marked={marked}
         onRowActivate={(s) => p.onActivate(s)}
-        changed={state?.changed ?? emptyChanged}
-        metrics={isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined}
+        changedAt={view?.changedAt ?? noChange}
+        metrics={tableMetrics}
         filter={filter}
         dimmed={status === 'reconnecting'}
         visible={p.columnKeys}
@@ -386,12 +404,13 @@ export function ResourcePane(p: ResourcePaneProps) {
         hints={paneId === 'primary' ? undefined : selectedRow && p.focused ? '↵ drill in' : undefined}
         extra={p.headerExtra}
       />
+      {fleet && view && <FleetStrip members={view.members} />}
       {bulk && (
         <SelectionBar
           count={markedItems.length}
           hidden={hiddenMarked}
           actions={bulkDefs}
-          readOnly={protection.readOnly}
+          readOnly={bulkReadOnly}
           onAction={(id) => runBulkAction(id, tab, markedItems)}
           onClear={() => dispatchSelection(selKey, { type: 'clear' })}
         />
@@ -401,7 +420,7 @@ export function ResourcePane(p: ResourcePaneProps) {
   )
 }
 
-const emptyChanged = new Map<string, number>()
+const noChange = () => undefined
 
 export function EmptyState({ icon, title, children, tone }: { icon?: React.ReactNode; title: string; children?: React.ReactNode; tone?: 'warning' | 'error' }) {
   return (

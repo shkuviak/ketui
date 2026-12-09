@@ -41,14 +41,14 @@ export interface DebugOptions {
  * Starts a debug container (US-9.3) and attaches a terminal to it. Starting can take a while
  * (image pull), so a loading toast shows meanwhile and turns into the error if it fails.
  */
-export async function startDebug(tabId: string, context: string, target: SelRef, o: DebugOptions, confirmName: string): Promise<boolean> {
+export async function startDebug(tabId: string, target: SelRef, o: DebugOptions, confirmName: string): Promise<boolean> {
   const image = o.image.trim() || DEBUG_IMAGES[0]
   rememberImage(image)
   const of = `${target.kind.kind.toLowerCase()}/${target.name}`
   const id = toast.loading(`Starting a debug container for ${of}…`, { description: `${image} · pulling the image can take a minute` })
   try {
     const res = await api().debug.debug({
-      ref: refFromSel(context, target),
+      ref: refFromSel(target),
       image,
       targetContainer: o.targetContainer,
       namespace: o.namespace,
@@ -56,7 +56,7 @@ export async function startDebug(tabId: string, context: string, target: SelRef,
       confirmName,
     })
     toast.dismiss(id)
-    const pod: SelRef = isNode(target.kind) ? { uid: '', name: res.pod, namespace: res.namespace, kind: POD } : target
+    const pod: SelRef = isNode(target.kind) ? { context: target.context, uid: '', name: res.pod, namespace: res.namespace, kind: POD } : target
     tabActions.openDock(tabId, {
       type: 'exec',
       target: pod,

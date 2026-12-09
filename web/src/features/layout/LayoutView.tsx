@@ -3,9 +3,9 @@ import { create } from '@bufbuild/protobuf'
 import { WatchRequestSchema, type LayoutNode, type LayoutPane } from '@/gen/ketui/v1/services_pb'
 import type { Kind, RelationInfo, Summary } from '@/gen/ketui/v1/types_pb'
 import { cn } from '@/lib/utils'
-import { isPod, kindKey, kindLabel, sameKind, toKindRef, type KindId } from '@/lib/k8s'
+import { isPod, kindKey, kindLabel, resourceKey, sameKind, summaryKey, toKindRef, type KindId } from '@/lib/k8s'
 import { Split } from '@/components/Split'
-import { feedKey, findSummaryInFeeds, useFeedItem } from '@/store/feed'
+import { feedKey, findSummaryInFeeds, useFeedItem, type FeedSpec } from '@/store/feed'
 import { useCluster } from '@/store/cluster'
 import { setPaneStatus } from '@/store/status'
 import { tabActions, type DockKind, type DockOpts, type DockPane, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
@@ -46,8 +46,8 @@ export interface LayoutCtx {
   issues: LayoutIssue[]
   /** Item of the Primary Pane's selection (feed or problem), for Containers / Metrics following it. */
   primaryItem?: Summary
-  primaryWatchKey: string | null
-  makePrimary: () => ReturnType<typeof create<typeof WatchRequestSchema>>
+  /** The Primary Pane's watches (one per Context in a fleet Tab). */
+  primaryFeeds: FeedSpec[]
 }
 
 const Ctx = createContext<LayoutCtx | null>(null)
@@ -132,7 +132,9 @@ function resolveInput(ctx: LayoutCtx, p: LayoutPane, relations: Record<string, R
 /** A container selection drives logs; every other view takes the pod itself. */
 function forView(p: LayoutPane, sel: SelRef): SelRef {
   if (sel.container === undefined || p.view === 'logs') return sel
-  return { uid: sel.uid, name: sel.name, namespace: sel.namespace, kind: sel.kind }
+  const { container: _c, ...pod } = sel
+  void _c
+  return pod
 }
 
 function useDebounced<T>(value: T, key: string, ms: number): T {
@@ -211,8 +213,7 @@ function PrimaryLeaf({ pane, focused }: { pane: LayoutPane; focused: boolean }) 
       tab={tab}
       paneId="primary"
       title={primaryKind ? kindLabel(primaryKind) : kindLabel(tab.primary.kind)}
-      watchKey={ctx.primaryWatchKey}
-      makeRequest={ctx.makePrimary}
+      feeds={ctx.primaryFeeds}
       kind={primaryKind}
       mixedKinds={false}
       showNamespace={showNs}
@@ -255,15 +256,20 @@ function RelationLeaf({ pane, paneKeyId, title, input, focused }: { pane: Layout
   const source = input.hint ? undefined : input.sel
   const kind = targetKindFor(kinds, relations, pane.relation, source)
   const key = source
-    ? feedKey({ context: tab.context, namespaces: [], selector: { related: { from: source.uid || `${source.namespace}/${source.name}`, kind: kindKey(source.kind), relation: pane.relation } } })
+    ? feedKey({ context: source.context, namespaces: [], selector: { related: { from: source.uid || `${source.namespace}/${source.name}`, kind: kindKey(source.kind), relation: pane.relation } } })
     : null
-  const make = useCallback(
+  // Relations never cross Contexts: the watch runs in the source's Context.
+  const feeds = useMemo<FeedSpec[]>(
     () =>
-      create(WatchRequestSchema, {
-        context: tab.context,
-        namespaces: [],
-        selector: { case: 'related', value: { from: source ? refFromSel(tab.context, source) : undefined, relation: pane.relation } },
-      }),
+      source && key
+        ? [
+            {
+              key,
+              context: source.context,
+              make: () => create(WatchRequestSchema, { context: source.context, namespaces: [], selector: { case: 'related', value: { from: refFromSel(source), relation: pane.relation } } }),
+            },
+          ]
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   )
@@ -277,8 +283,7 @@ function RelationLeaf({ pane, paneKeyId, title, input, focused }: { pane: Layout
       paneId={paneKeyId}
       title={title}
       subtitle={source ? `${source.kind.kind.toLowerCase()}/${source.name}` : undefined}
-      watchKey={key}
-      makeRequest={make}
+      feeds={feeds}
       kind={kind}
       mixedKinds={!kind}
       showNamespace={false}
@@ -300,21 +305,22 @@ function RelationLeaf({ pane, paneKeyId, title, input, focused }: { pane: Layout
 }
 
 /** Summary of a pod for the Containers / Metrics views: from the pods watch of its namespace (shared with a Pods Primary Pane). */
-function usePodSummary(context: string, sel: SelRef | undefined): Summary | undefined {
+function usePodSummary(sel: SelRef | undefined): Summary | undefined {
   const pod = sel && isPod(sel.kind) ? sel : undefined
+  const context = pod?.context ?? ''
   const key = pod ? feedKey({ context, namespaces: [pod.namespace], selector: { kind: kindKey(pod.kind) } }) : null
   const make = useCallback(
     () => create(WatchRequestSchema, { context, namespaces: pod ? [pod.namespace] : [], selector: { case: 'kind', value: { kind: toKindRef(pod?.kind ?? { group: '', version: 'v1', kind: 'Pod' }) } } }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   )
-  const item = useFeedItem(key, make, pod?.uid)
-  return item ?? findProblemSummary(pod?.uid)
+  const item = useFeedItem(key, make, pod)
+  return item ?? findProblemSummary(pod)
 }
 
 function ContainersLeaf({ paneKeyId, title, input, focused }: { paneKeyId: string; title: string; input: Input; focused: boolean }) {
   const { tab, active } = useCtx()
-  const pod = usePodSummary(tab.context, input.hint ? undefined : input.sel)
+  const pod = usePodSummary(input.hint ? undefined : input.sel)
   if (input.hint || !input.sel) {
     return (
       <LeafFrame title={title} focused={focused} paneKeyId={paneKeyId}>
@@ -346,12 +352,12 @@ const TOOL_TYPE: Record<string, DockKind> = { logs: 'logs', yaml: 'yaml', descri
 function ToolLeaf({ pane, paneKeyId, title, input, focused }: { pane: LayoutPane; paneKeyId: string; title: string; input: Input; focused: boolean }) {
   const { tab, active, primaryItem } = useCtx()
   const raw = input.hint ? undefined : input.sel
-  const rawKey = raw ? `${raw.uid}|${raw.name}|${raw.container ?? ''}` : ''
+  const rawKey = raw ? `${raw.context}|${raw.uid}|${raw.name}|${raw.container ?? ''}` : ''
   // Logs wait for the cursor to rest (300ms) so scrolling through pods doesn't open a stream per pod.
   const sel = useDebounced(raw, rawKey, pane.view === 'logs' ? 300 : 0)
   // Graph re-rooting and the logs container menu are local to the Pane, reset when the input changes.
   const [local, setLocal] = useState<{ key: string; opts: Partial<DockOpts>; target?: SelRef }>({ key: '', opts: {} })
-  const selKey = sel ? `${sel.uid}|${sel.name}|${sel.container ?? ''}` : ''
+  const selKey = sel ? `${sel.context}|${sel.uid}|${sel.name}|${sel.container ?? ''}` : ''
   const mine = local.key === selKey ? local : { key: selKey, opts: {} as Partial<DockOpts>, target: undefined }
   const target = mine.target ?? sel
   const dockPane: DockPane | undefined = useMemo(() => {
@@ -361,15 +367,15 @@ function ToolLeaf({ pane, paneKeyId, title, input, focused }: { pane: LayoutPane
     void _c
     return { id: `L${tab.id}:${pane.id}`, type: TOOL_TYPE[pane.view], target: plain, opts }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab.id, pane.id, pane.view, target?.uid, target?.name, sel?.container, JSON.stringify(mine.opts)])
-  const pod = usePodSummary(tab.context, pane.view === 'metrics' ? sel : undefined)
-  const summary = pod ?? (sel && ctxPrimaryMatch(primaryItem, sel)) ?? (pane.view === 'metrics' ? findSummaryInFeeds(sel?.uid) : undefined)
+  }, [tab.id, pane.id, pane.view, target?.context, target?.uid, target?.name, sel?.container, JSON.stringify(mine.opts)])
+  const pod = usePodSummary(pane.view === 'metrics' ? sel : undefined)
+  const summary = pod ?? (sel && ctxPrimaryMatch(primaryItem, sel)) ?? (pane.view === 'metrics' ? findSummaryInFeeds(sel) : undefined)
   const onUpdate = useCallback((opts: Partial<DockOpts>, t?: SelRef) => setLocal((l) => ({ key: selKey, opts: { ...(l.key === selKey ? l.opts : {}), ...opts }, target: t ?? (l.key === selKey ? l.target : undefined) })), [selKey])
 
   const subtitle = target ? <span className="mono min-w-0 truncate text-xs text-fg-subtle">{`${target.kind.kind.toLowerCase()}/${target.name}${sel?.container ? ` · ${sel.container}` : ''}`}</span> : undefined
   let body: ReactNode
   if (!target) body = <Hint>{input.hint ?? (raw ? 'Waiting…' : 'Select a resource')}</Hint>
-  else if (pane.view === 'metrics') body = <MetricsView tab={tab} target={target} summary={summary} active={active} />
+  else if (pane.view === 'metrics') body = <MetricsView target={target} summary={summary} active={active} />
   else if (dockPane) {
     const C = { logs: LogsPane, yaml: YamlPane, describe: DescribePane, graph: GraphPane }[pane.view as 'logs' | 'yaml' | 'describe' | 'graph']
     body = <C tab={tab} pane={dockPane} focused={focused && active} visible={active} onClose={() => {}} onUpdate={onUpdate} focusKey={paneKeyId} />
@@ -382,7 +388,7 @@ function ToolLeaf({ pane, paneKeyId, title, input, focused }: { pane: LayoutPane
 }
 
 function ctxPrimaryMatch(item: Summary | undefined, sel: SelRef): Summary | undefined {
-  return item && item.ref?.uid === sel.uid ? item : undefined
+  return item && summaryKey(item) === resourceKey(sel) ? item : undefined
 }
 
 function LoadingTarget({ target }: { target: SelRef }) {

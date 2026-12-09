@@ -515,19 +515,58 @@ web/src/
 ```
 
 ### 8.3 Data flow
-- Each Pane holds one `Watch` stream. Its store is a `Map<uid, Summary>`, plus a sorted and filtered array that is recomputed with `requestAnimationFrame` batching.
+- **Identity.** A resource reference names its own Context: `SelRef.context`, like `Summary.ref.context`.
+  - `resourceKey(ref)` (`lib/k8s.ts`) is `<context>|<uid>` (`<context>|<ns>/<name>` without a uid). Feeds, table rows, the Selection, lookups and dialog keys all use it. `sameSel` compares the Context first.
+  - Actions, dialogs (`DialogState` carries no Context), dock panes and Linked Panes take their Context from their target, never from the Tab.
+  - `tab.context` is the Tab's *home* Context: kinds, namespace list, Command Bar kinds, Problems, and the protect commands.
+- **Feeds.** A table Pane reads a `FeedView` (`store/feed.ts`) built by `useFeeds(specs: FeedSpec[])`, where a `FeedSpec` is `{key, make, context}`.
+  - One spec gives that feed.
+  - Several specs (one per fleet member) give their union. Rows never collide, because items are keyed by `summaryKey`. `members` holds each Context's `{status, message, synced, count}` for the member strip.
+  - `synced` means every member is synced or has settled into a failure state, so one failing member can't block the table. `mergedStatus` is the members' own status when they agree; otherwise it is `syncing` while any member loads, else `synced`.
+  - Each feed is still shared through the cache (`acquireFeed`).
+  - `primaryFeedSpecs(tab, kind)` (`features/panes/primaryFeeds.ts`) is the one rule that maps a Tab to its Primary Pane watches: one per `tabContexts(tab)`. For a fleet it sends the kind without a version, so each Context resolves its preferred version.
+  - Relation Panes build a single spec in their source's Context.
+- **Metrics.** `useMetrics(contexts, …)` opens one shared stream per Context. Lookups use `series(context, namespace, name)`.
+- **Fleet Tab** (user-specs US-3.5): `Tab.fleet?: string[]` holds the members, `context` first, at least two (`fleetOf` normalises the list). `tabContexts(tab)` gives the members, or `[context]` for a normal Tab.
+  - `tabActions.setContexts` turns a Tab into a fleet Tab or back, and resets it like a Context switch.
+  - `useTabContexts(tab)` (`features/tabs`) derives what the tab bar, status bar and banners show:
+    - the label `a +2`;
+    - Protected if any member is, read-only if all are;
+    - the worst connection state, and the members in it.
+  - `ResourcePane` shows the Context column and the member strip when its specs span several Contexts.
+  - Problems stay per Context: `ProblemsPane` renders a notice for fleet Tabs, and the badge is hidden.
+- Each Pane holds `Watch` streams through its `FeedView`. Each feed's store is a `Map<summaryKey, Summary>`, plus a sorted and filtered array.
+- **Rendering cost.**
+  - All feeds share one `requestAnimationFrame` flush. Feeds changed in the same frame notify in the same callback, so a fleet Tab renders once per frame, however many members changed.
+  - A merged `FeedView` routes `get` and `changedAt` by the key's Context prefix, in O(1).
+  - Rows are recomputed through `useLiveRows` (`features/table`). Each feed change recomputes at once while that is cheap. When a recompute takes over 8 ms (around 20k rows), feed changes apply at most every 10× that cost (at least once a second). Filter, sort and column changes always apply at once.
+  - An ASCII fast path for `Intl.Collator` was measured and dropped: V8's collator is already faster.
+  - **Cursor moves cost O(1), not O(rows).**
+    - `ResourcePane` and `ResourceTable` find the selected row through a key→index map, built once per row set. A selection by name falls back to a scan.
+    - Table rows are a memoized `TableRow` with stable handlers, so a move re-renders only the two rows whose selection changed.
+    - Props derived for the table (e.g. `metrics`) must keep their identity across renders. A new object rebuilds the columns and react-table's row model for every row. On a 20k-row table, that alone cost about 20 ms per arrow press.
+    - Time and metrics are never column dependencies.
+      - Age cells read the shared clock `useAgeClock` (`lib/clock.ts`, 5 s).
+      - Metric cells read the metrics through `MetricsCtx`.
+      - Each refreshes only the cells on screen.
+    - `ProblemsTable` follows the same rules: a memoized `ProblemRow`, an id→index map, and the shared clock.
+    - `ResourceTable.render.test.tsx` checks the rules: a cursor move re-renders two rows; a metrics update or a clock tick re-renders none.
 - When the selection changes, Linked Panes cancel their stream (AbortController) and open a new `RelatedSelector` stream.
 - Chaining (US-5.3): when the focused Linked Pane's `LayoutPane.drives_next` is true, its selection is the source of the Linked Panes after it; otherwise they follow the Primary Pane's selection. (Guard: a later pane whose Relation is known, from ListRelations, not to apply to the selected row's kind keeps following the Primary Pane.)
-- **Command Bar data source**: kinds (ListKinds), contexts, namespaces and commands are local; resources come from `ResourceService.Search` (Tab Context and Namespace Scope, `limit` 50), debounced 150ms and only for queries of 2+ characters that aren't k9s commands. Results are re-ranked with the other items client-side. The Command Bar opens no Watch streams.
+- **Command Bar data source**: kinds (ListKinds), contexts, namespaces and commands are local; resources come from `ResourceService.Search` (each of the Tab's Contexts and its Namespace Scope, `limit` 50 each), debounced 150ms and only for queries of 2+ characters that aren't k9s commands. Results are re-ranked with the other items client-side. The Command Bar opens no Watch streams.
 - **Shell**: the `s`/`S` actions and the terminal (also on Reconnect) call `CheckExec` before connecting the exec WebSocket (§4.3).
 - A stream that drops reconnects with backoff (0.5s up to 10s) and shows `reconnecting`. When the stream comes back, the Pane replaces its store with the new snapshot once `SYNCED` arrives.
 
 ### 8.3.1 Selection model (bulk actions, user-specs §7.6)
-- Per Pane (`tabId|paneId`), runtime only, in `features/table/selection.ts`: `{content, marked: Set<rowId>, anchor, base}` with a pure reducer (`toggle`, `extend`, `all`, `clear`, `prune`, `content`). `rowId` = uid, else `ns/name` (same as the feed and the table).
+- Per Pane (`tabId|paneId`), runtime only, in `features/table/selection.ts`: `{content, marked: Set<rowId>, anchor, base}` with a pure reducer (`toggle`, `extend`, `all`, `clear`, `prune`, `content`). `rowId` = `summaryKey` (`<context>|<uid>`, same as the feed and the table).
 - `content` is the Pane's watch key. A different key clears the Selection. After each feed update (once synced), `prune` drops ids no longer in the feed, so live updates keep the Selection and deleted rows drop out.
 - `extend` marks `base ∪ rows[anchor..to]`, where `base` is the Selection before the range started, so a Shift-range can shrink again. The anchor is the last toggled row, or the cursor row.
 - Separate from the cursor row (`Tab.selection`). When nothing is marked, actions use the cursor row exactly as before.
-- Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `executeBulk`. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged. The summary toast comes from `bulkSummary`.
+- Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `executeBulk`. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged.
+- **Targets across Contexts** (fleet Tab, US-7.6.7). Protection is per target: `protectionOfTargets` gives `{protected: any, readOnly: all, protectedCount, contexts}`.
+  - When some targets are protected and some aren't, the phrase becomes `delete 3 (2 protected)`.
+  - `writableTargets` drops read-only targets before any dialog. Bulk actions, custom commands and drain all use it.
+  - Each request is sent to its target's Context with `bulkConfirmName(target)`. The summary toast comes from `bulkSummary`.
 - Bulk logs open one dock Logs pane with `target` = the first resource and `opts.refs` = the rest, sent as `LogsRequest.refs`.
 
 ### 8.3.2 Problems view (`features/problems`, user-specs §15)
@@ -568,14 +607,14 @@ web/src/
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts
-{ v: 2, activeTab: string, tabs: Array<{ id, name?, context, namespaces: string[],
+{ v: 2, activeTab: string, tabs: Array<{ id, name?, context, fleet?: string[], namespaces: string[],
   primary: { kind: KindRef, filter?: string }, overrides?: Record<paneId, {namespaces}>,
   presets?: Record<kindKey, string>,                 // chosen preset per kind
   drafts?: Record<kindKey, { preset: string, root: LayoutNode }> }>,  // unsaved Tab tweaks
   theme?: 'light'|'dark'|'system',
-  visits?: Array<{ context, kind: KindRef, namespaces: string[], filter?, selected?: SelRef, at: number }> }
+  visits?: Array<{ context, fleet?: string[], kind: KindRef, namespaces: string[], filter?, selected?: SelRef, at: number }> }
 ```
-`visits` is the page history (user-specs US-5.9, `store/visits.ts`), most recent first, capped at 200, keyed by Context + kind + sorted namespaces. A recorder subscribed to the tabs store upserts the active Tab's page on every change, so the entry carries the latest filter and cursor row; reopening one calls `tabActions.restore` (pushing the back history) or opens a new Tab for another Context. Malformed entries are dropped on load. It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
+`visits` is the page history (user-specs US-5.9, `store/visits.ts`), most recent first, capped at 200, keyed by Contexts (the fleet members, or the Context) + kind + sorted namespaces. A saved `selected` without a `context` (older saves) takes the visit's. A `fleet` that is malformed, or whose first member isn't `context`, is dropped. A recorder subscribed to the tabs store upserts the active Tab's page on every change, so the entry carries the latest filter and cursor row; reopening one calls `tabActions.restore` (pushing the back history) or opens a new Tab for another Context. Malformed entries are dropped on load. It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
 
 ### 8.4.1 Layout rendering and edit mode (`features/layout`, user-specs §16)
 - `layout/tree.ts`: pure, tested operations on the proto `LayoutNode` tree: `split(id, dir)`, `remove(id)` (collapses single-child splits), `move(id, targetId, edge)`, `resize(path, delta)`, `setView`, `setSource`, `setColumns`, `effectiveSource(id)` (the default rule of §5.1), `validate` (mirror of the Go rules, so edit mode can show errors before Save), id generation.

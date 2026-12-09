@@ -1,5 +1,6 @@
 import { StreamStatus_Code, WatchEvent_Type, type WatchEvent } from '@/gen/ketui/v1/services_pb'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
+import { summaryKey } from '@/lib/k8s'
 
 /**
  * Status of one Pane's Watch stream, as shown in the pane header / status bar.
@@ -12,7 +13,7 @@ import type { Summary } from '@/gen/ketui/v1/types_pb'
 export type FeedStatus = 'connecting' | 'syncing' | 'synced' | 'reconnecting' | 'forbidden' | 'auth' | 'notfound' | 'error'
 
 export interface FeedState {
-  /** Current, displayed set of resources keyed by uid. */
+  /** Current, displayed set of resources keyed by `summaryKey`. */
   items: Map<string, Summary>
   /** Snapshot being rebuilt after a reconnect; swapped into `items` on SYNCED. */
   next: Map<string, Summary> | null
@@ -20,7 +21,7 @@ export interface FeedState {
   synced: boolean
   status: FeedStatus
   message: string
-  /** uid → time of last live change, for the row highlight. */
+  /** summaryKey → time of last live change, for the row highlight. */
   changed: Map<string, number>
   /** Bumped on every mutation; consumers memoise on it. */
   version: number
@@ -36,9 +37,6 @@ export function initialFeedState(): FeedState {
   return { items: new Map(), next: null, synced: false, status: 'connecting', message: '', changed: new Map(), version: 0 }
 }
 
-function uidOf(s: Summary): string {
-  return s.ref?.uid || `${s.ref?.namespace}/${s.ref?.name}`
-}
 
 /**
  * Applies one action to a feed. For speed with 10k+ rows this MUTATES `state`
@@ -66,14 +64,14 @@ export function feedReduce(state: FeedState, action: FeedAction): FeedState {
         case WatchEvent_Type.ADDED:
         case WatchEvent_Type.MODIFIED:
           for (const s of ev.summaries) {
-            const id = uidOf(s)
+            const id = summaryKey(s)
             target.set(id, s)
             if (live) state.changed.set(id, action.now)
           }
           break
         case WatchEvent_Type.DELETED:
           for (const s of ev.summaries) {
-            const id = uidOf(s)
+            const id = summaryKey(s)
             target.delete(id)
             state.changed.delete(id)
           }

@@ -6,7 +6,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { LEVEL, useScope } from '@/keys/keys'
 import { formatAge } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useActiveTab } from '@/store/tabs'
+import { tabContextLabel, tabContexts, useActiveTab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { openVisit, pageLabel, searchVisits, useVisits, visitActions, visitKey, visitOf, type Visit } from '@/store/visits'
 import { isProblems } from '@/features/problems/problems'
@@ -32,7 +32,7 @@ function Row({ v, current, otherContext, now }: { v: Visit; current: boolean; ot
         )}
       </div>
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">
-        {otherContext && <span className="mono shrink-0 rounded bg-bg-muted px-1 text-2xs text-fg-muted">{v.context}</span>}
+        {otherContext && <span className="mono shrink-0 rounded bg-bg-muted px-1 text-2xs text-fg-muted" title={v.fleet?.join(', ')}>{tabContextLabel(v)}</span>}
         <span className="mono min-w-0 truncate">{v.namespaces.length ? v.namespaces.join(', ') : 'all namespaces'}</span>
         {v.filter && (
           <span className="mono min-w-0 shrink truncate rounded border border-border px-1 text-2xs text-fg-muted" title="Filter">
@@ -151,7 +151,7 @@ export function HistoryPanel() {
                     <span className="flex w-4 justify-center self-start pt-0.5">
                       <PageIcon v={v} />
                     </span>
-                    <Row v={v} current={key === currentKey} otherContext={!!tab && v.context !== tab.context} now={now} />
+                    <Row v={v} current={key === currentKey} otherContext={!!tab && tabContexts(v).join('+') !== tabContexts(tab).join('+')} now={now} />
                     <CornerDownLeft className={cn('hidden group-data-[selected=true]:block')} />
                   </Command.Item>
                 )

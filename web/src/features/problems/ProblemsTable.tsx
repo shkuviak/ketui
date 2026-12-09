@@ -1,10 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { HealthDot } from '@/components/HealthDot'
 import { fuzzyIndices } from '@/lib/fuzzy'
 import { formatAge, tsToMs } from '@/lib/time'
+import { useAgeClock } from '@/lib/clock'
 import { cn } from '@/lib/utils'
 import type { SortSpec } from '@/store/tabs'
 import { problemId } from './problems'
@@ -45,14 +46,6 @@ function useWidth(ref: React.RefObject<HTMLElement | null>) {
   return w
 }
 
-function useNow(ms: number) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(t)
-  }, [ms])
-  return now
-}
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const idx = useMemo(() => (query ? new Set(fuzzyIndices(query, text)) : null), [query, text])
@@ -90,10 +83,89 @@ export interface ProblemsTableProps {
 }
 
 /** Virtualised Problems table (own component: features/table is a different design). */
+function cell(c: Col, r: Problem, filter: string) {
+  const ref = r.summary?.ref
+  const err = r.severity === Health.ERROR
+  switch (c.id) {
+    case 'severity':
+      return <HealthDot health={err ? 'error' : 'warning'} />
+    case 'kind':
+      return <KindBadge kind={ref?.kind?.kind ?? ''} />
+    case 'namespace':
+      return <span className="truncate text-fg-muted">{ref?.namespace || '—'}</span>
+    case 'name':
+      return (
+        <span className="mono truncate" title={ref?.namespace ? `${ref.namespace}/${ref.name}` : ref?.name}>
+          <Highlight text={ref?.name ?? ''} query={filter} />
+        </span>
+      )
+    case 'reason':
+      return <span className={cn('truncate font-medium', err ? 'text-error' : 'text-warning')}>{r.reason}</span>
+    case 'message':
+      return (
+        <span className={cn('truncate', r.message ? 'text-fg-muted' : 'text-fg-subtle')} title={r.message.length > 30 ? r.message : undefined}>
+          {r.message || '—'}
+        </span>
+      )
+    case 'since':
+      return <SinceCell ms={tsToMs(r.since)} />
+    case 'count':
+      return r.count > 1 ? <span className="tabular-nums text-fg-subtle">×{r.count.toLocaleString()}</span> : null
+  }
+  return null
+}
+
+
+function SinceCell({ ms }: { ms: number }) {
+  return (
+    <span className="tabular-nums text-fg-muted" title={ms ? new Date(ms).toLocaleString() : undefined}>
+      {formatAge(ms, useAgeClock())}
+    </span>
+  )
+}
+
+/** One Problems row, memoized: a cursor move re-renders the two rows whose selection changed. */
+const ProblemRow = memo(function ProblemRow(p: {
+  r: Problem
+  id: string
+  start: number
+  template: string
+  cols: Col[]
+  selected: boolean
+  focused: boolean
+  filter: string
+  onClick: (r: Problem) => void
+  onActivate: (r: Problem) => void
+}) {
+  const { r, selected } = p
+  return (
+    <div
+      role="row"
+      aria-selected={selected}
+      data-problem-id={p.id}
+      className={cn(
+        'absolute top-0 left-0 grid w-full cursor-default items-center gap-x-3 pr-3 pl-3 text-sm',
+        selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : 'hover:bg-row-hover',
+      )}
+      style={{ gridTemplateColumns: p.template, height: PROBLEM_ROW_HEIGHT, transform: `translateY(${p.start}px)` }}
+      onMouseDown={(e) => {
+        if (e.button === 0) p.onClick(r)
+      }}
+      onDoubleClick={() => p.onActivate(r)}
+    >
+      {selected && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', p.focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
+      {p.cols.map((c) => (
+        <div key={c.id} className={cn('flex min-w-0 items-center overflow-hidden', c.align === 'right' && 'justify-end')} role="gridcell">
+          {cell(c, r, p.filter)}
+        </div>
+      ))}
+    </div>
+  )
+})
+
 export const ProblemsTable = memo(function ProblemsTable(p: ProblemsTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const width = useWidth(scrollRef)
-  const now = useNow(5000)
   const cols = useMemo(() => COLS.filter((c) => (!c.minWidth || width >= c.minWidth) && (c.id !== 'namespace' || p.showNamespace)), [width, p.showNamespace])
   const template = cols.map((c) => c.track).join(' ')
 
@@ -103,48 +175,20 @@ export const ProblemsTable = memo(function ProblemsTable(p: ProblemsTableProps) 
     estimateSize: () => PROBLEM_ROW_HEIGHT,
     overscan: 12,
   })
-  const selIndex = useMemo(() => (p.selectedId ? p.rows.findIndex((r) => problemId(r) === p.selectedId) : -1), [p.rows, p.selectedId])
+  // Row ids and their index, built once per row set: moving the cursor is O(1).
+  const ids = useMemo(() => p.rows.map(problemId), [p.rows])
+  const indexOf = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids])
+  const selIndex = p.selectedId ? (indexOf.get(p.selectedId) ?? -1) : -1
+  // Stable row handlers (the parent's change every render), so unchanged rows skip re-rendering.
+  const handlers = useRef({ click: p.onRowClick, activate: p.onRowActivate })
+  useLayoutEffect(() => {
+    handlers.current = { click: p.onRowClick, activate: p.onRowActivate }
+  })
+  const onRowClick = useCallback((r: Problem) => handlers.current.click(r), [])
+  const onRowActivate = useCallback((r: Problem) => handlers.current.activate(r), [])
   useEffect(() => {
     if (selIndex >= 0) virt.scrollToIndex(selIndex, { align: 'auto' })
   }, [selIndex, virt])
-
-  const cell = (c: Col, r: Problem) => {
-    const ref = r.summary?.ref
-    const err = r.severity === Health.ERROR
-    switch (c.id) {
-      case 'severity':
-        return <HealthDot health={err ? 'error' : 'warning'} />
-      case 'kind':
-        return <KindBadge kind={ref?.kind?.kind ?? ''} />
-      case 'namespace':
-        return <span className="truncate text-fg-muted">{ref?.namespace || '—'}</span>
-      case 'name':
-        return (
-          <span className="mono truncate" title={ref?.namespace ? `${ref.namespace}/${ref.name}` : ref?.name}>
-            <Highlight text={ref?.name ?? ''} query={p.filter} />
-          </span>
-        )
-      case 'reason':
-        return <span className={cn('truncate font-medium', err ? 'text-error' : 'text-warning')}>{r.reason}</span>
-      case 'message':
-        return (
-          <span className={cn('truncate', r.message ? 'text-fg-muted' : 'text-fg-subtle')} title={r.message.length > 30 ? r.message : undefined}>
-            {r.message || '—'}
-          </span>
-        )
-      case 'since': {
-        const ms = tsToMs(r.since)
-        return (
-          <span className="tabular-nums text-fg-muted" title={ms ? new Date(ms).toLocaleString() : undefined}>
-            {formatAge(ms, now)}
-          </span>
-        )
-      }
-      case 'count':
-        return r.count > 1 ? <span className="tabular-nums text-fg-subtle">×{r.count.toLocaleString()}</span> : null
-    }
-    return null
-  }
 
   return (
     <div ref={scrollRef} className={cn('relative h-full overflow-auto', p.dimmed && 'opacity-60 saturate-50 transition-opacity')} role="grid" aria-rowcount={p.rows.length} aria-label="Problems">
@@ -177,31 +221,21 @@ export const ProblemsTable = memo(function ProblemsTable(p: ProblemsTableProps) 
         {virt.getVirtualItems().map((vi) => {
           const r = p.rows[vi.index]
           if (!r) return null
-          const id = problemId(r)
-          const selected = id === p.selectedId
+          const id = ids[vi.index]
           return (
-            <div
+            <ProblemRow
               key={id}
-              role="row"
-              aria-selected={selected}
-              data-problem-id={id}
-              className={cn(
-                'absolute top-0 left-0 grid w-full cursor-default items-center gap-x-3 pr-3 pl-3 text-sm',
-                selected ? (p.focused ? 'bg-row-selected-focus' : 'bg-row-selected') : 'hover:bg-row-hover',
-              )}
-              style={{ gridTemplateColumns: template, height: PROBLEM_ROW_HEIGHT, transform: `translateY(${vi.start}px)` }}
-              onMouseDown={(e) => {
-                if (e.button === 0) p.onRowClick(r)
-              }}
-              onDoubleClick={() => p.onRowActivate(r)}
-            >
-              {selected && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', p.focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
-              {cols.map((c) => (
-                <div key={c.id} className={cn('flex min-w-0 items-center overflow-hidden', c.align === 'right' && 'justify-end')} role="gridcell">
-                  {cell(c, r)}
-                </div>
-              ))}
-            </div>
+              r={r}
+              id={id}
+              start={vi.start}
+              template={template}
+              cols={cols}
+              selected={id === p.selectedId}
+              focused={p.focused}
+              filter={p.filter}
+              onClick={onRowClick}
+              onActivate={onRowActivate}
+            />
           )
         })}
       </div>

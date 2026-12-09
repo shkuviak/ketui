@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Monitor, Moon, Plus, ShieldAlert, Sun, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useCluster } from '@/store/cluster'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { Tip } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
 import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { closeTabWithConfirm } from './tabCommands'
+import { useTabContexts } from './useTabContexts'
 
 function scopeText(t: Tab) {
   if (!t.namespaces.length) return 'all ns'
@@ -16,11 +16,13 @@ function scopeText(t: Tab) {
 }
 
 function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean }) {
-  const ctx = useCluster((s) => s.contexts.find((c) => c.name === t.context))
+  const info = useTabContexts(t)
   const [editing, setEditing] = useState(false)
-  const prot = !!ctx?.protected
+  const prot = !!info?.protected
+  const state = info?.state
   const stateDot =
-    ctx?.state === ConnectionState.AUTH_ERROR ? 'bg-error' : ctx?.state === ConnectionState.DEGRADED ? 'bg-warning' : ctx?.state === ConnectionState.CONNECTING ? 'bg-progressing animate-pulse-soft' : null
+    state === ConnectionState.AUTH_ERROR ? 'bg-error' : state === ConnectionState.DEGRADED ? 'bg-warning' : state === ConnectionState.CONNECTING ? 'bg-progressing animate-pulse-soft' : null
+  const label = info?.label ?? t.context
   return (
     <div
       role="tab"
@@ -51,7 +53,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         <input
           autoFocus
           defaultValue={t.name ?? ''}
-          placeholder={t.context}
+          placeholder={label}
           className="mono h-5 w-32 rounded border border-accent bg-bg px-1 text-xs outline-none"
           onBlur={(e) => {
             tabActions.rename(t.id, e.target.value)
@@ -64,8 +66,10 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         />
       ) : (
         <>
-          <span className={cn('mono truncate font-medium', prot && 'text-protected')}>{t.name || t.context}</span>
-          <span className="truncate text-fg-subtle">{t.name ? `${t.context} · ${scopeText(t)}` : scopeText(t)}</span>
+          <span className={cn('mono truncate font-medium', prot && 'text-protected')} title={t.fleet ? t.fleet.join(', ') : undefined}>
+            {t.name || label}
+          </span>
+          <span className="truncate text-fg-subtle">{t.name ? `${label} · ${scopeText(t)}` : scopeText(t)}</span>
         </>
       )}
       {index < 9 && <span className="hidden shrink-0 text-2xs text-fg-subtle/70 group-hover:inline">⌥{index + 1}</span>}

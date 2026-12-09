@@ -6,7 +6,7 @@ import { parseState, serializeState } from './persist'
 const DEPLOY = { group: 'apps', version: 'v1', kind: 'Deployment' }
 const POD = { group: '', version: 'v1', kind: 'Pod' }
 const SVC = { group: '', version: 'v1', kind: 'Service' }
-const sel = (name: string, kind = POD, namespace = 'payments') => ({ uid: 'u-' + name, name, namespace, kind })
+const sel = (name: string, kind = POD, namespace = 'payments') => ({ context: 'staging', uid: 'u-' + name, name, namespace, kind })
 const tab = (): Tab => useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)!
 const visit = (p: Partial<Visit>): Visit => ({ context: 'staging', kind: POD, namespaces: ['payments'], at: 1, ...p })
 

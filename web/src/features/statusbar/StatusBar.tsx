@@ -12,6 +12,8 @@ import { isMock } from '@/api/client'
 import { selectionKey, useMarkedCount } from '@/features/table/selection'
 import { ProblemsBadge } from '@/features/problems/ProblemsBadge'
 import { PortForwardsBadge } from '@/features/portforward/PortForwardsBadge'
+import { useProtection } from '@/features/actions/protection'
+import { useTabContexts } from '@/features/tabs/useTabContexts'
 
 const statusText: Record<string, { label: string; cls: string; dot: string }> = {
   connecting: { label: 'connecting…', cls: 'text-fg-muted', dot: 'bg-unknown animate-pulse-soft' },
@@ -32,19 +34,21 @@ const EMPTY_KINDS: import('@/gen/ketui/v1/types_pb').Kind[] = []
 
 export function StatusBar() {
   const tab = useActiveTab()
-  const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab?.context))
+  const info = useTabContexts(tab)
   const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
   const st = usePaneStatus((s) => (tab ? s[tab.id] : undefined))
   const commands = useCommands((s) => s.commands)
   const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
-  if (!tab) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
-  const prot = !!ctx?.protected
+  const sel = tab ? (tab.selection[tab.focus] ?? tab.selection.primary) : undefined
+  // Actions apply in the selected resource's own Context.
+  const selReadOnly = useProtection(sel?.context ?? tab?.context ?? '').readOnly
+  if (!tab || !info) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
+  const prot = info.protected
   let s = statusText[st?.status ?? 'connecting']
-  if (ctx?.state === ConnectionState.DEGRADED) s = statusText.reconnecting
-  if (ctx?.state === ConnectionState.AUTH_ERROR) s = statusText.auth
-  const sel = tab.selection[tab.focus] ?? tab.selection.primary
-  const acts = actionsFor(sel?.kind, !!ctx?.readOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
-  const runnable = commandsFor(commands, sel?.kind, !!ctx?.readOnly).length
+  if (info.state === ConnectionState.DEGRADED) s = statusText.reconnecting
+  if (info.state === ConnectionState.AUTH_ERROR) s = statusText.auth
+  const acts = actionsFor(sel?.kind, selReadOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
+  const runnable = commandsFor(commands, sel?.kind, selReadOnly).length
   return (
     <div
       className={cn(
@@ -53,10 +57,10 @@ export function StatusBar() {
       )}
     >
       {prot && <span className="absolute bottom-0 left-0 h-6 w-[3px] bg-protected" />}
-      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')}>
+      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')} title={tab.fleet ? `Fleet: ${tab.fleet.join(', ')}` : undefined}>
         {prot && <ShieldAlert className="size-3.5" />}
-        {tab.context}
-        {ctx?.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs">read-only</span>}
+        {info.label}
+        {info.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs">read-only</span>}
       </span>
       <Sep />
       <span>

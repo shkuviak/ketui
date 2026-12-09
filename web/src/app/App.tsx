@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { installKeyListener, LEVEL, useKeys, useScope } from '@/keys/keys'
 import { startBackendMonitor, useCluster } from '@/store/cluster'
 import { applyLoadedTheme, loadState, startStateSaver } from '@/store/persist'
-import { newTabState, tabActions, useTabs } from '@/store/tabs'
+import { newTabState, tabActions, tabContextLabel, useTabs } from '@/store/tabs'
 import { resolvedDark, ui, useUi } from '@/store/ui'
 import { TabBar, Logo } from '@/features/tabs/TabBar'
 import { StatusBar } from '@/features/statusbar/StatusBar'
@@ -41,7 +41,10 @@ function useThemeClass() {
 
 /** Browser tab title: `KETUI - <context>` of the active Tab, so windows on different Contexts are told apart. */
 function useDocumentTitle() {
-  const context = useTabs((s) => s.tabs.find((t) => t.id === s.activeId)?.context)
+  const context = useTabs((s) => {
+    const t = s.tabs.find((x) => x.id === s.activeId)
+    return t ? tabContextLabel(t) : undefined
+  })
   useEffect(() => {
     document.title = context ? `KETUI - ${context}` : 'KETUI'
   }, [context])

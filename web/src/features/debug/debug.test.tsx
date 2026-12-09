@@ -94,7 +94,7 @@ describe('Debug containers (US-9.3)', () => {
 
   it('`b` on a Node starts a throwaway pod in the chosen namespace', async () => {
     await start()
-    act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { uid: '', name: 'staging-pool-a-7x2k', namespace: '', kind: NODE } }))
+    act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { context: tab().context, uid: '', name: 'staging-pool-a-7x2k', namespace: '', kind: NODE } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     const dialog = await openDialog()
     const ns = within(dialog).getByLabelText('Debug pod namespace') as HTMLInputElement
@@ -114,7 +114,7 @@ describe('Debug containers (US-9.3)', () => {
 
   it('a container that cannot start shows its reason and opens nothing', async () => {
     await start()
-    act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { uid: '', name: 'staging-pool-a-7x2k', namespace: '', kind: NODE } }))
+    act(() => tabActions.setPrimaryKind(tab().id, NODE, { select: { context: tab().context, uid: '', name: 'staging-pool-a-7x2k', namespace: '', kind: NODE } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     const dialog = await openDialog()
     fireEvent.change(within(dialog).getByLabelText('Debug image'), { target: { value: 'bad/image' } })

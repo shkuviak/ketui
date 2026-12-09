@@ -4,6 +4,8 @@ import { Health, type Problem, type Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { backoffDelay, errorCode, errorMessage, isAbort, sleep } from '@/api/errors'
 import type { FeedStatus } from '@/store/feedReducer'
+import { resourceKey } from '@/lib/k8s'
+import type { SelRef } from '@/store/tabs'
 
 export interface ProblemsState {
   problems: Problem[]
@@ -143,10 +145,11 @@ export function useProblems(context: string | null, namespaces: string[]): Probl
 }
 
 /** The Summary of a resource that has a Problem, from any live Problems stream. */
-export function findProblemSummary(uid: string | undefined): Summary | undefined {
-  if (!uid) return undefined
+export function findProblemSummary(sel: SelRef | undefined): Summary | undefined {
+  const key = resourceKey(sel)
+  if (!key) return undefined
   for (const e of cache.values()) {
-    const p = e.feed.state.problems.find((x) => x.summary?.ref?.uid === uid)
+    const p = e.feed.state.problems.find((x) => resourceKey(x.summary?.ref) === key)
     if (p?.summary) return p.summary
   }
   return undefined

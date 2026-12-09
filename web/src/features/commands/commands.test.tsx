@@ -34,14 +34,14 @@ describe('custom commands: helpers', () => {
 
   it('previews and quotes the command line', () => {
     const c = cmd({ command: 'flux', args: ['reconcile', '{{.FluxKind}}', '{{ .Name }}', '-n', '{{.Namespace}}', '--context', '{{.Context}}'] })
-    const argv = previewArgv(c, 'dev', { uid: '', name: 'apps', namespace: 'flux-system', kind: KS })
+    const argv = previewArgv(c, { context: 'dev', uid: '', name: 'apps', namespace: 'flux-system', kind: KS })
     expect(argv).toEqual(['flux', 'reconcile', 'kustomization', 'apps', '-n', 'flux-system', '--context', 'dev'])
     // Variables only the Backend knows stay as they are in the preview.
-    expect(previewArgv(cmd({ args: ['{{.Kubeconfig}}'] }), 'dev', { uid: '', name: 'a', namespace: '', kind: POD })).toEqual(['x', '{{.Kubeconfig}}'])
+    expect(previewArgv(cmd({ args: ['{{.Kubeconfig}}'] }), { context: 'dev', uid: '', name: 'a', namespace: '', kind: POD })).toEqual(['x', '{{.Kubeconfig}}'])
     // APIVersion, and a conditional argument dropped for a cluster-scoped kind.
     const trace = cmd({ command: 'flux', args: ['trace', '{{.Name}}', '--api-version', '{{.APIVersion}}', '{{if .Namespace}}--namespace={{.Namespace}}{{end}}', ''] })
-    expect(previewArgv(trace, 'dev', { uid: '', name: 'n1', namespace: '', kind: { group: '', version: 'v1', kind: 'Node' } })).toEqual(['flux', 'trace', 'n1', '--api-version', 'v1', ''])
-    expect(previewArgv(trace, 'dev', { uid: '', name: 'api', namespace: 'payments', kind: { group: 'apps', version: 'v1', kind: 'Deployment' } })).toEqual([
+    expect(previewArgv(trace, { context: 'dev', uid: '', name: 'n1', namespace: '', kind: { group: '', version: 'v1', kind: 'Node' } })).toEqual(['flux', 'trace', 'n1', '--api-version', 'v1', ''])
+    expect(previewArgv(trace, { context: 'dev', uid: '', name: 'api', namespace: 'payments', kind: { group: 'apps', version: 'v1', kind: 'Deployment' } })).toEqual([
       'flux', 'trace', 'api', '--api-version', 'apps/v1', '--namespace=payments', '',
     ])
     expect(shellQuote(['echo', 'a b', "it's", '', 'x=1'])).toBe(`echo 'a b' 'it'\\''s' '' x=1`)
@@ -92,7 +92,7 @@ async function openKustomization(context: string, name: string) {
   await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
   if (tab().context !== context) act(() => tabActions.setContext(tab().id, context, ['flux-system']))
   act(() => tabActions.setNamespaces(tab().id, ['flux-system']))
-  act(() => tabActions.setPrimaryKind(tab().id, KS, { select: { uid: '', name, namespace: 'flux-system', kind: KS } }))
+  act(() => tabActions.setPrimaryKind(tab().id, KS, { select: { context: tab().context, uid: '', name, namespace: 'flux-system', kind: KS } }))
   await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
 }
 
@@ -140,7 +140,7 @@ describe('custom commands: flow (US-7.8)', () => {
     await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
     if (tab().context !== 'staging') act(() => tabActions.setContext(tab().id, 'staging', ['payments']))
     act(() => tabActions.setNamespaces(tab().id, ['payments']))
-    act(() => tabActions.setPrimaryKind(tab().id, DEPLOY, { select: { uid: '', name: 'api', namespace: 'payments', kind: DEPLOY } }))
+    act(() => tabActions.setPrimaryKind(tab().id, DEPLOY, { select: { context: tab().context, uid: '', name: 'api', namespace: 'payments', kind: DEPLOY } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
     key('.')
     await screen.findByRole('listbox', { name: 'Commands' })

@@ -29,6 +29,7 @@ The backend is frontend-agnostic: the web UI comes first, and a terminal UI or a
 
 - **Linked panes**: select a resource and its related pods, events or volumes appear next to it. Selection chains from pane to pane.
 - **Tabs per cluster**: each tab is bound to one Context and one namespace scope, and tabs come back as you left them.
+- **Fleet tabs**: mark several Contexts with `Space` in the Context picker to see a kind across clusters in one table, with a Context column and each cluster's state. Bulk actions and custom commands then run on every marked resource, each in its own Context, with Protected and read-only rules applied per resource.
 - **Graph view**: a live, health-coloured graph of how a resource connects to the rest of the cluster.
 - **Command bar**: `Ctrl+K` fuzzy-searches kinds, resources, commands and Contexts. k9s-style `:pods payments` works too.
 - **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection and `kubectl explain`-style field docs), describe, scale, restart, delete, decoded Secrets, node cordon / drain, CronJob run-now / suspend, and throwaway debug containers on pods and nodes, without needing `kubectl`.

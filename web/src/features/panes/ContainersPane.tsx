@@ -9,7 +9,7 @@ import { selFromSummary } from '@/features/actions/navigate'
 import { ensureWritable, protectionOf } from '@/features/actions/protection'
 import { ui } from '@/store/ui'
 import { EmptyState } from './ResourcePane'
-import type { HealthName } from '@/lib/k8s'
+import { resourceKey, summaryKey, type HealthName } from '@/lib/k8s'
 
 function stateHealth(state: string, ready: boolean): HealthName {
   if (/CrashLoop|Err|OOM|BackOff|Failed/i.test(state)) return 'error'
@@ -42,7 +42,7 @@ export function ContainersPane({
 }) {
   const scope = `pane:${tab.id}:${paneKey}`
   const containers = useMemo(() => (pod?.detail.case === 'pod' ? pod.detail.value.containers : []), [pod])
-  const selName = tab.selection[paneKey]?.uid === pod?.ref?.uid ? tab.selection[paneKey]?.container : undefined
+  const selName = pod && resourceKey(tab.selection[paneKey]) === summaryKey(pod) ? tab.selection[paneKey]?.container : undefined
   const found = containers.findIndex((c) => c.name === selName)
   const cursor = found >= 0 ? found : Math.max(0, containers.findIndex((c) => !c.init))
   const cur = containers[clamp(cursor, 0, containers.length - 1)]
@@ -54,7 +54,7 @@ export function ContainersPane({
   useEffect(() => {
     if (!pod || !cur) return
     const sel = tab.selection[paneKey]
-    if (sel?.uid !== pod.ref?.uid || sel?.container !== cur.name) tabActions.select(tab.id, paneKey, { ...selFromSummary(pod), container: cur.name })
+    if (resourceKey(sel) !== summaryKey(pod) || sel?.container !== cur.name) tabActions.select(tab.id, paneKey, { ...selFromSummary(pod), container: cur.name })
   }, [pod, cur, tab.id, tab.selection, paneKey])
 
   const openLogs = (name: string) => {
@@ -62,10 +62,11 @@ export function ContainersPane({
     tabActions.openDock(tab.id, { type: 'logs', target: selFromSummary(pod), opts: { container: name } })
   }
   const openShell = (name: string) => {
-    if (!pod || !ensureWritable(tab.context)) return
+    if (!pod) return
     const target = selFromSummary(pod)
-    if (!protectionOf(tab.context).protected) tabActions.openDock(tab.id, { type: 'exec', target, opts: { container: name } })
-    else ui.dialog({ type: 'exec', tabId: tab.id, context: tab.context, target, containers: [name], chooseFirst: false })
+    if (!ensureWritable(target.context)) return
+    if (!protectionOf(target.context).protected) tabActions.openDock(tab.id, { type: 'exec', target, opts: { container: name } })
+    else ui.dialog({ type: 'exec', tabId: tab.id, target, containers: [name], chooseFirst: false })
   }
 
   useScope(scope, LEVEL.pane, focused && active)

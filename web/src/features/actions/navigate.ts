@@ -5,6 +5,7 @@ import { tabActions, useTabs, type SelRef } from '@/store/tabs'
 
 export function selFromSummary(s: Summary): SelRef {
   return {
+    context: s.ref?.context ?? '',
     uid: s.ref?.uid ?? '',
     name: s.ref?.name ?? '',
     namespace: s.ref?.namespace ?? '',
@@ -13,11 +14,11 @@ export function selFromSummary(s: Summary): SelRef {
 }
 
 export function selFromRef(r: ResourceRef): SelRef {
-  return { uid: r.uid, name: r.name, namespace: r.namespace, kind: toKindId(r.kind ?? { group: '', version: '', kind: '' }) }
+  return { context: r.context, uid: r.uid, name: r.name, namespace: r.namespace, kind: toKindId(r.kind ?? { group: '', version: '', kind: '' }) }
 }
 
-export function refFromSel(context: string, s: SelRef): ResourceRef {
-  return makeRef(context, s.kind, s.namespace, s.name, s.uid)
+export function refFromSel(s: SelRef): ResourceRef {
+  return makeRef(s.context, s.kind, s.namespace, s.name, s.uid)
 }
 
 /**

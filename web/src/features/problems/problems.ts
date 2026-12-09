@@ -37,7 +37,7 @@ export function openProblems(tabId: string) {
 /** Stable row id: one resource can have several event Problems (one per reason). */
 export function problemId(p: Problem): string {
   const r = p.summary?.ref
-  return `${r?.uid || `${kindKey(r?.kind)}/${r?.namespace}/${r?.name}`}|${p.reason}`
+  return `${r?.context}|${r?.uid || `${kindKey(r?.kind)}/${r?.namespace}/${r?.name}`}|${p.reason}`
 }
 
 export function problemSel(p: Problem): SelRef | undefined {

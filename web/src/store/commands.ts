@@ -55,7 +55,7 @@ export interface CommandRun {
   id: string
   commandId: string
   label: string
-  context: string
+  /** The resource it runs on; the run's Context is `target.context`. */
   target: SelRef
   /** The program and its rendered arguments (empty until the Backend started it). */
   argv: string[]
@@ -146,8 +146,8 @@ export interface RunOpts {
 }
 
 /** Starts a custom command on one resource. `confirmName` is the typed name in a Protected Context. */
-export function startRun(context: string, target: SelRef, cmd: Command, confirmName: string, opts: RunOpts): StartedRun {
-  return startStreamRun(context, target, { commandId: cmd.id, label: cmd.label }, (signal) => api().commands.runCommand({ ref: makeRef(context, target.kind, target.namespace, target.name, target.uid), commandId: cmd.id, confirmName }, { signal }), opts)
+export function startRun(target: SelRef, cmd: Command, confirmName: string, opts: RunOpts): StartedRun {
+  return startStreamRun(target, { commandId: cmd.id, label: cmd.label }, (signal) => api().commands.runCommand({ ref: makeRef(target.context, target.kind, target.namespace, target.name, target.uid), commandId: cmd.id, confirmName }, { signal }), opts)
 }
 
 /**
@@ -155,7 +155,6 @@ export function startRun(context: string, target: SelRef, cmd: Command, confirmN
  * reports the same way (a Node drain).
  */
 export function startStreamRun(
-  context: string,
   target: SelRef,
   meta: { commandId: string; label: string },
   open: (signal: AbortSignal) => AsyncIterable<RunCommandEvent>,
@@ -169,7 +168,6 @@ export function startStreamRun(
     id,
     commandId: cmd.id,
     label: cmd.label,
-    context,
     target,
     argv: [],
     output: [],

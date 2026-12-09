@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import type { Command } from '@/gen/ketui/v1/commands_pb'
-import { ensureWritable, protectionOf, bulkConfirmName } from '@/features/actions/protection'
+import { bulkConfirmName, protectionOfTargets, writableTargets } from '@/features/actions/protection'
 import { BULK_CONCURRENCY, runBulk, type BulkResult } from '@/features/actions/bulk'
 import { showBulkToast } from '@/features/actions/bulkToast'
 import { commandApplies, limiter, startRun, type CommandRun } from '@/store/commands'
@@ -40,7 +40,8 @@ const FLUX_NOUN: Record<string, string> = {
  * A preview of the command line for one resource (client-side, for the menu and the dialog).
  * The Backend renders the real one; variables the Frontend can't know (Kubeconfig) stay as is.
  */
-export function previewArgv(cmd: Command, context: string, t: SelRef): string[] {
+export function previewArgv(cmd: Command, t: SelRef): string[] {
+  const context = t.context
   const kind = useCluster.getState().kinds[context]?.find((k) => k.group === t.kind.group && k.kind === t.kind.kind)
   const vars: Record<string, string> = {
     Name: t.name,
@@ -69,16 +70,22 @@ export function lastLine(r: CommandRun): string {
 }
 
 /** Whether running needs a dialog: the command asks for it, or it mutates in a Protected Context. */
-export function needsConfirmation(cmd: Command, context: string): boolean {
-  return cmd.confirm || (cmd.mutating && protectionOf(context).protected)
+export function needsConfirmation(cmd: Command, targets: readonly SelRef[]): boolean {
+  return cmd.confirm || (cmd.mutating && protectionOfTargets(targets).protected)
 }
 
 /**
  * Entry point (run menu, Command Bar): checks the command can run, asks for confirmation when
  * needed, then runs it on every target it applies to.
  */
-export function requestRun(tabId: string, context: string, cmd: Command, targets: SelRef[]) {
-  if (cmd.mutating && !ensureWritable(context)) return
+export function requestRun(tabId: string, cmd: Command, all: SelRef[]) {
+  let targets = all
+  if (cmd.mutating) {
+    const { writable, readOnly } = writableTargets(all)
+    if (!writable.length) return
+    if (readOnly.length) toast(`Skipped ${plural(readOnly.length, 'resource')} in read-only Contexts`)
+    targets = writable
+  }
   if (!cmd.available) {
     toast.error(`Can't run ${cmd.label}`, { description: cmd.unavailableReason })
     return
@@ -90,11 +97,11 @@ export function requestRun(tabId: string, context: string, cmd: Command, targets
     return
   }
   if (skipped) toast(`Skipped ${plural(skipped, 'resource')} ${cmd.label} doesn't apply to`)
-  if (needsConfirmation(cmd, context)) {
-    ui.dialog({ type: 'run-command', tabId, context, command: cmd, targets: yes })
+  if (needsConfirmation(cmd, yes)) {
+    ui.dialog({ type: 'run-command', tabId, command: cmd, targets: yes })
     return
   }
-  executeRun(tabId, context, cmd, yes, [])
+  executeRun(tabId, cmd, yes, [])
 }
 
 /**
@@ -102,13 +109,12 @@ export function requestRun(tabId: string, context: string, cmd: Command, targets
  * Context; for several targets each request carries its own name (the batch was confirmed with
  * a phrase), like bulk mutations.
  */
-export function executeRun(tabId: string, context: string, cmd: Command, targets: SelRef[], confirmNames: string[]) {
-  const p = protectionOf(context)
-  const confirm = (t: SelRef, i: number) => (cmd.mutating ? (confirmNames[i] ?? bulkConfirmName(p, t.name)) : '')
+export function executeRun(tabId: string, cmd: Command, targets: SelRef[], confirmNames: string[]) {
+  const confirm = (t: SelRef, i: number) => (cmd.mutating ? (confirmNames[i] ?? bulkConfirmName(t)) : '')
   const inDock = cmd.output !== 'toast'
   // Several resources: at most BULK_CONCURRENCY programs at a time, the others wait (queued).
   const acquire = targets.length > 1 ? limiter(BULK_CONCURRENCY) : undefined
-  const runs = targets.map((t, i) => ({ t, run: startRun(context, t, cmd, confirm(t, i), { inDock, acquire }) }))
+  const runs = targets.map((t, i) => ({ t, run: startRun(t, cmd, confirm(t, i), { inDock, acquire }) }))
   if (inDock) showInDock(tabId, cmd, targets, runs.map((r) => r.run.id))
   void reportRuns(cmd, runs)
 }
@@ -121,7 +127,7 @@ export interface RunMeta {
 
 export function showInDock(tabId: string, cmd: RunMeta, targets: SelRef[], ids: string[]) {
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  const key = (ts: SelRef[]) => ts.map((t) => `${t.kind.group}/${t.kind.kind}/${t.namespace}/${t.name}`).join('|')
+  const key = (ts: SelRef[]) => ts.map((t) => `${t.context}/${t.kind.group}/${t.kind.kind}/${t.namespace}/${t.name}`).join('|')
   // Re-running on the same resources replaces the output in the same pane.
   const same = tab?.dock.panes.find((p) => p.type === 'command' && p.opts.commandId === cmd.id && key([p.target, ...(p.opts.refs ?? [])]) === key(targets))
   if (same) {

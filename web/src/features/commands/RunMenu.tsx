@@ -6,7 +6,8 @@ import { Kbd } from '@/components/ui/kbd'
 import { useKeys, type BindingSpec } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { commandsForAny, useCommands } from '@/store/commands'
-import { useCluster } from '@/store/cluster'
+import { useProtectionOfTargets } from '@/features/actions/protection'
+import { ContextsSummary } from '@/features/dialogs/parts'
 import { ui, useUi, type Overlay } from '@/store/ui'
 import { previewArgv, requestRun, shellQuote } from './run'
 
@@ -24,7 +25,8 @@ export function RunMenu() {
 
 function RunMenuBody({ o }: { o: Extract<Overlay, { type: 'run-menu' }> }) {
   const all = useCommands((s) => s.commands)
-  const readOnly = useCluster((s) => !!s.contexts.find((c) => c.name === o.context)?.readOnly)
+  // Mutating commands are hidden only when every target's Context is read-only.
+  const { readOnly } = useProtectionOfTargets(o.targets)
   const cmds = commandsForAny(
     all,
     o.targets.map((t) => t.kind),
@@ -34,7 +36,7 @@ function RunMenuBody({ o }: { o: Extract<Overlay, { type: 'run-menu' }> }) {
   const run = (c: Command | undefined) => {
     if (!c || !c.available) return
     ui.close()
-    requestRun(o.tabId, o.context, c, o.targets)
+    requestRun(o.tabId, c, o.targets)
   }
   const move = (d: number) => {
     if (cmds.length) setCur((i) => (i + d + cmds.length) % cmds.length)
@@ -57,7 +59,9 @@ function RunMenuBody({ o }: { o: Extract<Overlay, { type: 'run-menu' }> }) {
         <span className="text-fg-muted">Run on</span>
         <span className="mono truncate font-medium">{title}</span>
         {o.targets.length === 1 && first.namespace && <span className="truncate text-fg-subtle">({first.namespace})</span>}
-        <span className="ml-auto shrink-0 text-2xs text-fg-subtle">{o.context}</span>
+        <span className="ml-auto shrink-0 text-2xs">
+          <ContextsSummary targets={o.targets} />
+        </span>
       </div>
       {cmds.length === 0 ? (
         <div className="px-4 py-6 text-center text-sm text-fg-muted" data-testid="run-menu-empty">
@@ -83,7 +87,7 @@ function RunMenuBody({ o }: { o: Extract<Overlay, { type: 'run-menu' }> }) {
               <span className="flex w-5 justify-center">{c.key ? <Kbd>{c.key}</Kbd> : null}</span>
               <span className="w-36 shrink-0 truncate">{c.label}</span>
               <span className="mono min-w-0 flex-1 truncate text-xs text-fg-subtle">
-                {c.available ? shellQuote(previewArgv(c, o.context, first)) : c.unavailableReason}
+                {c.available ? shellQuote(previewArgv(c, first)) : c.unavailableReason}
               </span>
               {c.mutating && <span className="shrink-0 text-2xs text-fg-subtle">mutating</span>}
             </li>

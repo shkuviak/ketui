@@ -8,7 +8,8 @@ function s(uid: string, status = 'Running'): Summary {
   return create(SummarySchema, { ref: { context: 'c', name: uid, namespace: 'ns', uid, kind: { group: '', version: 'v1', kind: 'Pod' } }, status })
 }
 const ev = (type: WatchEvent_Type, ...summaries: Summary[]) => ({ type: 'event' as const, event: create(WatchEventSchema, { type, summaries }), now: 1000 })
-const names = (st: FeedState) => [...st.items.keys()].sort()
+// Items are keyed by `summaryKey` (`<context>|<uid>`); the fixtures all live in Context `c`.
+const names = (st: FeedState) => [...st.items.keys()].map((k) => k.replace(/^c\|/, '')).sort()
 
 describe('feedReduce', () => {
   it('builds the snapshot, then SYNCED marks it complete', () => {
@@ -35,8 +36,8 @@ describe('feedReduce', () => {
     feedReduce(st, ev(WatchEvent_Type.ADDED, s('d')))
     feedReduce(st, ev(WatchEvent_Type.DELETED, s('b')))
     expect(names(st)).toEqual(['a', 'd'])
-    expect(st.items.get('a')?.status).toBe('CrashLoopBackOff')
-    expect([...st.changed.keys()].sort()).toEqual(['a', 'd'])
+    expect(st.items.get('c|a')?.status).toBe('CrashLoopBackOff')
+    expect([...st.changed.keys()].sort()).toEqual(['c|a', 'c|d'])
     expect(st.version).toBeGreaterThan(v)
   })
 

@@ -25,7 +25,7 @@ function portText(p: ForwardPort, service: boolean): string {
  * port (same number, or +8000 below 1024; 0 = any free port), and Enter starts it.
  */
 export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port-forward' }> }) {
-  const p = useProtection(d.context)
+  const p = useProtection(d.target.context)
   const service = d.target.kind.group === '' && d.target.kind.kind === 'Service'
   const ports = d.check.ports
   const firstTCP = Math.max(0, ports.findIndex(isTCP))
@@ -65,7 +65,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
   const submit = async () => {
     if (!ok || !remoteSpec) return
     setBusy(true)
-    const pf = await startPortForward(d.context, d.target, remoteSpec, localN, confirmNameFor(p, typed))
+    const pf = await startPortForward(d.target, remoteSpec, localN, confirmNameFor(p, typed))
     setBusy(false)
     if (pf) ui.dialog(null)
   }
@@ -95,7 +95,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
           </>
         }
       />
-      <Target t={d.target} context={d.context} p={p} />
+      <Target t={d.target} p={p} />
       <div className="mx-4 mt-3">
         <div className="mb-1.5 text-2xs font-medium tracking-wide text-fg-subtle uppercase">{service ? 'Service port' : 'Container port'}</div>
         {ports.length ? (

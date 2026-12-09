@@ -7,9 +7,9 @@ import { tabActions, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 
 /** Calls `ResourceService.CheckExec`; a transport error becomes a not-allowed answer. */
-export async function checkExec(context: string, target: SelRef, container = '', signal?: AbortSignal): Promise<Pick<CheckExecResponse, 'allowed' | 'reason' | 'needsConfirmation' | 'containers'>> {
+export async function checkExec(target: SelRef, container = '', signal?: AbortSignal): Promise<Pick<CheckExecResponse, 'allowed' | 'reason' | 'needsConfirmation' | 'containers'>> {
   try {
-    return await api().resources.checkExec({ ref: refFromSel(context, target), container }, { signal })
+    return await api().resources.checkExec({ ref: refFromSel(target), container }, { signal })
   } catch (e) {
     return { allowed: false, reason: errorMessage(e), needsConfirmation: false, containers: [] }
   }
@@ -21,7 +21,7 @@ export async function checkExec(context: string, target: SelRef, container = '',
  * then opens the terminal (which connects the WebSocket).
  */
 export async function startShell(tab: Tab, target: SelRef, choose: boolean, fallbackContainers: string[]): Promise<void> {
-  const res = await checkExec(tab.context, target)
+  const res = await checkExec(target)
   if (!res.allowed) {
     toast.error(`Cannot open a shell in ${target.name}`, { description: res.reason || 'exec is not allowed' })
     return
@@ -31,5 +31,5 @@ export async function startShell(tab: Tab, target: SelRef, choose: boolean, fall
     tabActions.openDock(tab.id, { type: 'exec', target, opts: { container: containers[0] ?? '' } })
     return
   }
-  ui.dialog({ type: 'exec', tabId: tab.id, context: tab.context, target, containers, chooseFirst: choose })
+  ui.dialog({ type: 'exec', tabId: tab.id, target, containers, chooseFirst: choose })
 }

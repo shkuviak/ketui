@@ -3,8 +3,8 @@ import { isPod, NODE, sameKind } from '@/lib/k8s'
 import { wantsGenericStatus } from './fit'
 
 /**
- * Column keys as stored in a Layout (`LayoutPane.columns`, `LayoutSort.column`): `name`, `kind`,
- * `namespace`, `status`, the kind's Column keys, `age`, `cpu`, `mem`. Table column / sort ids
+ * Column keys as stored in a Layout (`LayoutPane.columns`, `LayoutSort.column`): `name`, `context`
+ * (fleet Tabs), `kind`, `namespace`, `status`, the kind's Column keys, `age`, `cpu`, `mem`. Table column / sort ids
  * differ for kind columns (`f:<key>`) and the generic age (`created`).
  */
 export function columnKeyOf(tableId: string): string {
@@ -15,7 +15,7 @@ export function columnKeyOf(tableId: string): string {
 
 /** Table sort id of a Layout column key, for a kind's columns. */
 export function tableIdOf(key: string, columns: Column[]): string {
-  if (['name', 'kind', 'namespace', 'cpu', 'mem'].includes(key)) return key
+  if (['name', 'kind', 'namespace', 'context', 'cpu', 'mem'].includes(key)) return key
   if (columns.some((c) => c.key === key)) return `f:${key}`
   if (key === 'age') return 'created'
   return key

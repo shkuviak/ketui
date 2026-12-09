@@ -5,12 +5,12 @@ import { errorMessage } from '@/api/errors'
 import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
-import { tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
+import { sameSel, tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { findSummaryInFeeds } from '@/store/feed'
 import { refFromSel, selFromRef, selFromSummary } from './navigate'
 import { startShell } from '@/features/terminal/preflight'
-import { askConfirmName, bulkConfirmName, ensureWritable, protectionOf } from './protection'
+import { askConfirmName, bulkConfirmName, ensureWritable, writableTargets } from './protection'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
 import { runBulk, type BulkItemState, type BulkResult } from './bulk'
 import { showBulkToast } from './bulkToast'
@@ -89,7 +89,7 @@ function openDock(tab: Tab, type: DockKind, target: SelRef, opts: DockOpts = {})
 export function runAction(id: ActionId, tab: Tab, summary: Summary) {
   const target = selFromSummary(summary)
   const def = ACTIONS.find((a) => a.id === id)
-  if (def?.mutating && !ensureWritable(tab.context)) return
+  if (def?.mutating && !ensureWritable(target.context)) return
   switch (id) {
     case 'decode':
       openDock(tab, 'yaml', target, { decode: true })
@@ -101,7 +101,7 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
       return
     case 'graph': {
       const existing = tab.dock.panes.find((p) => p.type === 'graph')
-      if (existing && existing.target.uid === target.uid) {
+      if (existing && sameSel(existing.target, target)) {
         tabActions.closeDock(tab.id, existing.id)
         return
       }
@@ -110,7 +110,7 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     }
     case 'logs':
       if (isPod(target.kind)) openDock(tab, 'logs', target, { container: '' })
-      else void openWorkloadLogs(tab.id, tab.context, target)
+      else void openWorkloadLogs(tab.id, target)
       return
     case 'shell':
     case 'shell-choose': {
@@ -121,44 +121,44 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     case 'debug': {
       const containers = summary.detail.case === 'pod' ? summary.detail.value.containers.filter((c) => !c.init).map((c) => c.name) : []
       const namespace = tab.namespaces.length === 1 ? tab.namespaces[0] : 'default'
-      ui.dialog({ type: 'debug', tabId: tab.id, context: tab.context, target, containers, namespace })
+      ui.dialog({ type: 'debug', tabId: tab.id, target, containers, namespace })
       return
     }
     case 'scale': {
       const current = summary.detail.case === 'workload' ? summary.detail.value.desired : 0
-      ui.dialog({ type: 'scale', tabId: tab.id, context: tab.context, target, current })
+      ui.dialog({ type: 'scale', tabId: tab.id, target, current })
       return
     }
     case 'restart':
-      ui.dialog({ type: 'restart', tabId: tab.id, context: tab.context, target })
+      ui.dialog({ type: 'restart', tabId: tab.id, target })
       return
     case 'port-forward':
       void beginPortForward(tab, target)
       return
     case 'cordon': {
       // Toggles read the live state: the row may not have re-rendered since the last toggle.
-      const live = findSummaryInFeeds(target.uid) ?? summary
+      const live = findSummaryInFeeds(target) ?? summary
       const cordoned = live.detail.case === 'node' && live.detail.value.unschedulable
-      void requestCordon(tab.id, tab.context, target, !cordoned)
+      void requestCordon(tab.id, target, !cordoned)
       return
     }
     case 'drain':
-      ui.dialog({ type: 'drain', tabId: tab.id, context: tab.context, targets: [target] })
+      ui.dialog({ type: 'drain', tabId: tab.id, targets: [target] })
       return
     case 'trigger':
-      void requestTrigger(tab.id, tab.context, target)
+      void requestTrigger(tab.id, target)
       return
     case 'suspend':
-      void requestSuspend(tab.id, tab.context, target, (findSummaryInFeeds(target.uid) ?? summary).fields['suspend'] !== 'true')
+      void requestSuspend(tab.id, target, (findSummaryInFeeds(target) ?? summary).fields['suspend'] !== 'true')
       return
     case 'delete':
-      ui.dialog({ type: 'delete', tabId: tab.id, context: tab.context, target })
+      ui.dialog({ type: 'delete', tabId: tab.id, target })
       return
     case 'copy-name':
       void copyText(target.name).then((ok) => (ok ? toast.success(`Copied ${target.name}`) : toast.error('Clipboard unavailable')))
       return
     case 'copy-ref': {
-      const text = kubectlRef(useCluster.getState().kinds[tab.context] ?? [], refFromSel(tab.context, target))
+      const text = kubectlRef(useCluster.getState().kinds[target.context] ?? [], refFromSel(target))
       void copyText(text).then((ok) => (ok ? toast.success('Copied kubectl reference', { description: text }) : toast.error('Clipboard unavailable')))
       return
     }
@@ -171,20 +171,20 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
  * Cordon / uncordon one Node (US-7.9): no dialog (it's undone with the same key), except the
  * type-the-name confirmation in a Protected Context. The toast offers Undo.
  */
-export async function requestCordon(tabId: string, context: string, target: SelRef, cordon: boolean) {
+export async function requestCordon(tabId: string, target: SelRef, cordon: boolean) {
   const verb = cordon ? 'cordon' : 'uncordon'
-  const confirmName = await askConfirmName(tabId, context, target, verb)
+  const confirmName = await askConfirmName(tabId, target, verb)
   if (confirmName === null) return
-  await doCordon(context, target, cordon, confirmName)
+  await doCordon(target, cordon, confirmName)
 }
 
-export async function doCordon(context: string, target: SelRef, cordon: boolean, confirmName: string) {
+export async function doCordon(target: SelRef, cordon: boolean, confirmName: string) {
   try {
-    const res = await api().nodes.cordon({ ref: refFromSel(context, target), unschedulable: cordon, confirmName })
+    const res = await api().nodes.cordon({ ref: refFromSel(target), unschedulable: cordon, confirmName })
     const what = `${cordon ? 'Cordoned' : 'Uncordoned'} ${target.name}`
     const description = !res.changed ? `It already was ${cordon ? 'unschedulable' : 'schedulable'}.` : cordon ? 'No new pods are scheduled on it.' : 'Pods can be scheduled on it again.'
     // Undo needs no new confirmation in a Protected Context: it reuses the name just typed.
-    toast.success(what, { description, action: res.changed ? { label: 'Undo', onClick: () => void doCordon(context, target, !cordon, confirmName) } : undefined })
+    toast.success(what, { description, action: res.changed ? { label: 'Undo', onClick: () => void doCordon(target, !cordon, confirmName) } : undefined })
     return true
   } catch (e) {
     toast.error(`${cordon ? 'Cordon' : 'Uncordon'} ${target.name} failed`, { description: errorMessage(e) })
@@ -196,11 +196,11 @@ export async function doCordon(context: string, target: SelRef, cordon: boolean,
  * Run a CronJob now (US-7.11): no dialog (nothing is overwritten, the Job can be deleted), except
  * the type-the-name confirmation in a Protected Context. The toast opens the new Job's logs.
  */
-export async function requestTrigger(tabId: string, context: string, target: SelRef) {
-  const confirmName = await askConfirmName(tabId, context, target, 'run')
+export async function requestTrigger(tabId: string, target: SelRef) {
+  const confirmName = await askConfirmName(tabId, target, 'run')
   if (confirmName === null) return
   try {
-    const res = await api().cronJobs.trigger({ ref: refFromSel(context, target), confirmName })
+    const res = await api().cronJobs.trigger({ ref: refFromSel(target), confirmName })
     const job = selFromRef(res.job!)
     toast.success(`Started job/${job.name}`, {
       description: `From cronjob/${target.name}.`,
@@ -214,19 +214,19 @@ export async function requestTrigger(tabId: string, context: string, target: Sel
 }
 
 /** Suspend / resume a CronJob (US-7.11), toggled with one key like cordon; the toast offers Undo. */
-export async function requestSuspend(tabId: string, context: string, target: SelRef, suspend: boolean) {
-  const confirmName = await askConfirmName(tabId, context, target, suspend ? 'suspend' : 'resume')
+export async function requestSuspend(tabId: string, target: SelRef, suspend: boolean) {
+  const confirmName = await askConfirmName(tabId, target, suspend ? 'suspend' : 'resume')
   if (confirmName === null) return
-  await doSuspend(context, target, suspend, confirmName)
+  await doSuspend(target, suspend, confirmName)
 }
 
-export async function doSuspend(context: string, target: SelRef, suspend: boolean, confirmName: string) {
+export async function doSuspend(target: SelRef, suspend: boolean, confirmName: string) {
   try {
-    const res = await api().cronJobs.suspend({ ref: refFromSel(context, target), suspend, confirmName })
+    const res = await api().cronJobs.suspend({ ref: refFromSel(target), suspend, confirmName })
     const description = !res.changed ? `It already was ${suspend ? 'suspended' : 'running on schedule'}.` : suspend ? 'No new Jobs are scheduled; running ones go on.' : 'Jobs are scheduled again.'
     toast.success(`${suspend ? 'Suspended' : 'Resumed'} ${target.name}`, {
       description,
-      action: res.changed ? { label: 'Undo', onClick: () => void doSuspend(context, target, !suspend, confirmName) } : undefined,
+      action: res.changed ? { label: 'Undo', onClick: () => void doSuspend(target, !suspend, confirmName) } : undefined,
     })
     return true
   } catch (e) {
@@ -239,9 +239,9 @@ function label(t: SelRef) {
   return `${t.kind.kind.toLowerCase()}/${t.name}`
 }
 
-export async function doDelete(context: string, target: SelRef, confirmName: string) {
+export async function doDelete(target: SelRef, confirmName: string) {
   try {
-    await api().resources.delete({ ref: refFromSel(context, target), confirmName })
+    await api().resources.delete({ ref: refFromSel(target), confirmName })
     toast.success(`Deleted ${label(target)}`, { description: target.namespace ? `in ${target.namespace}` : undefined })
     return true
   } catch (e) {
@@ -250,9 +250,9 @@ export async function doDelete(context: string, target: SelRef, confirmName: str
   }
 }
 
-export async function doScale(context: string, target: SelRef, replicas: number, confirmName: string) {
+export async function doScale(target: SelRef, replicas: number, confirmName: string) {
   try {
-    await api().resources.scale({ ref: refFromSel(context, target), replicas, confirmName })
+    await api().resources.scale({ ref: refFromSel(target), replicas, confirmName })
     toast.success(`Scaled ${label(target)} to ${replicas}`)
     return true
   } catch (e) {
@@ -261,9 +261,9 @@ export async function doScale(context: string, target: SelRef, replicas: number,
   }
 }
 
-export async function doRestart(context: string, target: SelRef, confirmName: string) {
+export async function doRestart(target: SelRef, confirmName: string) {
   try {
-    await api().resources.restart({ ref: refFromSel(context, target), confirmName })
+    await api().resources.restart({ ref: refFromSel(target), confirmName })
     toast.success(`Restarting ${label(target)}`, { description: 'Progress shows in the row status.' })
     return true
   } catch (e) {
@@ -289,11 +289,24 @@ function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-/** Runs a bulk action on the marked rows of a Pane. */
-export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
-  const sels = items.map(selFromSummary)
+/**
+ * Runs a bulk action on the marked rows of a Pane. The rows may come from several Contexts (a
+ * fleet Tab): each request goes to its row's Context, and a mutation skips the rows of read-only
+ * Contexts.
+ */
+export function runBulkAction(id: ActionId, tab: Tab, marked: Summary[]) {
   const def = ACTIONS.find((a) => a.id === id)
-  if (def?.mutating && !ensureWritable(tab.context)) return
+  let items = marked
+  if (def?.mutating) {
+    const { writable, readOnly } = writableTargets(marked.map(selFromSummary))
+    if (!writable.length) return
+    if (readOnly.length) {
+      const ro = new Set(readOnly.map((t) => t.context))
+      items = marked.filter((s) => !ro.has(s.ref?.context ?? ''))
+      toast(`Skipped ${plural(readOnly.length, 'resource')} in read-only Contexts`, { description: [...ro].join(', ') })
+    }
+  }
+  const sels = items.map(selFromSummary)
   const split = (ok: (k: KindId) => boolean) => {
     const yes: Summary[] = []
     const no: SelRef[] = []
@@ -302,7 +315,7 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
   }
   switch (id) {
     case 'delete':
-      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: 'delete', targets: sels.map((sel) => ({ sel })), skipped: [] })
+      ui.dialog({ type: 'bulk', tabId: tab.id, action: 'delete', targets: sels.map((sel) => ({ sel })), skipped: [] })
       return
     case 'restart':
     case 'scale': {
@@ -314,7 +327,7 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
         return
       }
       const targets: BulkTarget[] = yes.map((s) => ({ sel: selFromSummary(s), replicas: s.detail.case === 'workload' ? s.detail.value.desired : undefined }))
-      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: id, targets, skipped: no })
+      ui.dialog({ type: 'bulk', tabId: tab.id, action: id, targets, skipped: no })
       return
     }
     case 'cordon':
@@ -327,12 +340,12 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
       const nodes = yes.map(selFromSummary)
       if (id === 'drain') {
         if (no.length) toast(`Skipped ${plural(no.length, 'resource')} that aren't Nodes`)
-        ui.dialog({ type: 'drain', tabId: tab.id, context: tab.context, targets: nodes })
+        ui.dialog({ type: 'drain', tabId: tab.id, targets: nodes })
         return
       }
       // Cordon them all, unless they all are cordoned already: then uncordon them.
       const allCordoned = yes.every((s) => s.detail.case === 'node' && s.detail.value.unschedulable)
-      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: allCordoned ? 'uncordon' : 'cordon', targets: nodes.map((sel) => ({ sel })), skipped: no })
+      ui.dialog({ type: 'bulk', tabId: tab.id, action: allCordoned ? 'uncordon' : 'cordon', targets: nodes.map((sel) => ({ sel })), skipped: no })
       return
     }
     case 'logs': {
@@ -352,8 +365,8 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
       return
     }
     case 'copy-ref': {
-      const kinds = useCluster.getState().kinds[tab.context] ?? []
-      const text = sels.map((s) => kubectlRef(kinds, refFromSel(tab.context, s))).join('\n')
+      const kinds = useCluster.getState().kinds
+      const text = sels.map((s) => kubectlRef(kinds[s.context] ?? [], refFromSel(s))).join('\n')
       void copyText(text).then((ok) => (ok ? toast.success(`Copied ${plural(sels.length, 'kubectl reference')}`) : toast.error('Clipboard unavailable')))
       return
     }
@@ -366,24 +379,22 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
 const DONE: Record<BulkMutation, string> = { delete: 'Deleted', restart: 'Restarted', scale: 'Scaled', cordon: 'Cordoned', uncordon: 'Uncordoned' }
 
 /**
- * Executes a confirmed bulk mutation, ≤ 4 requests at a time. In a Protected
- * Context each request carries its own resource name as `confirm_name` (the
- * user confirmed the whole batch with the `delete 5` phrase). Partial failures
- * never abort the rest; a summary toast follows.
+ * Executes a confirmed bulk mutation, ≤ 4 requests at a time, each in its target's Context. A
+ * target in a Protected Context carries its own name as `confirm_name` (the user confirmed the
+ * whole batch with the `delete 5` phrase). Partial failures never abort the rest; a summary toast
+ * follows.
  */
 export async function executeBulk(
-  context: string,
   action: BulkMutation,
   targets: BulkTarget[],
   opts: { replicas?: number; onItem?: (index: number, state: BulkItemState, error?: string) => void; skipped?: number } = {},
 ): Promise<BulkResult<SelRef>[]> {
-  const p = protectionOf(context)
   const resources = api().resources
   const results = await runBulk(
     targets.map((t) => t.sel),
     (sel) => {
-      const ref = refFromSel(context, sel)
-      const confirmName = bulkConfirmName(p, sel.name)
+      const ref = refFromSel(sel)
+      const confirmName = bulkConfirmName(sel)
       if (action === 'delete') return resources.delete({ ref, confirmName })
       if (action === 'restart') return resources.restart({ ref, confirmName })
       if (action === 'cordon' || action === 'uncordon') return api().nodes.cordon({ ref, unschedulable: action === 'cordon', confirmName })
