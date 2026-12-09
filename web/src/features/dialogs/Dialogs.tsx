@@ -11,10 +11,10 @@ import { useFeed } from '@/store/feed'
 import { tabActions } from '@/store/tabs'
 import { ui, useUi, type Dialog as DialogState } from '@/store/ui'
 import { doDelete, doRestart, doScale, executeBulk } from '@/features/actions/actions'
-import { bulkConfirmationSatisfied, bulkPhrase, confirmationSatisfied, confirmNameFor, useProtection, useProtectionOfTargets, type Protection, type TargetsProtection } from '@/features/actions/protection'
+import { useConfirmation } from '@/features/actions/confirmation'
 import type { BulkItemState } from '@/features/actions/bulk'
 import { workloadPodsFeed } from '@/features/logs/workloadLogs'
-import { ContextLabel, ContextsSummary, IconBubble, NameConfirm, Target, TargetList } from './parts'
+import { ContextLabel, ContextsSummary, IconBubble, Target, TargetList } from './parts'
 import { PortForwardDialog } from '@/features/portforward/PortForwardDialog'
 import { executeRun, previewArgv, shellQuote } from '@/features/commands/run'
 import { DEFAULT_DRAIN, executeDrain, type DrainOptions } from '@/features/nodes/drain'
@@ -39,10 +39,9 @@ function useSubmit(fn: () => Promise<boolean> | void) {
 }
 
 function DeleteDialog({ d }: { d: Extract<DialogState, { type: 'delete' }> }) {
-  const p = useProtection(d.target.context)
-  const [typed, setTyped] = useState('')
-  const ok = confirmationSatisfied(p, d.target.name, typed)
-  const { busy, submit } = useSubmit(() => doDelete(d.target, confirmNameFor(p, typed)))
+  const c = useConfirmation({ targets: [d.target], verb: 'delete' })
+  const ok = c.satisfied
+  const { busy, submit } = useSubmit(() => doDelete(d.target, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {
@@ -55,13 +54,13 @@ function DeleteDialog({ d }: { d: Extract<DialogState, { type: 'delete' }> }) {
         title={`Delete ${d.target.kind.kind.toLowerCase()} ${d.target.name}?`}
         subtitle="The resource is deleted with foreground propagation: dependents are removed first."
       />
-      <Target t={d.target} p={p} />
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus />
-      <DialogFooter hint={p.protected ? 'Type the name, then ↵' : '↵ confirms · Esc cancels'}>
+      <Target t={d.target} p={c.protection} />
+      {c.field}
+      <DialogFooter hint={c.hint('↵ confirms · Esc cancels')}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="destructive" disabled={!ok || busy} data-autofocus={p.protected ? undefined : true}>
+        <Button type="submit" variant="destructive" disabled={!ok || busy} data-autofocus={c.focusSubmit ? true : undefined}>
           Delete
         </Button>
       </DialogFooter>
@@ -70,13 +69,12 @@ function DeleteDialog({ d }: { d: Extract<DialogState, { type: 'delete' }> }) {
 }
 
 function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> }) {
-  const p = useProtection(d.target.context)
+  const c = useConfirmation({ targets: [d.target], verb: 'scale', autoFocus: false })
   const [replicas, setReplicas] = useState(String(d.current))
-  const [typed, setTyped] = useState('')
   const n = Number(replicas)
   const valid = replicas.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 10000
-  const ok = valid && confirmationSatisfied(p, d.target.name, typed)
-  const { busy, submit } = useSubmit(() => doScale(d.target, n, confirmNameFor(p, typed)))
+  const ok = valid && c.satisfied
+  const { busy, submit } = useSubmit(() => doScale(d.target, n, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {
@@ -85,7 +83,7 @@ function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> }) {
       }}
     >
       <DialogHeader icon={<IconBubble><Scale /></IconBubble>} title={`Scale ${d.target.name}`} subtitle={`Currently ${d.current} replica${d.current === 1 ? '' : 's'}.`} />
-      <Target t={d.target} p={p} />
+      <Target t={d.target} p={c.protection} />
       <div className="mx-4 mt-3 flex items-center gap-2">
         <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => setReplicas(String(Math.max(0, (valid ? n : d.current) - 1)))} aria-label="Decrease">
           −
@@ -113,7 +111,7 @@ function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> }) {
         </Button>
         <span className="text-xs text-fg-subtle">replicas {valid && n !== d.current && <span className="text-fg-muted">({n > d.current ? '+' : ''}{n - d.current})</span>}</span>
       </div>
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} />
+      {c.field}
       <DialogFooter hint="↑↓ adjust · ↵ apply">
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
@@ -127,10 +125,9 @@ function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> }) {
 }
 
 function RestartDialog({ d }: { d: Extract<DialogState, { type: 'restart' }> }) {
-  const p = useProtection(d.target.context)
-  const [typed, setTyped] = useState('')
-  const ok = confirmationSatisfied(p, d.target.name, typed)
-  const { busy, submit } = useSubmit(() => doRestart(d.target, confirmNameFor(p, typed)))
+  const c = useConfirmation({ targets: [d.target], verb: 'restart' })
+  const ok = c.satisfied
+  const { busy, submit } = useSubmit(() => doRestart(d.target, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {
@@ -139,13 +136,13 @@ function RestartDialog({ d }: { d: Extract<DialogState, { type: 'restart' }> }) 
       }}
     >
       <DialogHeader icon={<IconBubble tone="warning"><RotateCcw /></IconBubble>} title={`Restart ${d.target.name}?`} subtitle="A rollout restart replaces every pod. Progress shows in the row status." />
-      <Target t={d.target} p={p} />
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus />
-      <DialogFooter hint={p.protected ? 'Type the name, then ↵' : '↵ confirms · Esc cancels'}>
+      <Target t={d.target} p={c.protection} />
+      {c.field}
+      <DialogFooter hint={c.hint('↵ confirms · Esc cancels')}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="accent" disabled={!ok || busy} data-autofocus={p.protected ? undefined : true}>
+        <Button type="submit" variant="accent" disabled={!ok || busy} data-autofocus={c.focusSubmit ? true : undefined}>
           Restart
         </Button>
       </DialogFooter>
@@ -154,15 +151,14 @@ function RestartDialog({ d }: { d: Extract<DialogState, { type: 'restart' }> }) 
 }
 
 function ExecDialog({ d }: { d: Extract<DialogState, { type: 'exec' }> }) {
-  const p = useProtection(d.target.context)
+  const c = useConfirmation({ targets: [d.target], verb: 'exec', autoFocus: !d.chooseFirst })
   const [container, setContainer] = useState(d.containers[0] ?? '')
   const [command, setCommand] = useState('')
-  const [typed, setTyped] = useState('')
-  const ok = confirmationSatisfied(p, d.target.name, typed)
+  const ok = c.satisfied
   const submit = () => {
     if (!ok) return
     const cmd = command.trim() ? command.trim().split(/\s+/) : undefined
-    tabActions.openDock(d.tabId, { type: 'exec', target: d.target, opts: { container, command: cmd, confirm: confirmNameFor(p, typed) || undefined } })
+    tabActions.openDock(d.tabId, { type: 'exec', target: d.target, opts: { container, command: cmd, confirm: c.confirmNames[0] || undefined } })
     ui.dialog(null)
   }
   return (
@@ -173,7 +169,7 @@ function ExecDialog({ d }: { d: Extract<DialogState, { type: 'exec' }> }) {
       }}
     >
       <DialogHeader icon={<IconBubble><SquareTerminal /></IconBubble>} title={`Shell into ${d.target.name}`} subtitle="Default command: bash if present, otherwise sh." />
-      <Target t={d.target} p={p} />
+      <Target t={d.target} p={c.protection} />
       {d.chooseFirst && (
         <div className="mx-4 mt-3 space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
@@ -204,12 +200,12 @@ function ExecDialog({ d }: { d: Extract<DialogState, { type: 'exec' }> }) {
           />
         </div>
       )}
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus={!d.chooseFirst} />
+      {c.field}
       <DialogFooter hint={d.chooseFirst ? 'Alt+1…9 pick container · ↵ open' : '↵ open'}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="accent" disabled={!ok} data-autofocus={!d.chooseFirst && !p.protected ? true : undefined}>
+        <Button type="submit" variant="accent" disabled={!ok} data-autofocus={!d.chooseFirst && !c.needed ? true : undefined}>
           Open shell
         </Button>
       </DialogFooter>
@@ -257,22 +253,21 @@ function LogsPodDialog({ d }: { d: Extract<DialogState, { type: 'logs-pod' }> })
 }
 
 function ConfirmNameDialog({ d }: { d: Extract<DialogState, { type: 'confirm-name' }> }) {
-  const p = useProtection(d.target.context)
-  const [typed, setTyped] = useState('')
-  const ok = confirmationSatisfied(p, d.target.name, typed)
+  const c = useConfirmation({ targets: [d.target], verb: d.verb })
+  const ok = c.satisfied
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
         if (!ok) return
-        const name = confirmNameFor(p, typed)
+        const name = c.confirmNames[0]
         ui.dialog(null)
         d.onConfirm(name)
       }}
     >
       <DialogHeader icon={<IconBubble tone="error"><ShieldAlert /></IconBubble>} title={`Confirm ${d.verb}`} subtitle={`${d.target.context} is a Protected Context.`} />
-      <Target t={d.target} p={p} />
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus />
+      <Target t={d.target} p={c.protection} />
+      {c.field}
       <DialogFooter hint="Type the name, then ↵">
         <Button type="button" variant="ghost" onClick={() => closeDialog(d)}>
           Cancel
@@ -282,31 +277,6 @@ function ConfirmNameDialog({ d }: { d: Extract<DialogState, { type: 'confirm-nam
         </Button>
       </DialogFooter>
     </form>
-  )
-}
-
-/** Type-the-phrase input for bulk actions in Protected Contexts (`delete 5`). */
-function PhraseConfirm({ p, phrase, value, onChange, disabled }: { p: Protection; phrase: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
-  if (!p.protected) return null
-  const ok = value.trim().replace(/\s+/g, ' ') === phrase
-  return (
-    <div className="mx-4 mt-3 rounded-lg border border-protected/30 bg-protected-soft p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-xs text-fg">
-        <ShieldAlert className="size-3.5 shrink-0 text-protected" />
-        <span>
-          Protected Context. Type <span className="mono rounded bg-bg px-1 font-semibold select-all">{phrase}</span> to confirm. Each request is then sent with its own resource name.
-        </span>
-      </div>
-      <Input
-        data-autofocus
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={phrase}
-        className={cn('mono', ok && 'border-ok focus:border-ok focus:ring-ok/20')}
-        aria-label="Confirm bulk action"
-      />
-    </div>
   )
 }
 
@@ -334,12 +304,8 @@ const BULK_COPY = {
 /** One dialog for a bulk delete / restart / scale (user-specs §7.6): list, confirmation, per-item progress. */
 function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
   const sels = useMemo(() => d.targets.map((t) => t.sel), [d.targets])
-  const p = useProtectionOfTargets(sels)
-  const multi = p.contexts.length > 1
   const copy = BULK_COPY[d.action]
   const n = d.targets.length
-  const phrase = bulkPhrase(copy.verb, n, p.protectedCount)
-  const [typed, setTyped] = useState('')
   const currents = d.targets.map((t) => t.replicas ?? 0)
   const same = currents.every((c) => c === currents[0])
   const [replicas, setReplicas] = useState(String(currents[0] ?? 1))
@@ -347,7 +313,9 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
   const validReplicas = d.action !== 'scale' || (replicas.trim() !== '' && Number.isInteger(r) && r >= 0 && r <= 10000)
   const [states, setStates] = useState<Array<{ state: BulkItemState; error?: string }>>(() => d.targets.map(() => ({ state: 'pending' })))
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm')
-  const ok = phase === 'confirm' && validReplicas && bulkConfirmationSatisfied(p, copy.verb, n, typed, p.protectedCount)
+  const c = useConfirmation({ targets: sels, verb: copy.verb, mode: 'phrase', disabled: phase !== 'confirm' })
+  const ok = phase === 'confirm' && validReplicas && c.satisfied
+  const multi = c.protection.contexts.length > 1
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
     // The confirm button / inputs are disabled while running: hand focus to Close so ↵ / Esc work.
@@ -431,7 +399,7 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
             −
           </Button>
           <Input
-            data-autofocus={p.protected ? undefined : true}
+            data-autofocus={c.focusSubmit ? true : undefined}
             inputMode="numeric"
             value={replicas}
             disabled={phase !== 'confirm'}
@@ -455,7 +423,7 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
           <span className="text-xs text-fg-subtle">replicas each</span>
         </div>
       )}
-      <PhraseConfirm p={p} phrase={phrase} value={typed} onChange={setTyped} disabled={phase !== 'confirm'} />
+      {c.field}
       {phase !== 'confirm' && (
         <div className="mx-4 mt-3 flex items-center gap-2 text-xs text-fg-muted" aria-live="polite">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-bg-muted">
@@ -467,7 +435,7 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
           </span>
         </div>
       )}
-      <DialogFooter hint={phase === 'running' ? 'Running, ≤ 4 at a time…' : phase === 'done' ? '↵ closes' : p.protected ? `Type “${phrase}”, then ↵` : '↵ confirms · Esc cancels'}>
+      <DialogFooter hint={phase === 'running' ? 'Running, ≤ 4 at a time…' : phase === 'done' ? '↵ closes' : c.hint('↵ confirms · Esc cancels')}>
         {phase === 'done' ? (
           <Button data-bulk-close type="submit" variant="accent">
             Close
@@ -477,7 +445,7 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
             <Button type="button" variant="ghost" onClick={() => ui.dialog(null)} disabled={phase === 'running'}>
               Cancel
             </Button>
-            <Button type="submit" variant={d.action === 'delete' ? 'destructive' : 'accent'} disabled={!ok} data-autofocus={!p.protected && d.action !== 'scale' ? true : undefined}>
+            <Button type="submit" variant={d.action === 'delete' ? 'destructive' : 'accent'} disabled={!ok} data-autofocus={c.focusSubmit && d.action !== 'scale' ? true : undefined}>
               {phase === 'running' ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {copy.button} {n}
             </Button>
@@ -488,25 +456,19 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
   )
 }
 
-const NOT_PROTECTED: TargetsProtection = { protected: false, readOnly: false, protectedCount: 0, contexts: [] }
-
 /**
  * Confirmation before a custom command (US-7.8): when the command asks for it, or when it mutates
  * in a Protected Context (type the name, or `<label> N` for several resources).
  */
 function RunCommandDialog({ d }: { d: Extract<DialogState, { type: 'run-command' }> }) {
-  const ctxP = useProtectionOfTargets(d.targets)
   // Non-mutating commands never need the Protected-Context typing.
-  const p = d.command.mutating ? ctxP : NOT_PROTECTED
-  const [typed, setTyped] = useState('')
+  const c = useConfirmation({ targets: d.targets, verb: d.command.label.toLowerCase(), mutating: d.command.mutating })
   const single = d.targets.length === 1
-  const verb = d.command.label.toLowerCase()
-  const phrase = bulkPhrase(verb, d.targets.length, p.protectedCount)
-  const ok = single ? confirmationSatisfied(p, d.targets[0].name, typed) : bulkConfirmationSatisfied(p, verb, d.targets.length, typed, p.protectedCount)
+  const ok = c.satisfied
   const submit = () => {
     if (!ok) return
     ui.dialog(null)
-    executeRun(d.tabId, d.command, d.targets, single ? [confirmNameFor(p, typed)] : [])
+    executeRun(d.tabId, d.command, d.targets, c.confirmNames)
   }
   const preview = shellQuote(previewArgv(d.command, d.targets[0]))
   return (
@@ -522,7 +484,7 @@ function RunCommandDialog({ d }: { d: Extract<DialogState, { type: 'run-command'
         subtitle={d.command.description || 'Runs a local program on the Backend’s machine.'}
       />
       {single ? (
-        <Target t={d.targets[0]} p={p} />
+        <Target t={d.targets[0]} p={c.protection} />
       ) : (
         <TargetList targets={d.targets} />
       )}
@@ -530,12 +492,12 @@ function RunCommandDialog({ d }: { d: Extract<DialogState, { type: 'run-command'
         $ {preview}
         {!single && <span className="text-fg-subtle"> (and {d.targets.length - 1} more)</span>}
       </div>
-      {single ? <NameConfirm p={p} name={d.targets[0].name} value={typed} onChange={setTyped} autoFocus /> : <PhraseConfirm p={p} phrase={phrase} value={typed} onChange={setTyped} />}
-      <DialogFooter hint={p.protected ? (single ? 'Type the name, then ↵' : 'Type the phrase, then ↵') : '↵ runs · Esc cancels'}>
+      {c.field}
+      <DialogFooter hint={c.hint('↵ runs · Esc cancels')}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="accent" disabled={!ok} data-autofocus={p.protected ? undefined : true}>
+        <Button type="submit" variant="accent" disabled={!ok} data-autofocus={c.focusSubmit ? true : undefined}>
           {d.command.label}
         </Button>
       </DialogFooter>
@@ -560,21 +522,19 @@ function Toggle({ checked, onChange, label, hint, name }: { checked: boolean; on
  * confirmation, then the progress streams into a dock pane.
  */
 function DrainDialog({ d }: { d: Extract<DialogState, { type: 'drain' }> }) {
-  const p = useProtectionOfTargets(d.targets)
+  const c = useConfirmation({ targets: d.targets, verb: 'drain' })
   const [o, setO] = useState<DrainOptions>(DEFAULT_DRAIN)
   const [grace, setGrace] = useState('')
   const [timeout, setTimeoutMin] = useState('5')
-  const [typed, setTyped] = useState('')
   const single = d.targets.length === 1
   const g = grace.trim() === '' ? 0 : Number(grace)
   const tm = Number(timeout)
   const valid = Number.isInteger(g) && g >= 0 && Number.isFinite(tm) && tm > 0 && tm <= 60
-  const phrase = bulkPhrase('drain', d.targets.length, p.protectedCount)
-  const ok = valid && (single ? confirmationSatisfied(p, d.targets[0].name, typed) : bulkConfirmationSatisfied(p, 'drain', d.targets.length, typed, p.protectedCount))
+  const ok = valid && c.satisfied
   const submit = () => {
     if (!ok) return
     ui.dialog(null)
-    executeDrain(d.tabId, d.targets, { ...o, gracePeriodSeconds: g, timeoutSeconds: Math.round(tm * 60) }, single ? [confirmNameFor(p, typed)] : [])
+    executeDrain(d.tabId, d.targets, { ...o, gracePeriodSeconds: g, timeoutSeconds: Math.round(tm * 60) }, c.confirmNames)
   }
   return (
     <form
@@ -589,7 +549,7 @@ function DrainDialog({ d }: { d: Extract<DialogState, { type: 'drain' }> }) {
         subtitle={`Cordons ${single ? 'it' : 'each node'}, then evicts its pods, respecting PodDisruptionBudgets. DaemonSet pods stay.${single ? '' : ' Nodes are drained one at a time.'}`}
       />
       {single ? (
-        <Target t={d.targets[0]} p={p} />
+        <Target t={d.targets[0]} p={c.protection} />
       ) : (
         <TargetList targets={d.targets} />
       )}
@@ -609,12 +569,12 @@ function DrainDialog({ d }: { d: Extract<DialogState, { type: 'drain' }> }) {
           </label>
         </div>
       </div>
-      {single ? <NameConfirm p={p} name={d.targets[0].name} value={typed} onChange={setTyped} autoFocus /> : <PhraseConfirm p={p} phrase={phrase} value={typed} onChange={setTyped} />}
-      <DialogFooter hint={p.protected ? (single ? 'Type the name, then ↵' : 'Type the phrase, then ↵') : '↵ drains · Esc cancels'}>
+      {c.field}
+      <DialogFooter hint={c.hint('↵ drains · Esc cancels')}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="destructive" disabled={!ok} data-autofocus={p.protected ? undefined : true}>
+        <Button type="submit" variant="destructive" disabled={!ok} data-autofocus={c.focusSubmit ? true : undefined}>
           Drain
         </Button>
       </DialogFooter>
@@ -628,18 +588,17 @@ function DrainDialog({ d }: { d: Extract<DialogState, { type: 'drain' }> }) {
  * The dialog closes at once; a loading toast shows while the container starts.
  */
 function DebugDialog({ d }: { d: Extract<DialogState, { type: 'debug' }> }) {
-  const p = useProtection(d.target.context)
+  const c = useConfirmation({ targets: [d.target], verb: 'debug' })
   const node = isNode(d.target.kind)
   const [image, setImage] = useState(lastDebugImage)
   const [targetContainer, setTargetContainer] = useState(d.containers[0] ?? '')
   const [namespace, setNamespace] = useState(d.namespace)
   const [privileged, setPrivileged] = useState(false)
-  const [typed, setTyped] = useState('')
-  const ok = image.trim() !== '' && (!node || namespace.trim() !== '') && confirmationSatisfied(p, d.target.name, typed)
+  const ok = image.trim() !== '' && (!node || namespace.trim() !== '') && c.satisfied
   const submit = () => {
     if (!ok) return
     ui.dialog(null)
-    void startDebug(d.tabId, d.target, { image, targetContainer, namespace: namespace.trim(), privileged }, confirmNameFor(p, typed))
+    void startDebug(d.tabId, d.target, { image, targetContainer, namespace: namespace.trim(), privileged }, c.confirmNames[0])
   }
   const chip = (active: boolean) =>
     cn('mono flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs', active ? 'border-accent bg-accent-soft text-accent' : 'border-border-strong text-fg-muted hover:text-fg')
@@ -659,11 +618,11 @@ function DebugDialog({ d }: { d: Extract<DialogState, { type: 'debug' }> }) {
             : 'Adds an ephemeral container to the pod; the pod is not restarted. Ephemeral containers cannot be removed: it stops when you exit its shell.'
         }
       />
-      <Target t={d.target} p={p} />
+      <Target t={d.target} p={c.protection} />
       <div className="mx-4 mt-3 space-y-2.5 text-sm">
         <label className="block">
           <span className="mb-1 block text-xs text-fg-muted">Image</span>
-          <Input data-autofocus={p.protected ? undefined : true} className="mono" value={image} onChange={(e) => setImage(e.target.value)} aria-label="Debug image" />
+          <Input data-autofocus={c.focusSubmit ? true : undefined} className="mono" value={image} onChange={(e) => setImage(e.target.value)} aria-label="Debug image" />
         </label>
         <div className="flex flex-wrap gap-1.5">
           {DEBUG_IMAGES.map((img) => (
@@ -697,8 +656,8 @@ function DebugDialog({ d }: { d: Extract<DialogState, { type: 'debug' }> }) {
           </>
         )}
       </div>
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus />
-      <DialogFooter hint={p.protected ? 'Type the name, then ↵' : '↵ starts · Esc cancels'}>
+      {c.field}
+      <DialogFooter hint={c.hint('↵ starts · Esc cancels')}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>

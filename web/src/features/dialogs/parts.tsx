@@ -1,5 +1,4 @@
 import { ShieldAlert } from 'lucide-react'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { SelRef } from '@/store/tabs'
 import { useProtection, type Protection } from '@/features/actions/protection'
@@ -72,28 +71,6 @@ export function TargetList({ targets }: { targets: readonly SelRef[] }) {
           </li>
         ))}
       </ul>
-    </div>
-  )
-}
-
-/** Type-the-name input shown in Protected Contexts (US-12.2). */
-export function NameConfirm({ p, name, value, onChange, autoFocus }: { p: Protection; name: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
-  if (!p.protected) return null
-  const ok = value === name
-  return (
-    <div className="mx-4 mt-3 rounded-lg border border-protected/30 bg-protected-soft p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-xs text-fg">
-        <ShieldAlert className="size-3.5 text-protected" />
-        Protected Context. Type <span className="mono rounded bg-bg px-1 font-semibold select-all">{name}</span> to confirm.
-      </div>
-      <Input
-        data-autofocus={autoFocus ? true : undefined}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={name}
-        className={cn('mono', ok && 'border-ok focus:border-ok focus:ring-ok/20')}
-        aria-label="Confirm resource name"
-      />
     </div>
   )
 }

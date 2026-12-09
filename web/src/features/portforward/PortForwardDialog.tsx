@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { ui, type Dialog as DialogState } from '@/store/ui'
-import { confirmationSatisfied, confirmNameFor, useProtection } from '@/features/actions/protection'
-import { IconBubble, NameConfirm, Target } from '@/features/dialogs/parts'
+import { useConfirmation } from '@/features/actions/confirmation'
+import { IconBubble, Target } from '@/features/dialogs/parts'
 import { isLive, startPortForward, suggestLocalPort } from './portforward'
 import { portForwardsNow } from './store'
 
@@ -25,7 +25,7 @@ function portText(p: ForwardPort, service: boolean): string {
  * port (same number, or +8000 below 1024; 0 = any free port), and Enter starts it.
  */
 export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port-forward' }> }) {
-  const p = useProtection(d.target.context)
+  const c = useConfirmation({ targets: [d.target], verb: 'port-forward' })
   const service = d.target.kind.group === '' && d.target.kind.kind === 'Service'
   const ports = d.check.ports
   const firstTCP = Math.max(0, ports.findIndex(isTCP))
@@ -36,7 +36,6 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
   const initialLocal = chosen ? suggestLocalPort(chosen.port, used) : 0
   const [local, setLocal] = useState(initialLocal ? String(initialLocal) : '')
   const [localEdited, setLocalEdited] = useState(false)
-  const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
 
   const choose = (i: number) => {
@@ -60,12 +59,12 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
   const localN = local.trim() === '' ? 0 : Number(local)
   const validLocal = Number.isInteger(localN) && localN >= 0 && localN <= 65535
   const validRemote = !!remoteSpec && (!('port' in remoteSpec) || (remoteSpec.port > 0 && remoteSpec.port <= 65535))
-  const ok = validLocal && validRemote && confirmationSatisfied(p, d.target.name, typed) && !busy
+  const ok = validLocal && validRemote && c.satisfied && !busy
 
   const submit = async () => {
     if (!ok || !remoteSpec) return
     setBusy(true)
-    const pf = await startPortForward(d.target, remoteSpec, localN, confirmNameFor(p, typed))
+    const pf = await startPortForward(d.target, remoteSpec, localN, c.confirmNames[0])
     setBusy(false)
     if (pf) ui.dialog(null)
   }
@@ -95,7 +94,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
           </>
         }
       />
-      <Target t={d.target} p={p} />
+      <Target t={d.target} p={c.protection} />
       <div className="mx-4 mt-3">
         <div className="mb-1.5 text-2xs font-medium tracking-wide text-fg-subtle uppercase">{service ? 'Service port' : 'Container port'}</div>
         {ports.length ? (
@@ -128,7 +127,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
             })}
           </div>
         ) : (
-          <Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="No port declared: type a port number or name" className="mono" aria-label="Remote port" data-autofocus={p.protected ? undefined : true} />
+          <Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="No port declared: type a port number or name" className="mono" aria-label="Remote port" data-autofocus={c.focusSubmit ? true : undefined} />
         )}
       </div>
       <div className="mx-4 mt-3 flex items-center gap-2">
@@ -137,7 +136,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
         </label>
         <Input
           id="pf-local"
-          data-autofocus={ports.length && !p.protected ? true : undefined}
+          data-autofocus={ports.length && c.focusSubmit ? true : undefined}
           inputMode="numeric"
           value={local}
           onChange={(e) => {
@@ -162,7 +161,7 @@ export function PortForwardDialog({ d }: { d: Extract<DialogState, { type: 'port
         />
         <span className="text-xs text-fg-subtle">{localN === 0 ? 'any free port' : `http://127.0.0.1:${localN}`}</span>
       </div>
-      <NameConfirm p={p} name={d.target.name} value={typed} onChange={setTyped} autoFocus />
+      {c.field}
       <DialogFooter hint={ports.length > 1 ? '↑↓ / Alt+1…9 port · 0 = any free port · ↵ start' : '0 = any free port · ↵ start'}>
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel

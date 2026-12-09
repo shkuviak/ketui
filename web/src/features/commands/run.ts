@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { Command } from '@/gen/ketui/v1/commands_pb'
-import { bulkConfirmName, protectionOfTargets, writableTargets } from '@/features/actions/protection'
+import { bulkConfirmName, writableTargets } from '@/features/actions/protection'
+import { typingRequired } from '@/features/actions/confirmation'
 import { BULK_CONCURRENCY, runBulk, type BulkResult } from '@/features/actions/bulk'
 import { showBulkToast } from '@/features/actions/bulkToast'
 import { commandApplies, limiter, startRun, type CommandRun } from '@/store/commands'
@@ -69,9 +70,9 @@ export function lastLine(r: CommandRun): string {
   return lines[lines.length - 1] ?? ''
 }
 
-/** Whether running needs a dialog: the command asks for it, or it mutates in a Protected Context. */
+/** Whether running needs a dialog: the command asks for it, or it needs the Protected Context typing (`confirmation.tsx`). */
 export function needsConfirmation(cmd: Command, targets: readonly SelRef[]): boolean {
-  return cmd.confirm || (cmd.mutating && protectionOfTargets(targets).protected)
+  return cmd.confirm || typingRequired(targets, cmd.mutating)
 }
 
 /**
