@@ -637,6 +637,7 @@ web/src/
 - The dock remains for on-demand views (`l`, `s`, `y`, `e`, `g` on the cursor row).
 
 ### 8.5 Keyboard
+- **App Commands** (`app/appCommands.ts`): one list gives both the global keys (`appKeyBindings`, App's `global` scope) and the Command Bar's Commands group (`appPaletteItems`). An entry has a label, keywords, `aliases` (an exact `:alias` ranks it first), global `keys` (and `inputKeys` that also work while typing), `run` for the Command Bar and `onKey` when the key differs (`!` and `T` toggle back, the entry only opens). Hints are written from the first key (`keyLabel`); entries whose key belongs to a Tab (`n`, `Esc`) or is a `:` command give a `hint`. Tested: no key twice, none shared with an action, every hint a real key.
 - One global key dispatcher with scoped keymaps; the deepest active scope wins.
 - Key handling is skipped while focus is in an input, Monaco or xterm, except `Esc` and `Ctrl+K`.
 - Every binding is registered with a description, and the `?` overlay is generated from those registrations.

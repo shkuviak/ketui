@@ -65,5 +65,9 @@ One of several named Layouts for the same kind (for example "overview" and "debu
 **Pane View**
 What a Pane shows: a relation table, logs, YAML, describe, graph, metrics or a terminal.
 
+**App Command**
+Something the app does wherever you are (open the Problems or Timeline view, open a Tab, page history, help, theme…), reached by a global key, by the Command Bar, or both.
+_Avoid_: Command (that's a custom command run on a resource), action (a built-in operation on a resource).
+
 **Command Bar**
 A fuzzy palette that searches over both commands and resources. It also accepts k9s-style `:kind` commands.

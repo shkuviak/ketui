@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { appKeyBindings } from './appCommands'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installKeyListener, LEVEL, useKeys, useScope } from '@/keys/keys'
 import { startBackendMonitor, useCluster } from '@/store/cluster'
 import { applyLoadedTheme, loadState, startStateSaver } from '@/store/persist'
 import { newTabState, tabActions, tabContextLabel, useTabs } from '@/store/tabs'
-import { resolvedDark, ui, useUi } from '@/store/ui'
+import { resolvedDark, useUi } from '@/store/ui'
 import { TabBar, Logo } from '@/features/tabs/TabBar'
 import { StatusBar } from '@/features/statusbar/StatusBar'
 import { TabView } from '@/features/panes/TabView'
@@ -17,9 +18,6 @@ import { HistoryPanel } from '@/features/history/HistoryPanel'
 import { startVisitRecorder, visitActions } from '@/store/visits'
 import { startRunsGc } from '@/store/commands'
 import { RunMenu } from '@/features/commands/RunMenu'
-import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
-import { toggleProblems } from '@/features/problems/problems'
-import { toggleTimeline } from '@/features/timeline/timeline'
 import { Kbd } from '@/components/ui/kbd'
 import { BackendOverlay } from './BackendOverlay'
 import { prefetchHeavyPanes } from '@/features/dock/loaders'
@@ -102,56 +100,10 @@ function useBoot() {
   return hydrated
 }
 
+/** The global keys: App Commands (`appCommands.ts`), shared with the Command Bar. */
 function GlobalKeys() {
   useScope('global', LEVEL.global)
-  useKeys('global', [
-    { keys: ['ctrl+k', 'meta+k'], description: 'Command Bar', group: 'Global', inInput: true, handler: () => ui.open({ type: 'command' }) },
-    { keys: [':'], description: 'Command Bar (k9s style)', group: 'Global', handler: () => ui.open({ type: 'command' }) },
-    { keys: ['?'], description: 'Keyboard shortcuts', group: 'Global', handler: () => ui.open({ type: 'help' }) },
-    { keys: ['H', 'alt+h'], description: 'Page history: search and reopen a page', group: 'Global', handler: () => ui.open({ type: 'history' }) },
-    { keys: ['alt+h'], description: 'Page history', group: 'Global', inInput: true, hidden: true, handler: () => ui.open({ type: 'history' }) },
-    {
-      keys: ['!'],
-      description: 'Problems view (again: back)',
-      group: 'Global',
-      handler: () => {
-        const id = useTabs.getState().activeId
-        if (id) toggleProblems(id)
-      },
-    },
-    {
-      keys: ['T'],
-      description: 'Timeline view (again: back)',
-      group: 'Global',
-      handler: () => {
-        const id = useTabs.getState().activeId
-        if (id) toggleTimeline(id)
-      },
-    },
-    { keys: ['alt+t'], description: 'New Tab', group: 'Tabs', inInput: true, handler: () => ui.open({ type: 'context', mode: 'new-tab' }) },
-    {
-      keys: ['alt+w'],
-      description: 'Close Tab',
-      group: 'Tabs',
-      inInput: true,
-      handler: () => {
-        const id = useTabs.getState().activeId
-        if (id) closeTabWithConfirm(id)
-      },
-    },
-    { keys: ['alt+arrowright'], description: 'Next Tab', group: 'Tabs', inInput: true, handler: () => tabActions.cycle(1) },
-    { keys: ['alt+arrowleft'], description: 'Previous Tab', group: 'Tabs', inInput: true, handler: () => tabActions.cycle(-1) },
-    {
-      keys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
-      description: 'Switch to Tab 1…9',
-      group: 'Tabs',
-      inInput: true,
-      handler: (e) => {
-        const d = (e.code ?? '').replace('Digit', '') || e.key
-        tabActions.activateIndex(Number(d) - 1)
-      },
-    },
-  ])
+  useKeys('global', appKeyBindings())
   return null
 }
 

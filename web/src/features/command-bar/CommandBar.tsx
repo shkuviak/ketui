@@ -17,11 +17,9 @@ import { HealthDot } from '@/components/HealthDot'
 import { healthName } from '@/lib/k8s'
 import { selectInTab, selFromSummary } from '@/features/actions/navigate'
 import { actionsFor, runAction, type ActionId } from '@/features/actions/actions'
-import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands'
+import { openContextTab } from '@/features/tabs/tabCommands'
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
-import { openProblems } from '@/features/problems/problems'
-import { openPortForwards } from '@/features/portforward/portforward'
-import { openTimeline } from '@/features/timeline/timeline'
+import { appPaletteItems } from '@/app/appCommands'
 import { findProblemSummary } from '@/features/problems/store'
 import { layoutPaletteItems } from '@/features/layout/menu'
 import { commandsFor, useCommands } from '@/store/commands'
@@ -197,37 +195,8 @@ export function CommandBar() {
     out.push({ id: 'ns:all', group: 'Namespaces', title: 'All namespaces', keywords: ['ns all', '-A', 'all namespaces'], run: () => tabActions.setNamespaces(tab.id, []) })
     // Commands
     const cmd = (id: string, title: string, run: () => void, keywords: string[] = [], hint?: string, boost?: number): PaletteItem => ({ id: `cmd:${id}`, group: 'Commands', title, run, keywords, hint, boost })
-    out.push(
-      cmd('new-tab', 'New Tab', () => ui.open({ type: 'context', mode: 'new-tab' }), ['tab new', 'open tab'], 'Alt T'),
-      cmd('close-tab', 'Close Tab', () => closeTabWithConfirm(tab.id), ['tab close'], 'Alt W'),
-      cmd('namespace', 'Namespace picker', () => ui.open({ type: 'namespaces' }), ['ns', 'scope'], 'n'),
-      cmd('context', 'Switch Context of this Tab', () => ui.open({ type: 'context', mode: 'switch' }), ['ctx', 'cluster']),
-      cmd('fleet', 'Show several Contexts in this Tab (fleet)…', () => ui.open({ type: 'context', mode: 'switch' }), ['fleet', 'multi context', 'contexts together'], ':fleet'),
-      cmd('help', 'Keyboard shortcuts', () => ui.open({ type: 'help' }), ['help', 'keys', '?'], '?'),
-      cmd('theme', 'Toggle theme (system → light → dark)', () => ui.cycleTheme(), ['theme', 'dark', 'light']),
-      cmd('theme-dark', 'Theme: dark', () => ui.setTheme('dark'), ['theme dark'], undefined, parsed.type === 'theme' && parsed.theme === 'dark' ? 5000 : 0),
-      cmd('theme-light', 'Theme: light', () => ui.setTheme('light'), ['theme light'], undefined, parsed.type === 'theme' && parsed.theme === 'light' ? 5000 : 0),
-      cmd('theme-system', 'Theme: follow system', () => ui.setTheme('system'), ['theme system'], undefined, parsed.type === 'theme' && parsed.theme === 'system' ? 5000 : 0),
-      cmd('back', 'Back', () => tabActions.back(tab.id), ['back'], 'Esc'),
-      cmd('history', 'Page history: search and reopen a page', () => ui.open({ type: 'history' }), ['history', 'recent pages', 'visited'], 'H', /^(history|hist)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
-      cmd('problems', 'Problems: what is broken right now', () => openProblems(tab.id), ['problems', 'issues', 'errors', 'broken', 'health'], '!', /^problems?$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
-      cmd(
-        'timeline',
-        'Timeline: events of the last hour on a time axis',
-        () => openTimeline(tab.id),
-        ['timeline', 'tl', 'events timeline', 'what happened', 'history of events', 'incident'],
-        'T',
-        /^(timeline|tl)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0,
-      ),
-      cmd(
-        'portforwards',
-        'Port-forwards: list, open, stop',
-        () => openPortForwards(tab.id),
-        ['pf', 'portforwards', 'port-forwards', 'port forward', 'tunnels'],
-        ':pf',
-        /^(pf|port-?forwards?)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0,
-      ),
-    )
+    // App Commands (`app/appCommands.ts`): the same list as the global keys.
+    out.push(...appPaletteItems(tab.id, query))
     // Actions on the selected resource: only those that apply to its kind (and not mutations in a read-only Context).
     const sel = tab.selection[tab.focus] ?? tab.selection.primary
     const readOnly = !!contexts.find((c) => c.name === (sel?.context ?? ctx))?.readOnly
