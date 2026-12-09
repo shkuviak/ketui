@@ -92,6 +92,8 @@ export interface Obj {
   pvc?: { phase: string; volume: string; capacity: string; storageClass: string; accessModes: string };
   pv?: { phase: string; claimNs: string; claimName: string; capacity: string; storageClass: string; reclaim: string; accessModes: string };
   cert?: { ready: boolean; secret: string; issuer: string; dnsNames: string[]; message: string };
+  /** Flux Kustomization. */
+  flux?: { ready: boolean; suspended: boolean; path: string; source: string; revision: string; message: string; lastReconcile: Date };
   ing?: { className: string; hosts: string[]; address: string; service: string };
   nsPhase?: string;
   /** Cached computed-status signature, used to emit MODIFIED for owners when their pods change. */

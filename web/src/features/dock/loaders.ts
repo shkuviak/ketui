@@ -13,6 +13,7 @@ export const dockLoaders = {
   yaml: () => import('@/features/editor/YamlPane'),
   describe: () => import('@/features/editor/DescribePane'),
   edit: () => import('@/features/editor/EditPane'),
+  command: () => import('@/features/commands/CommandPane'),
 } satisfies Record<DockKind, () => Promise<unknown>>
 
 function whenIdle(fn: () => void, timeout: number) {

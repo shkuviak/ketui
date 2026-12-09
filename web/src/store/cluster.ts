@@ -7,6 +7,7 @@ import { api } from '@/api/client'
 import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
 import { kindKey, toKindRef, type KindId } from '@/lib/k8s'
 import { restartAllFeeds } from './feed'
+import { useCommands } from './commands'
 
 export type BackendStatus = 'connecting' | 'up' | 'down'
 
@@ -114,6 +115,7 @@ export function layoutFor(layouts: Layout[], kind: KindId): Layout | undefined {
 export function startBackendMonitor(signal: AbortSignal) {
   void contextsLoop(signal)
   void layoutsLoop(signal)
+  void commandsLoop(signal)
 }
 
 async function contextsLoop(signal: AbortSignal) {
@@ -153,6 +155,29 @@ let lastLayoutsError = ''
 function reportLayoutsError(msg: string) {
   if (msg && msg !== lastLayoutsError) toast.error('layouts.yaml is invalid, keeping the previous Layouts', { description: msg, duration: 10_000 })
   lastLayoutsError = msg
+}
+
+let lastCommandsError = ''
+/** commands.yaml is broken: one error toast per distinct message (US-7.8). */
+function reportCommandsError(msg: string) {
+  if (msg && msg !== lastCommandsError) toast.error('commands.yaml is invalid, keeping the previous commands', { description: msg, duration: 10_000 })
+  lastCommandsError = msg
+}
+
+async function commandsLoop(signal: AbortSignal) {
+  let attempt = 0
+  while (!signal.aborted) {
+    try {
+      for await (const res of api().commands.watchCommands({}, { signal })) {
+        useCommands.setState({ commands: res.commands, error: res.error, path: res.path, loaded: true })
+        reportCommandsError(res.error)
+        attempt = 0
+      }
+    } catch (e) {
+      if (signal.aborted || isAbort(e)) return
+    }
+    await sleep(backoffDelay(attempt++), signal)
+  }
 }
 
 async function layoutsLoop(signal: AbortSignal) {

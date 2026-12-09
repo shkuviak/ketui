@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
-import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, Play, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs'
@@ -16,6 +16,7 @@ const GraphPane = lazy(dockLoaders.graph)
 const YamlPane = lazy(dockLoaders.yaml)
 const DescribePane = lazy(dockLoaders.describe)
 const EditPane = lazy(dockLoaders.edit)
+const CommandPane = lazy(dockLoaders.command)
 
 const components: Record<DockKind, React.ComponentType<DockPaneProps>> = {
   logs: LogsPane,
@@ -24,6 +25,7 @@ const components: Record<DockKind, React.ComponentType<DockPaneProps>> = {
   yaml: YamlPane,
   describe: DescribePane,
   edit: EditPane,
+  command: CommandPane,
 }
 
 const icons: Record<DockKind, React.ReactNode> = {
@@ -33,9 +35,10 @@ const icons: Record<DockKind, React.ReactNode> = {
   yaml: <FileCode2 />,
   describe: <FileText />,
   edit: <PencilLine />,
+  command: <Play />,
 }
 
-const verbs: Record<DockKind, string> = { logs: 'logs', exec: 'shell', graph: 'graph', yaml: 'yaml', describe: 'describe', edit: 'edit' }
+const verbs: Record<DockKind, string> = { logs: 'logs', exec: 'shell', graph: 'graph', yaml: 'yaml', describe: 'describe', edit: 'edit', command: 'run' }
 
 const loadingLabel: Record<DockKind, string> = {
   logs: 'Opening logs…',
@@ -44,13 +47,14 @@ const loadingLabel: Record<DockKind, string> = {
   yaml: 'Loading editor…',
   describe: 'Loading…',
   edit: 'Loading editor…',
+  command: 'Starting…',
 }
 
 /** Shown in the dock pane while its lazy chunk loads (the editor's is large on first use). */
 function PaneLoading({ pane }: { pane: DockPane }) {
   return (
     <div className="flex h-full min-h-0 flex-col" aria-busy="true">
-      {pane.type !== 'logs' && pane.type !== 'exec' && (
+      {pane.type !== 'logs' && pane.type !== 'exec' && pane.type !== 'command' && (
         <Toolbar>
           <ResourceTitle target={pane.target} />
         </Toolbar>
@@ -93,6 +97,10 @@ export class PaneBoundary extends Component<{ children: ReactNode }, { error: Er
 }
 
 function dockTitle(p: DockPane) {
+  if (p.type === 'command') {
+    const n = p.opts.runs?.length ?? 1
+    return `${p.opts.label ? `${p.opts.label} · ` : ''}${p.target.name}${n > 1 ? ` +${n - 1}` : ''}`
+  }
   const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
   const more = p.type === 'logs' && p.opts.refs?.length ? ` +${p.opts.refs.length}` : ''
   return `${p.target.name}${more}${extra}`

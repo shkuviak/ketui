@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/commands.proto";
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= Node maintenance =================
+//
+// Cordon, uncordon and drain, done natively (the same code as `kubectl drain`:
+// k8s.io/kubectl/pkg/drain). See specs/technical-specs.md §7.3.
+
+service NodeService {
+  // Marks a Node unschedulable (cordon) or schedulable again (uncordon). A no-op when it already
+  // is. Read-only Context → PermissionDenied; Protected → `confirm_name` must be the Node's name.
+  rpc Cordon(CordonRequest) returns (CordonResponse);
+
+  // Cordons the Node, then evicts its pods (respecting PodDisruptionBudgets, retried until the
+  // timeout) and waits until they are gone. DaemonSet-managed and mirror pods are skipped.
+  // Pods that would block the drain (emptyDir data, no controller) fail it before anything is
+  // evicted unless the matching option is set. Progress streams as output lines; the last event
+  // is the exit (code 0 = drained). Same protection rules as Cordon. Cancelling stops waiting
+  // (evictions already accepted stay; the Node stays cordoned).
+  rpc Drain(DrainRequest) returns (stream RunCommandEvent);
+}
+
+message CordonRequest {
+  ResourceRef ref = 1;     // a Node
+  bool unschedulable = 2;  // true = cordon, false = uncordon
+  string confirm_name = 3;
+}
+
+message CordonResponse {
+  bool changed = 1; // false when the Node already was in that state
+}
+
+message DrainRequest {
+  ResourceRef ref = 1;               // a Node
+  string confirm_name = 2;
+  bool delete_emptydir_data = 3;     // evict pods using emptyDir volumes (their data is lost)
+  bool force = 4;                    // also delete pods without a controller (they are not recreated)
+  int32 grace_period_seconds = 5;    // <= 0 = each pod's own terminationGracePeriodSeconds
+  int32 timeout_seconds = 6;         // 0 = default (5 min)
+}

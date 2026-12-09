@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Command } from 'cmdk'
-import { Check, Loader2, RotateCcw, Scale, ShieldAlert, SquareTerminal, Trash2, ScrollText, X } from 'lucide-react'
+import { ArrowDownFromLine, Ban, Check, CircleCheck, Loader2, Play, RotateCcw, Scale, ShieldAlert, SquareTerminal, Trash2, ScrollText, X } from 'lucide-react'
 import { Dialog, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +16,8 @@ import type { BulkItemState } from '@/features/actions/bulk'
 import { workloadPodsFeed } from '@/features/logs/workloadLogs'
 import { IconBubble, NameConfirm, Target } from './parts'
 import { PortForwardDialog } from '@/features/portforward/PortForwardDialog'
+import { executeRun, previewArgv, shellQuote } from '@/features/commands/run'
+import { DEFAULT_DRAIN, executeDrain, type DrainOptions } from '@/features/nodes/drain'
 
 
 
@@ -323,6 +325,8 @@ const BULK_COPY = {
   delete: { verb: 'delete', button: 'Delete', tone: 'error' as const, icon: <Trash2 />, noun: 'resource' },
   restart: { verb: 'restart', button: 'Restart', tone: 'warning' as const, icon: <RotateCcw />, noun: 'workload' },
   scale: { verb: 'scale', button: 'Scale', tone: undefined, icon: <Scale />, noun: 'workload' },
+  cordon: { verb: 'cordon', button: 'Cordon', tone: 'warning' as const, icon: <Ban />, noun: 'node' },
+  uncordon: { verb: 'uncordon', button: 'Uncordon', tone: undefined, icon: <CircleCheck />, noun: 'node' },
 }
 
 /** One dialog for a bulk delete / restart / scale (user-specs §7.6): list, confirmation, per-item progress. */
@@ -369,7 +373,11 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
       ? 'Each is deleted with foreground propagation: dependents are removed first.'
       : d.action === 'restart'
         ? 'A rollout restart replaces every pod of each workload.'
-        : same
+        : d.action === 'cordon'
+          ? 'No new pods are scheduled on them. Running pods stay (drain them with Shift+D).'
+          : d.action === 'uncordon'
+            ? 'Pods can be scheduled on them again.'
+            : same
           ? `All set to the same replica count. Currently ${currents[0]} each.`
           : `All set to the same replica count. Currently ${[...new Set(currents)].join(', ')}.`
 
@@ -385,7 +393,7 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
       <DialogHeader icon={<IconBubble tone={copy.tone}>{copy.icon}</IconBubble>} title={title} subtitle={subtitle} />
       {d.skipped.length > 0 && (
         <div className="mx-4 mb-1 rounded-md bg-warning/10 px-2.5 py-1.5 text-xs text-warning" title={d.skipped.map((s) => `${s.kind.kind.toLowerCase()}/${s.name}`).join('\n')}>
-          Skipping {d.skipped.length} selected resource{d.skipped.length === 1 ? '' : 's'} that can’t be {d.action === 'restart' ? 'restarted' : 'scaled'} ({[...new Set(d.skipped.map((s) => s.kind.kind))].join(', ')}).
+          Skipping {d.skipped.length} selected resource{d.skipped.length === 1 ? '' : 's'} that can’t be {d.action === 'restart' ? 'restarted' : d.action === 'scale' ? 'scaled' : `${d.action}ed`} ({[...new Set(d.skipped.map((s) => s.kind.kind))].join(', ')}).
         </div>
       )}
       <div className="mx-4 mt-1 overflow-hidden rounded-lg border border-border">
@@ -478,6 +486,151 @@ function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
   )
 }
 
+const NOT_PROTECTED: Protection = { protected: false, readOnly: false }
+
+/**
+ * Confirmation before a custom command (US-7.8): when the command asks for it, or when it mutates
+ * in a Protected Context (type the name, or `<label> N` for several resources).
+ */
+function RunCommandDialog({ d }: { d: Extract<DialogState, { type: 'run-command' }> }) {
+  const ctxP = useProtection(d.context)
+  // Non-mutating commands never need the Protected-Context typing.
+  const p = d.command.mutating ? ctxP : NOT_PROTECTED
+  const [typed, setTyped] = useState('')
+  const single = d.targets.length === 1
+  const verb = d.command.label.toLowerCase()
+  const ok = single ? confirmationSatisfied(p, d.targets[0].name, typed) : bulkConfirmationSatisfied(p, verb, d.targets.length, typed)
+  const submit = () => {
+    if (!ok) return
+    ui.dialog(null)
+    executeRun(d.tabId, d.context, d.command, d.targets, single ? [confirmNameFor(p, typed)] : [])
+  }
+  const preview = shellQuote(previewArgv(d.command, d.context, d.targets[0]))
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <DialogHeader
+        icon={<IconBubble tone={d.command.mutating ? 'warning' : undefined}><Play /></IconBubble>}
+        title={single ? `${d.command.label} ${d.targets[0].name}?` : `${d.command.label} ${d.targets.length} resources?`}
+        subtitle={d.command.description || 'Runs a local program on the Backend’s machine.'}
+      />
+      {single ? (
+        <Target t={d.targets[0]} context={d.context} p={p} />
+      ) : (
+        <ul className="mx-4 mt-1 max-h-40 overflow-y-auto rounded-lg border border-border bg-bg-subtle px-3 py-1.5 text-sm">
+          {d.targets.map((t) => (
+            <li key={`${t.namespace}/${t.name}`} className="mono truncate py-0.5">
+              {t.name}
+              {t.namespace && <span className="text-fg-subtle"> · {t.namespace}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mono mx-4 mt-2 rounded-md bg-bg-muted px-2.5 py-1.5 text-xs break-all text-fg-muted" data-testid="run-preview">
+        $ {preview}
+        {!single && <span className="text-fg-subtle"> (and {d.targets.length - 1} more)</span>}
+      </div>
+      {single ? <NameConfirm p={p} name={d.targets[0].name} value={typed} onChange={setTyped} autoFocus /> : <PhraseConfirm p={p} phrase={bulkPhrase(verb, d.targets.length)} value={typed} onChange={setTyped} />}
+      <DialogFooter hint={p.protected ? (single ? 'Type the name, then ↵' : 'Type the phrase, then ↵') : '↵ runs · Esc cancels'}>
+        <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="accent" disabled={!ok} data-autofocus={p.protected ? undefined : true}>
+          {d.command.label}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function Toggle({ checked, onChange, label, hint, name }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string; name: string }) {
+  return (
+    <label className="flex cursor-default items-start gap-2 py-1 text-sm">
+      <input type="checkbox" name={name} className="mt-0.5 accent-[var(--color-accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {label}
+        <span className="block text-xs text-fg-subtle">{hint}</span>
+      </span>
+    </label>
+  )
+}
+
+/**
+ * Drain one or several Nodes (US-7.9): options like `kubectl drain`, the Protected-Context
+ * confirmation, then the progress streams into a dock pane.
+ */
+function DrainDialog({ d }: { d: Extract<DialogState, { type: 'drain' }> }) {
+  const p = useProtection(d.context)
+  const [o, setO] = useState<DrainOptions>(DEFAULT_DRAIN)
+  const [grace, setGrace] = useState('')
+  const [timeout, setTimeoutMin] = useState('5')
+  const [typed, setTyped] = useState('')
+  const single = d.targets.length === 1
+  const g = grace.trim() === '' ? 0 : Number(grace)
+  const tm = Number(timeout)
+  const valid = Number.isInteger(g) && g >= 0 && Number.isFinite(tm) && tm > 0 && tm <= 60
+  const ok = valid && (single ? confirmationSatisfied(p, d.targets[0].name, typed) : bulkConfirmationSatisfied(p, 'drain', d.targets.length, typed))
+  const submit = () => {
+    if (!ok) return
+    ui.dialog(null)
+    executeDrain(d.tabId, d.context, d.targets, { ...o, gracePeriodSeconds: g, timeoutSeconds: Math.round(tm * 60) }, single ? [confirmNameFor(p, typed)] : [])
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <DialogHeader
+        icon={<IconBubble tone="warning"><ArrowDownFromLine /></IconBubble>}
+        title={single ? `Drain ${d.targets[0].name}?` : `Drain ${d.targets.length} nodes?`}
+        subtitle={`Cordons ${single ? 'it' : 'each node'}, then evicts its pods, respecting PodDisruptionBudgets. DaemonSet pods stay.${single ? '' : ' Nodes are drained one at a time.'}`}
+      />
+      {single ? (
+        <Target t={d.targets[0]} context={d.context} p={p} />
+      ) : (
+        <ul className="mx-4 mt-1 max-h-32 overflow-y-auto rounded-lg border border-border bg-bg-subtle px-3 py-1.5 text-sm">
+          {d.targets.map((t) => (
+            <li key={t.name} className="mono truncate py-0.5">
+              {t.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mx-4 mt-2 space-y-0.5">
+        <Toggle name="delete-emptydir-data" checked={o.deleteEmptydirData} onChange={(v) => setO({ ...o, deleteEmptydirData: v })} label="Delete emptyDir data" hint="Evict pods that use emptyDir volumes; their data is lost." />
+        <Toggle name="force" checked={o.force} onChange={(v) => setO({ ...o, force: v })} label="Force" hint="Also delete pods without a controller. They are not recreated." />
+        <div className="flex items-center gap-4 pt-1 text-sm">
+          <label className="flex items-center gap-2">
+            Grace period
+            <Input className="h-7 w-16" inputMode="numeric" placeholder="pod's" value={grace} onChange={(e) => setGrace(e.target.value)} aria-label="Grace period (seconds)" />
+            <span className="text-xs text-fg-subtle">s</span>
+          </label>
+          <label className="flex items-center gap-2">
+            Timeout
+            <Input className="h-7 w-14" inputMode="numeric" value={timeout} onChange={(e) => setTimeoutMin(e.target.value)} aria-label="Timeout (minutes)" />
+            <span className="text-xs text-fg-subtle">min{single ? '' : ' per node'}</span>
+          </label>
+        </div>
+      </div>
+      {single ? <NameConfirm p={p} name={d.targets[0].name} value={typed} onChange={setTyped} autoFocus /> : <PhraseConfirm p={p} phrase={bulkPhrase('drain', d.targets.length)} value={typed} onChange={setTyped} />}
+      <DialogFooter hint={p.protected ? (single ? 'Type the name, then ↵' : 'Type the phrase, then ↵') : '↵ drains · Esc cancels'}>
+        <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="destructive" disabled={!ok} data-autofocus={p.protected ? undefined : true}>
+          Drain
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
 function closeDialog(d: DialogState | null) {
   if (d?.type === 'confirm-name') d.onCancel()
   ui.dialog(null)
@@ -488,7 +641,15 @@ function closeDialog(d: DialogState | null) {
 export function Dialogs() {
   const d = useUi((s) => s.dialog)
   // Re-mount per dialog instance so local state resets.
-  const k = !d ? 'none' : d.type === 'bulk' ? `bulk:${d.action}:${d.targets.map((t) => t.sel.uid).join(',')}` : `${d.type}:${d.target.uid}:${d.target.name}`
+  const k = !d
+    ? 'none'
+    : d.type === 'bulk'
+      ? `bulk:${d.action}:${d.targets.map((t) => t.sel.uid).join(',')}`
+      : d.type === 'run-command'
+        ? `run:${d.command.id}:${d.targets.map((t) => t.uid || t.name).join(',')}`
+        : d.type === 'drain'
+          ? `drain:${d.targets.map((t) => t.name).join(',')}`
+          : `${d.type}:${d.target.uid}:${d.target.name}`
   return (
     <Dialog open={!!d} onOpenChange={(o) => !o && closeDialog(d)} scope="overlay:dialog" label={d ? `${d.type} dialog` : 'dialog'} top={d?.type === 'logs-pod'}>
       <div key={k} data-dialog={d?.type}>
@@ -500,6 +661,8 @@ export function Dialogs() {
         {d?.type === 'confirm-name' && <ConfirmNameDialog d={d} />}
         {d?.type === 'bulk' && <BulkDialog d={d} />}
         {d?.type === 'port-forward' && <PortForwardDialog d={d} />}
+        {d?.type === 'run-command' && <RunCommandDialog d={d} />}
+        {d?.type === 'drain' && <DrainDialog d={d} />}
       </div>
     </Dialog>
   )

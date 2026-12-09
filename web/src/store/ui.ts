@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CheckPortForwardResponse } from '@/gen/ketui/v1/portforward_pb'
+import type { Command } from '@/gen/ketui/v1/commands_pb'
 import type { SelRef, SortSpec } from './tabs'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -10,6 +11,8 @@ export type Overlay =
   | { type: 'history' }
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }
+  /** `.`: the custom commands for the cursor row or the Selection (US-7.8). */
+  | { type: 'run-menu'; tabId: string; context: string; targets: SelRef[] }
   | { type: 'sort'; columns: Array<{ id: string; title: string }>; current?: SortSpec; onPick: (s: SortSpec) => void }
 
 /** Mutating-action dialogs and pickers (features/dialogs). */
@@ -22,9 +25,12 @@ export type Dialog =
   | { type: 'confirm-name'; tabId: string; context: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
   | { type: 'bulk'; tabId: string; context: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
   | { type: 'port-forward'; tabId: string; context: string; target: SelRef; check: CheckPortForwardResponse }
+  | { type: 'run-command'; tabId: string; context: string; command: Command; targets: SelRef[] }
+  /** Drain one or several Nodes (user-specs §7.9). */
+  | { type: 'drain'; tabId: string; context: string; targets: SelRef[] }
 
 /** Mutations that can run on a Selection (user-specs §7.6). */
-export type BulkMutation = 'delete' | 'restart' | 'scale'
+export type BulkMutation = 'delete' | 'restart' | 'scale' | 'cordon' | 'uncordon'
 
 /** One resource of a bulk action; `replicas` is the current desired count (scale). */
 export interface BulkTarget {

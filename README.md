@@ -31,7 +31,8 @@ The backend is frontend-agnostic: the web UI comes first, and a terminal UI or a
 - **Tabs per cluster**: each tab is bound to one Context and one namespace scope, and tabs come back as you left them.
 - **Graph view**: a live, health-coloured graph of how a resource connects to the rest of the cluster.
 - **Command bar**: `Ctrl+K` fuzzy-searches kinds, resources, commands and Contexts. k9s-style `:pods payments` works too.
-- **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection), describe, scale, restart, delete.
+- **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection), describe, scale, restart, delete, decoded Secrets, and node cordon / drain without needing `kubectl`.
+- **Your own commands**: `.` runs local tools on the selected resource, such as `flux reconcile`, `suspend` and `resume` (built in when `flux` is installed), or anything you add to `~/.config/ketui/commands.yaml`. The output streams into a pane.
 - **Safe by default**: Contexts whose names contain `prod` require typing the resource's name before any change. Contexts can also be made read-only.
 - **Gentle on the API server**: one shared watch cache per cluster, client-side rate limits, and only the data you need.
 
@@ -70,8 +71,26 @@ VITE_MOCK=1 pnpm -C web dev      # open http://localhost:5173
 | `Tab` | Next pane |
 | `n` | Namespace picker |
 | `l` `s` `y` `e` `g` | Logs, shell, YAML, edit, graph |
+| `.` | Run a command (`. r` = `flux reconcile`) |
 | `Alt+T` | New tab on another Context |
 | `?` | All shortcuts |
+
+### Custom commands
+
+`.` on a resource opens the run menu. `flux reconcile` / `suspend` / `resume` are built in for Flux resources when `flux` is on the PATH. Add your own in `~/.config/ketui/commands.yaml` (it reloads live):
+
+```yaml
+commands:
+  - id: kubectl-events
+    label: Events
+    key: v
+    kinds: ["*"]                       # or Kustomization.kustomize.toolkit.fluxcd.io, Pod, Deployment.apps…
+    command: kubectl
+    args: [events, --for, "{{.Kind}}/{{.Name}}", -n, "{{.Namespace}}", --context, "{{.Context}}"]
+    mutating: false                    # default true: confirmation in Protected Contexts, hidden when read-only
+```
+
+No shell is involved: each argument is rendered on its own. See [technical-specs §7.2](specs/technical-specs.md) for every option.
 
 ## Development
 

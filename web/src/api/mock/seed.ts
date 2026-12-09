@@ -233,6 +233,23 @@ class Builder {
     return o;
   }
 
+  kustomization(ns: string, name: string, path: string, ready: boolean, opts: { suspended?: boolean; ageDays?: number } = {}): Obj {
+    const o = this.meta("Kustomization", ns, name, daysAgo(opts.ageDays ?? 40), { "kustomize.toolkit.fluxcd.io/name": name });
+    const revision = "main@sha1:4f9c2e17a0b3d5c8e1f2a7b6c9d0e3f4a5b6c7d8";
+    o.flux = {
+      ready,
+      suspended: !!opts.suspended,
+      path,
+      source: "flux-system",
+      revision,
+      message: ready ? `Applied revision: ${revision}` : `kustomize build failed: accumulating resources from '${path}': no such file or directory`,
+      lastReconcile: new Date(Date.now() - 4 * 60_000),
+    };
+    this.w.add(o);
+    if (!ready) this.w.event(o, "Warning", "BuildFailed", o.flux.message, { count: 6 });
+    return o;
+  }
+
   certificate(ns: string, name: string, secret: string, issuer: string, ready: boolean, dnsNames: string[]): Obj {
     const o = this.meta("Certificate", ns, name, daysAgo(25));
     o.cert = {
@@ -283,9 +300,16 @@ function buildStandard(w: World, p: Profile): void {
   const b = new Builder(w);
   const nss = ["default", "kube-system", "payments", "checkout", "monitoring", "shared", "cert-manager", ...(p.extraNamespaces ?? [])];
   nss.forEach((n, i) => b.namespace(n, 200 - i * 7));
+  b.namespace("flux-system", 160);
   p.nodes.forEach((n, i) => b.node(n.name, { ...n, ageDays: 120 - i * 9, ip: `10.0.${1 + (i >> 4)}.${10 + i}` }));
   const S = (n: number) => Math.max(1, Math.round(n * p.scale));
   const t = p.troubled;
+
+  // --- flux-system (Flux Kustomizations: custom commands demo, US-7.8) ---
+  b.kustomization("flux-system", "flux-system", "./clusters/main", true, { ageDays: 160 });
+  b.kustomization("flux-system", "infrastructure", "./infrastructure", true, { ageDays: 120 });
+  b.kustomization("flux-system", "apps", "./apps/main", !t, { ageDays: 90 });
+  b.kustomization("flux-system", "monitoring", "./monitoring", true, { suspended: true, ageDays: 60 });
 
   // --- shared ---
   b.configmap("shared", "ca-bundle", { "ca.crt": "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ\n-----END CERTIFICATE-----\n" }, 90);

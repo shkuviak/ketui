@@ -243,6 +243,14 @@ function build(w: World, o: Obj): Summary {
       Object.assign(fields, { ready: c.ready ? "True" : "False", secret: c.secret, issuer: c.issuer });
       break;
     }
+    case "Kustomization": {
+      // Generic Summary: status.conditions[type=Ready], spec.suspend
+      const f = o.flux!;
+      health = f.suspended ? Health.WARNING : f.ready ? Health.OK : Health.ERROR;
+      status = f.suspended ? "Suspended" : f.ready ? "Ready" : "NotReady";
+      Object.assign(fields, { ready: f.ready ? "True" : "False", suspended: f.suspended ? "True" : "False", status: f.message });
+      break;
+    }
     case "CertificateRequest": {
       // Generic Summary, like Certificate (cert holds the parent Certificate's data).
       const c = o.cert!;

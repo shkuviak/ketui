@@ -9,6 +9,9 @@ import { tabActions, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { actionsFor, runAction } from '@/features/actions/actions'
 import { useProtection } from '@/features/actions/protection'
+import { selFromSummary } from '@/features/actions/navigate'
+import { commandsFor, useCommands } from '@/store/commands'
+import { toKindId } from '@/lib/k8s'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, problemId, problemRows, problemSel } from './problems'
@@ -91,6 +94,8 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
   useScope(scope, LEVEL.pane, focused && active)
   const kind = selected?.summary?.ref?.kind
   const actionDefs = useMemo(() => actionsFor(kind ? { group: kind.group, kind: kind.kind } : undefined, false), [kind])
+  const allCommands = useCommands((s) => s.commands)
+  const runnable = commandsFor(allCommands, kind ? toKindId(kind) : undefined, protection.readOnly)
   const bindings: BindingSpec[] = [
     { keys: ['j', 'arrowdown'], description: 'Next problem', group: 'Navigation', handler: () => move(1) },
     { keys: ['k', 'arrowup'], description: 'Previous problem', group: 'Navigation', handler: () => move(-1) },
@@ -138,6 +143,16 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
         },
       }),
     ),
+    {
+      keys: ['.'],
+      description: 'Run a command…',
+      group: 'Actions',
+      hidden: !runnable.length,
+      handler: () => {
+        if (!selected?.summary) return false
+        ui.open({ type: 'run-menu', tabId: tab.id, context: tab.context, targets: [selFromSummary(selected.summary)] })
+      },
+    },
   ]
   useKeys(scope, bindings)
 

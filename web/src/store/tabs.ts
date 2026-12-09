@@ -47,7 +47,7 @@ export interface HistoryEntry {
   override?: string[]
 }
 
-export type DockKind = 'logs' | 'exec' | 'yaml' | 'describe' | 'edit' | 'graph'
+export type DockKind = 'logs' | 'exec' | 'yaml' | 'describe' | 'edit' | 'graph' | 'command'
 
 export interface DockOpts {
   container?: string
@@ -58,6 +58,14 @@ export interface DockOpts {
   confirm?: string
   /** Bulk logs: more pods / workloads interleaved with `target` (LogsRequest.refs). */
   refs?: SelRef[]
+  /** Custom-command output: the runs shown (store/commands), one per resource (US-7.8). */
+  runs?: string[]
+  /** Custom-command output: the command's label. */
+  label?: string
+  /** YAML view of a Secret: open with `data` decoded (US-7.10). */
+  decode?: boolean
+  /** Custom-command output: the command's id (a re-run on the same resources reuses the pane). */
+  commandId?: string
 }
 
 export interface DockPane {
