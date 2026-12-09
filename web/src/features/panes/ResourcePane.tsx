@@ -19,6 +19,7 @@ import { toKindId } from '@/lib/k8s'
 import { selFromSummary } from '@/features/actions/navigate'
 import { useProtection } from '@/features/actions/protection'
 import { PaneHeader } from './PaneHeader'
+import { BackTrail } from '@/features/panes/BackTrail'
 
 export interface ResourcePaneProps {
   tab: Tab
@@ -362,6 +363,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         filterRef={filterRef}
         onFilter={(f) => tabActions.setFilter(tab.id, paneId, f)}
         onFilterDone={() => filterRef.current?.blur()}
+        leading={paneId === 'primary' ? <BackTrail tab={tab} /> : undefined}
         hints={paneId === 'primary' ? undefined : selectedRow && p.focused ? '↵ drill in' : undefined}
         extra={p.headerExtra}
       />
