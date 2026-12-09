@@ -12,6 +12,8 @@ import { Split } from '@/components/Split'
 import { Button } from '@/components/ui/button'
 import { Dock } from '@/features/dock/Dock'
 import { isProblems } from '@/features/problems/problems'
+import { isPortForwards } from '@/features/portforward/portforward'
+import { PortForwardsPane } from '@/features/portforward/PortForwardsPane'
 import { useProblems } from '@/features/problems/store'
 import { LayoutView } from '@/features/layout/LayoutView'
 import { EditBar, EditKeys } from '@/features/layout/EditMode'
@@ -32,10 +34,12 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
 
   // The Problems view replaces the Primary Pane; its selection drives the other Panes (features/problems).
   const problemsMode = isProblems(tab.primary.kind)
+  // The port-forward list replaces the whole Layout (features/portforward).
+  const pfMode = isPortForwards(tab.primary.kind)
 
   // ---------- Primary Pane feed (shared with the Primary Pane's table) ----------
   const primaryNs = tab.overrides.primary?.namespaces ?? tab.namespaces
-  const primaryKey = problemsMode ? null : feedKey({ context: tab.context, namespaces: primaryNs, selector: { kind: kindKey(tab.primary.kind) } })
+  const primaryKey = problemsMode || pfMode ? null : feedKey({ context: tab.context, namespaces: primaryNs, selector: { kind: kindKey(tab.primary.kind) } })
   const makePrimary = useCallback(
     () => create(WatchRequestSchema, { context: tab.context, namespaces: primaryNs, selector: { case: 'kind', value: { kind: toKindRef(tab.primary.kind) } } }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -47,7 +51,7 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const primaryItem = problemsMode ? problems.problems.find((p) => p.summary?.ref?.uid === primarySel?.uid)?.summary : feedItem
 
   // ---------- Layout in effect ----------
-  const layoutKind = problemsMode ? primarySel?.kind : tab.primary.kind
+  const layoutKind = pfMode ? undefined : problemsMode ? primarySel?.kind : tab.primary.kind
   const eff = useMemo(() => (layoutKind ? resolveLayout(layouts, tab, layoutKind) : undefined), [layouts, tab, layoutKind])
   const editing = !!tab.edit && !!eff && tab.edit.kindKey === eff.kindKey
   const root = editing ? tab.edit!.root : (eff?.root ?? PROBLEMS_ONLY)
@@ -133,7 +137,9 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
       </Banner>
     ) : null
 
-  const top = (
+  const top = pfMode ? (
+    <PortForwardsPane tab={tab} focused={tab.focus === 'primary'} active={active} />
+  ) : (
     <LayoutView
       tab={tab}
       active={active}

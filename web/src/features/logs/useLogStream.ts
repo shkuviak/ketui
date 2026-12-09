@@ -12,8 +12,10 @@ export interface LogEntry {
   timestamp: string
   /** Lower-cased text without escapes, for search. */
   plain: string
-  /** Non-fatal source error surfaced inline (e.g. "pod gone"). */
+  /** Inline notice instead of a log line: a non-fatal source error, or (info) a change in what is followed. */
   notice?: boolean
+  /** The notice is informational: a new pod joined, a container restarted, a pod was deleted (US-8.6). */
+  info?: boolean
 }
 
 export type LogStatus = 'connecting' | 'streaming' | 'ended' | 'reconnecting' | 'error'
@@ -102,6 +104,9 @@ export function useLogStream(opts: LogStreamOptions, key: string) {
               if (l.container) seenContainers.current.add(l.container)
               if (l.pod) seenPods.current.add(l.pod)
               batch.push({ id: nextId++, pod: l.pod, container: l.container, text: l.text, timestamp: l.timestamp, plain: stripAnsi(l.text).toLowerCase() })
+            }
+            if (chunk.info) {
+              batch.push({ id: nextId++, pod: '', container: '', text: chunk.info, timestamp: '', plain: chunk.info.toLowerCase(), notice: true, info: true })
             }
             if (chunk.error) {
               batch.push({ id: nextId++, pod: '', container: '', text: chunk.error, timestamp: '', plain: chunk.error.toLowerCase(), notice: true })

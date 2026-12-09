@@ -42,6 +42,12 @@ type Options struct {
 	MetricsInterval time.Duration
 	// Now is the clock; default time.Now.
 	Now func() time.Time
+
+	// PortForwardDialer opens tunnels to pods; nil uses SPDY (client-go transport/spdy).
+	PortForwardDialer PFDialer
+	// PortForwardBackoff is the first reconnect delay of a port-forward (doubling up to 10s);
+	// default 500ms.
+	PortForwardBackoff time.Duration
 }
 
 // Server implements every Connect service of ketui.v1.
@@ -52,6 +58,8 @@ type Server struct {
 
 	schemaMu    sync.Mutex
 	schemaCache map[string]string // context|group|version|kind -> JSON schema
+
+	pf *pfRegistry // port-forward sessions (portforward.go)
 
 	api http.Handler // Connect handlers + /ws/exec, without security
 }
@@ -70,11 +78,18 @@ func New(opts Options) *Server {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.PortForwardDialer == nil {
+		opts.PortForwardDialer = spdyDialer
+	}
+	if opts.PortForwardBackoff <= 0 {
+		opts.PortForwardBackoff = 500 * time.Millisecond
+	}
 	s := &Server{
 		opts:        opts,
 		log:         opts.Logger,
 		activity:    NewActivity(opts.Now),
 		schemaCache: map[string]string{},
+		pf:          newPFRegistry(),
 	}
 	s.api = s.buildAPI()
 	return s
@@ -95,6 +110,7 @@ func (s *Server) buildAPI() http.Handler {
 	mux.Handle(ketuiv1connect.NewLogServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewMetricsServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewStateServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewPortForwardServiceHandler(s, opts...))
 	mux.HandleFunc("/ws/exec", s.handleExec)
 	mux.HandleFunc("/ws/rpc", s.handleRPC)
 	return mux

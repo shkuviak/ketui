@@ -82,8 +82,8 @@ export const LogRow = memo(function LogRow({
 }) {
   if (entry.notice) {
     return (
-      <div className="flex items-center gap-2 px-3 text-warning">
-        <span className="text-2xs uppercase tracking-wide opacity-80">notice</span>
+      <div className={cn('flex items-center gap-2 px-3', entry.info ? 'text-accent' : 'text-warning')}>
+        <span className="text-2xs uppercase tracking-wide opacity-80">{entry.info ? 'info' : 'notice'}</span>
         <span className="truncate">{entry.text}</span>
       </div>
     )

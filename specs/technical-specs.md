@@ -45,11 +45,12 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 - Listens on `127.0.0.1:<port>` (`--port`, default 7787; if that's busy, a random free port) and on the unix socket.
 - Writes `backend.json` atomically.
 
-**Idle shutdown**: every 30s the Backend checks two conditions:
+**Idle shutdown**: every 30s the Backend checks three conditions:
 - (a) no client is connected: no open server-stream or WebSocket (including `/ws/rpc` and its streams), and no unary call in the last 60s
 - (b) `kube.Manager.ActiveContexts()` is empty
+- (c) no port-forward is running (`Server.ActivePortForwards()`: FAILED ones don't count; §7.1)
 
-If both hold, it shuts down cleanly and removes `backend.json` and the socket. Each Context goes cold `ContextIdle` seconds (default 600) after its last Watch ended. While a browser tab is open it keeps a `ContextService.WatchContexts` stream open, which counts as a connected client.
+If all hold, it shuts down cleanly and removes `backend.json` and the socket. On any shutdown the Backend stops every port-forward first (`Server.Close`). Each Context goes cold `ContextIdle` seconds (default 600) after its last Watch ended. While a browser tab is open it keeps a `ContextService.WatchContexts` stream open, which counts as a connected client.
 
 **Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). A `dev` build takes its version from its VCS stamp (`debug.ReadBuildInfo`): `dev-<first 12 chars of vcs.revision>`, plus `-dirty-<binary mtime, UTC>` when `vcs.modified` is set. A rebuilt binary therefore restarts the older Backend. It stays plain `dev` when there is no stamp (`go test`, `go run`). `protocol` is an integer constant, `1`. The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is plain `dev`.
 
@@ -301,7 +302,7 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 - **Protection** comes from `internal/config` and is checked in a handler middleware before any mutation or exec:
   - read-only → `PermissionDenied "context is read-only"`
   - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
-  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart). `CheckExec` and `Search` are read-only and not subject to it.
+  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart, StartPortForward). `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` are not subject to it.
 - **CheckExec** (exec pre-flight, §4.3), read-only, answers `{allowed, reason, needs_confirmation, containers}`:
   - read-only Context → `allowed=false, reason "context is read-only"`
   - `needs_confirmation` = the Context is Protected
@@ -317,12 +318,38 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 - **Describe**: `k8s.io/kubectl/pkg/describe`, falling back to YAML plus related events for kinds it doesn't support.
 - **Logs**: one `GetLogs` stream per (pod, container). Lines are batched for up to 50ms or 500 lines. A workload `ref` fans out to its pods through `Manager` (relation `pods`). Container `"*"` means every container.
   - Bulk logs: `ref` plus `refs` (each a pod or a workload, same Context as `ref`; another Context → `InvalidArgument`) are resolved in order into one de-duplicated pod list, each workload expanding to its pods. Lines keep `pod` as the prefix.
+  - Following (`follow` and not `previous`), the `pods` watch of each workload ref stays open after its snapshot: an added pod joins the stream (it waits for its containers to run), a deleted one has its streams stopped. When a container's log stream ends, the Backend polls the pod (1s, doubling to 10s) until the container runs again, then resumes with `sinceTime` = when the last stream ended (no repeated tail); a newer `startedAt` means a restart. A stream that ended in under 1s waits 1s before retrying. The call ends when every followed container has ended and no workload is watched (e.g. a single deleted pod), and only after all its goroutines stop. A workload with no pods yet streams nothing instead of `NotFound`.
+  - `LogChunk.info` carries those changes as notices (`new pod X: following it`, `X/c restarted`, `pod X deleted`, `no pods yet: waiting for new ones`); `LogChunk.error` stays for failures. The Frontend shows both inline, `info` in the accent colour.
+- **Live YAML / describe**: the Frontend watches the resource through the `Watch` of its kind in its namespace (shared with a Pane showing that kind there) and refetches `GetObject` / `Describe` 500ms after the `resourceVersion` moves past the loaded one. The YAML is replaced in the Monaco model with its view state saved and restored. A resource that leaves the watch after being seen is shown as deleted, with no further refetches.
   - With a single ref its error is returned as before. With several, a ref that fails (not found, forbidden) becomes a `LogChunk.error` and the rest still stream; only when no pod is left does the call fail (`NotFound`).
 - **Metrics**: polls the `metrics.k8s.io` API every 15s for the namespaces in scope. If the API isn't there, the stream ends with `Unavailable` straight away.
+- **Port-forward**: §7.1.
 - **GetObject**:
   - strips `metadata.managedFields`
   - `json_schema` is built from the kind's OpenAPI v3 schema (`/openapi/v3`), converted to JSON Schema and cached per GVK; it is empty if that fails
   - Secrets are returned as stored, with the data still base64-encoded.
+
+### 7.1 Port-forward (`PortForwardService`, `proto/ketui/v1/portforward.proto`, `internal/server/portforward*.go`)
+
+The Backend owns the sessions (user-specs §17): they outlive Frontend connections and end with the Backend.
+
+- **Targets** (`ref`): a Pod, a Service, or a Deployment / StatefulSet / DaemonSet / ReplicaSet; any other kind → `InvalidArgument`. The remote port is `remote_port` (a number), or `remote_port_name` when the number is 0. For a Service it names a **service port**; otherwise a **container port** (a number needn't be declared; a name must be).
+- **Resolution** (`pfResolve`, live reads, not the cache):
+  - Pod: GET it; missing → `NotFound`; terminating or not `Running` → `FailedPrecondition`.
+  - Service: GET it; find the service port (number or name); not TCP → `InvalidArgument`; no selector → `FailedPrecondition`. LIST the pods matching the selector; take the **ready** ones (Running, not terminating, `Ready=True`) by name; the first whose target port resolves wins. `targetPort`: a number (0 = the service port), or a name looked up in the pod's container ports (TCP). None → `FailedPrecondition "no ready pod for service …"`.
+  - Workload: its pods through the Manager's `pods` Relation (a related Watch until SYNCED, like bulk logs), each one GET live; the first ready one by name where the port resolves.
+- **Pre-flight** `CheckPortForward{ref}` (read-only, not subject to `confirm_name`) → `{allowed, reason, needs_confirmation, ports, pod}`: read-only Context → `allowed=false, "context is read-only"`; `needs_confirmation` = Protected; `ports` = the pod's or the workload template's container ports (with their container), or the Service's ports with `target_port` (a named one resolved against the resolved pod) and `target_port_name`; `pod` = what the first TCP port resolves to now (failure → `allowed=false` with the reason); then RBAC.
+- **RBAC**: a `SelfSubjectAccessReview` for `create pods/portforward` on the resolved pod in its namespace, in the pre-flight and in Start; denied → `allowed=false` / `PermissionDenied` with `not allowed to port-forward to pods in namespace "x" (RBAC: create pods/portforward)` plus the reason.
+- **Start** `StartPortForward{ref, remote_port | remote_port_name, local_port, confirm_name}`: protection by the interceptor (read-only → `PermissionDenied`, Protected → `confirm_name` = the target's name); resolve; RBAC; listen on `127.0.0.1:<local_port>` (0 = a free port; in use → `FailedPrecondition "local port N is already in use"`; below 1024 without privileges → `FailedPrecondition`); dial the first tunnel (failure → `Unavailable`, nothing kept). Returns the `PortForward` in state ACTIVE. Ids are random (`pf-<12 hex>`).
+- **Tunnel**: `PFDialer` (injectable, `Options.PortForwardDialer`) → `PFTunnel{Forward(conn, port), Done(), Close()}`. The real one dials the pod's `portforward` subresource with `transport/spdy` (protocol `portforward.k8s.io`) and the Context's `rest.Config`; each local connection gets an error stream and a data stream with one request id, like client-go's `PortForwarder` (whose listener handling we don't use: the session owns its listener so the local port survives reconnects). An error on one connection's error stream (e.g. nothing listens on the port) becomes `PortForward.error` while the session stays ACTIVE; the next successful connection clears it.
+- **Supervision**: each session watches its pod (a Watch on `metadata.name`, re-checked by GET when the watch drops, uid compared so a same-named replacement counts as gone). The pod deleted, terminating, replaced or no longer Running, or the tunnel's `Done()`, means the connection is lost:
+  - Pod target → FAILED with the reason; the listener is closed; the session stays in the list until stopped.
+  - Service / workload target → RECONNECTING with the reason; re-resolve and re-dial after a backoff of 500ms doubling to 10s (`Options.PortForwardBackoff` sets the first delay), keeping the listener; each failed attempt's reason is shown. Local connections accepted meanwhile wait up to 10s for the new tunnel, else they are closed.
+- **Stop** `StopPortForward{id}` closes the listener and the tunnel and removes the session (any state; unknown id → `NotFound`). It changes nothing in the cluster, so it needs no confirmation, even in read-only Contexts.
+- **Watch** `WatchPortForwards{context}` (empty = every Context): the full list (oldest first) at once, then on every state change, and traffic counters (`connections`, `bytes_in`, `bytes_out`) at most once a second; a list equal to the last one sent is not sent.
+- `PortForward`: `id, target` (as asked, uid cleared), `pod, remote_port` (on the pod), `service_port` (Service target), `port_name, local_port, address` (`127.0.0.1:N`), `url` (`http://127.0.0.1:N`), `state` (STARTING / ACTIVE / RECONNECTING / FAILED / STOPPED), `error, started, connections, bytes_in, bytes_out`.
+
+The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; its pods declare no ports, so it derives them from the Services selecting them (else `http 8080`), and it adds fake traffic. Nothing listens locally in the mock.
 
 ## 8. Frontend (`web/`)
 
@@ -346,7 +373,7 @@ web/src/
   keys/                keyboard system: scoped keymaps (global, tab, pane, overlay), help registry
   components/ui/       shadcn components
   features/
-    tabs/ panes/ table/ graph/ logs/ terminal/ editor/ command-bar/ dialogs/ statusbar/ help/ problems/
+    tabs/ panes/ table/ graph/ logs/ terminal/ editor/ command-bar/ dialogs/ statusbar/ help/ problems/ portforward/
   app/                 App shell, theme
 ```
 
@@ -371,6 +398,12 @@ web/src/
 - The view is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "Problems"}` (`PROBLEMS`): it is saved in `ui_state_json` and pushed on the drill-in history like any kind, so `Esc` / `Backspace` / `!` go back. `TabView` renders `ProblemsPane` instead of a `ResourcePane` for it, opens no kind Watch, and takes the Layout of the **selected problem's resource kind**; `Tab.selection.primary` is that resource, so the Linked Panes (and the Containers pane, fed from the problem's Summary) follow it unchanged.
 - Rows are keyed by resource + reason (a resource can have several event problems). `Enter` = `drillIn` to the resource. Action keys call `runAction` with the problem's Summary.
 - Its own virtualised table (`ProblemsTable.tsx`, TanStack Virtual); columns drop by pane width (kind < 700px, count < 600px, namespace < 720px or single-namespace scope).
+
+### 8.3.3 Port-forward (`features/portforward`, user-specs §17)
+- `Shift+F` is the `port-forward` action (`mutating`, so hidden in read-only Contexts, applies to Pods, Services and apps workloads). It calls `CheckPortForward`; not allowed → error toast with `reason`; else the `port-forward` dialog with the response (ports, pod, `needs_confirmation`).
+- One `WatchPortForwards` stream (every Context), shared by the badge and the list, kept 20s after its last user, reconnecting with backoff (`store.ts`).
+- The list is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "PortForwards"}` (`PORTFORWARDS`), like the Problems view (saved, in the drill-in history). `TabView` renders `PortForwardsPane` instead of the Layout (no Layout, no Linked Panes; `Ctrl+L` says so). Its Selection uses `features/table/selection` keyed by port-forward id, pruned as sessions disappear.
+- The dialog's suggested local port skips the local ports of running port-forwards.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts
@@ -400,7 +433,7 @@ It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` i
 
 ## 9. Testing
 - **kube**: unit tests with `k8s.io/client-go/dynamic/fake` and fake informers covering Summaries, health, Relations, graph, and the eager/lazy/idle lifecycle (with a fake clock).
-- **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, and the exec WebSocket framing (against a fake executor).
+- **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, the exec WebSocket framing (against a fake executor), and port-forward resolution, reconnects, failure and stop (against a fake `PFDialer`).
 - **daemon**: launcher reuse/restart logic against a fake Backend.
 - **web**: vitest plus Testing Library against the mock transport, covering the keyboard dispatcher, Pane store reducer, and Command Bar ranking.
 - **Real clusters are READ-ONLY during development.** No mutating call may be made against a real kubeconfig Context. Mutations are tested only with fakes.

@@ -248,6 +248,7 @@ message WatchProblemsResponse {
 message LogChunk {
   repeated LogLine lines = 1;
   string error = 2;           // non-fatal source error (e.g. one pod gone)
+  string info = 3;            // informational notice when following: a new pod joined, a container restarted, a pod was deleted
 }
 
 message LogLine {
