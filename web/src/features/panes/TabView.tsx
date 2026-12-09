@@ -3,8 +3,8 @@ import { create } from '@bufbuild/protobuf'
 import { KeyRound, PlugZap, WifiOff } from 'lucide-react'
 import { ConnectionState, WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
-import { kindKey, resourceKey } from '@/lib/k8s'
-import { feedsKey, findSummaryInFeeds, useFeedItem, type FeedSpec } from '@/store/feed'
+import { kindKey } from '@/lib/k8s'
+import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
@@ -13,17 +13,14 @@ import { ui } from '@/store/ui'
 import { Split } from '@/components/Split'
 import { Button } from '@/components/ui/button'
 import { Dock } from '@/features/dock/Dock'
-import { isProblems } from '@/features/problems/problems'
-import { isPortForwards } from '@/features/portforward/portforward'
-import { isTimeline } from '@/features/timeline/timeline'
-import { PortForwardsPane } from '@/features/portforward/PortForwardsPane'
-import { useProblems } from '@/features/problems/store'
+import { primaryViewOf } from './primaryViews'
 import { LayoutView } from '@/features/layout/LayoutView'
 import { EditBar, EditKeys } from '@/features/layout/EditMode'
 import { cyclePreset, paneKey, resolveLayout, startEdit } from '@/features/layout/state'
 import { leaves, mkPane, validate } from '@/features/layout/tree'
 
-const PROBLEMS_ONLY = mkPane({ id: 'main', view: 'primary' })
+/** A Primary view's Tab before it has a selection (so no Layout yet): the view alone. */
+const VIEW_ONLY = mkPane({ id: 'main', view: 'primary' })
 const NO_FEEDS: FeedSpec[] = []
 const noRequest = () => create(WatchRequestSchema, {})
 
@@ -38,17 +35,11 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     void loadKinds(tab.context)
   }, [tab.context])
 
-  // The Problems view replaces the Primary Pane; its selection drives the other Panes (features/problems).
-  const problemsMode = isProblems(tab.primary.kind)
-  // The port-forward list replaces the whole Layout (features/portforward).
-  const pfMode = isPortForwards(tab.primary.kind)
-  // The Timeline view replaces the Primary Pane too; its selected lane's resource drives the other Panes.
-  const timelineMode = isTimeline(tab.primary.kind)
-  // Both views show the Layout of their selected resource's kind.
-  const selectionMode = problemsMode || timelineMode
+  // A Primary view (Problems, Timeline, Port-forwards) replaces the Primary Pane's table (primaryViews.tsx).
+  const view = primaryViewOf(tab.primary.kind)
 
   // ---------- Primary Pane feeds (shared with the Primary Pane's table) ----------
-  const specs = selectionMode || pfMode ? NO_FEEDS : primaryFeedSpecs(tab, tab.primary.kind)
+  const specs = view ? NO_FEEDS : primaryFeedSpecs(tab, tab.primary.kind)
   const specsKey = feedsKey(specs)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const primaryFeeds = useMemo(() => specs, [specsKey])
@@ -56,18 +47,13 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   // The selected row's item comes from its own Context's feed.
   const selSpec = primaryFeeds.find((s) => s.context === primarySel?.context)
   const feedItem = useFeedItem(selSpec?.key ?? null, selSpec?.make ?? noRequest, primarySel)
-  const problems = useProblems(problemsMode && !tab.fleet ? tab.context : null, tab.namespaces)
-  const primaryItem = problemsMode
-    ? problems.problems.find((p) => resourceKey(p.summary?.ref) === resourceKey(primarySel))?.summary
-    : timelineMode
-      ? findSummaryInFeeds(primarySel)
-      : feedItem
+  const primaryItem = view ? view.item?.(primarySel) : feedItem
 
   // ---------- Layout in effect ----------
-  const layoutKind = pfMode ? undefined : selectionMode ? primarySel?.kind : tab.primary.kind
+  const layoutKind = view ? (view.layout === 'selection' ? primarySel?.kind : undefined) : tab.primary.kind
   const eff = useMemo(() => (layoutKind ? resolveLayout(layouts, tab, layoutKind) : undefined), [layouts, tab, layoutKind])
   const editing = !!tab.edit && !!eff && tab.edit.kindKey === eff.kindKey
-  const root = editing ? tab.edit!.root : (eff?.root ?? PROBLEMS_ONLY)
+  const root = editing ? tab.edit!.root : (eff?.root ?? VIEW_ONLY)
   const issues = useMemo(() => (editing ? validate(root) : []), [editing, root])
 
   // Leaving the kind (drill-in, Problems selection moving to another kind) ends edit mode.
@@ -154,9 +140,10 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
       </Banner>
     ) : null
 
-  const top = pfMode ? (
-    <PortForwardsPane tab={tab} focused={tab.focus === 'primary'} active={active} />
-  ) : (
+  const top =
+    view?.layout === 'none' ? (
+      view.render({ tab, focused: tab.focus === 'primary', active })
+    ) : (
     <LayoutView
       tab={tab}
       active={active}
@@ -164,8 +151,7 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
       eff={eff}
       kinds={kinds}
       layoutKind={layoutKind}
-      problemsMode={problemsMode}
-      timelineMode={timelineMode}
+      primaryView={view}
       editing={editing}
       issues={issues}
       primaryItem={primaryItem}

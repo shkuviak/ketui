@@ -1,8 +1,9 @@
+import { openPrimaryView, togglePrimaryView } from '@/features/panes/primaryNav'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { fuzzyScore } from '@/lib/fuzzy'
 import { kindKey, sameKind, type KindId } from '@/lib/k8s'
 import { tsToMs } from '@/lib/time'
-import { tabActions, useTabs, type SelRef, type SortSpec } from '@/store/tabs'
+import type { SelRef, SortSpec } from '@/store/tabs'
 import { selFromSummary } from '@/features/actions/navigate'
 
 /**
@@ -19,19 +20,11 @@ export const PROBLEMS_KEY = kindKey(PROBLEMS)
 
 /** Opens the Problems view in a Tab (pushing history); `!` again goes back. */
 export function toggleProblems(tabId: string) {
-  const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  if (!tab) return
-  if (isProblems(tab.primary.kind)) {
-    if (!tabActions.back(tabId)) tabActions.focus(tabId, 'primary')
-    return
-  }
-  tabActions.setPrimaryKind(tabId, PROBLEMS, { pushHistory: true })
+  togglePrimaryView(tabId, PROBLEMS)
 }
 
 export function openProblems(tabId: string) {
-  const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || isProblems(tab.primary.kind)) return
-  tabActions.setPrimaryKind(tabId, PROBLEMS, { pushHistory: true })
+  openPrimaryView(tabId, PROBLEMS)
 }
 
 /** Stable row id: one resource can have several event Problems (one per reason). */

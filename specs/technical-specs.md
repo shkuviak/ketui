@@ -571,6 +571,11 @@ web/src/
   - Each request is sent to its target's Context with `bulkConfirmName(target)`. The summary toast comes from `bulkSummary`.
 - Bulk logs open one dock Logs pane with `target` = the first resource and `opts.refs` = the rest, sent as `LogsRequest.refs`.
 
+### 8.3.1b Primary views (`features/panes/primaryViews.tsx`)
+- A **Primary view** is shown as a Tab's Primary Pane instead of a kind's table: Problems, Timeline, Port-forwards. Each is a pseudo-kind `{group: "ketui.dev", kind: <Name>}`, so it is saved with the Tab and is a page of the back history like any kind.
+- The registry (`PRIMARY_VIEWS`) declares, per view: its pseudo-kind, label and icon (page history, back trail, Layout edit mode), its Layout rule (`selection`: the Tab shows the selected resource kind's Layout with the view as its Primary Pane; `none`: the view fills the Tab), how it renders, how it finds its selected resource's Summary (`item`, for Containers / Metrics), and its App Command (open from the Command Bar, toggle with its key). TabView, LayoutView, `layoutKindOf`, edit mode, visits and the history panel ask `primaryViewOf(kind)`; no module outside a view tests for it.
+- `useSelectionList` (`features/panes`) is the list behaviour shared by the views whose row drives the Linked Panes (Problems, Timeline): the selected row kept valid as rows come and go, the Tab's selection kept in step, move / page / first / last, Enter = drill in, `/` and Esc for the filter.
+
 ### 8.3.2 Problems view (`features/problems`, user-specs §15)
 - One `WatchProblems` stream per (Context, Namespace Scope), ref-counted and kept 20s after its last user (`store.ts`), shared by the status-bar badge and the view; it reconnects with backoff like a Pane.
 - The view is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "Problems"}` (`PROBLEMS`): it is saved in `ui_state_json` and pushed on the drill-in history like any kind, so `Esc` / `Backspace` / `!` go back. `TabView` renders `ProblemsPane` instead of a `ResourcePane` for it, opens no kind Watch, and takes the Layout of the **selected problem's resource kind**; `Tab.selection.primary` is that resource, so the Linked Panes (and the Containers pane, fed from the problem's Summary) follow it unchanged.

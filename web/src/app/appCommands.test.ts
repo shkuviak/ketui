@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { ACTIONS } from '@/features/actions/actions'
-import { APP_COMMANDS, appKeyBindings, appPaletteItems, keyLabel } from './appCommands'
+import { appCommands, appKeyBindings, appPaletteItems, keyLabel } from './appCommands'
 
 describe('App Commands', () => {
   it('binds no key twice', () => {
-    const keys = APP_COMMANDS.flatMap((c) => c.keys ?? [])
+    const keys = appCommands().flatMap((c) => c.keys ?? [])
     expect(new Set(keys).size).toBe(keys.length)
   })
 
   it('never takes a resource action key', () => {
     const actionKeys = new Set(ACTIONS.flatMap((a) => a.keys))
-    for (const c of APP_COMMANDS) for (const k of c.keys ?? []) expect(actionKeys.has(k), `${c.id}: ${k}`).toBe(false)
+    for (const c of appCommands()) for (const k of c.keys ?? []) expect(actionKeys.has(k), `${c.id}: ${k}`).toBe(false)
   })
 
   it("shows the command's real key as its Command Bar hint", () => {
     const items = appPaletteItems('t1', '')
-    for (const c of APP_COMMANDS) {
+    for (const c of appCommands()) {
       const item = items.find((i) => i.id === `cmd:${c.id}`)
       if (!c.run) {
         expect(item, c.id).toBeUndefined()
@@ -29,7 +29,7 @@ describe('App Commands', () => {
 
   it('gives every key a binding, and keeps the ones that work while typing', () => {
     const b = appKeyBindings()
-    for (const c of APP_COMMANDS) for (const k of c.keys ?? []) expect(b.some((x) => x.keys.includes(k)), k).toBe(true)
+    for (const c of appCommands()) for (const k of c.keys ?? []) expect(b.some((x) => x.keys.includes(k)), k).toBe(true)
     expect(b.find((x) => x.keys.includes('alt+t'))?.inInput).toBe(true)
     // `H` doesn't fire in an input, `Alt+H` does (hidden from the help).
     expect(b.find((x) => x.keys.includes('H'))?.inInput).toBe(false)

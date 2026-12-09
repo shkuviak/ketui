@@ -10,9 +10,7 @@ import { errorMessage } from '@/api/errors'
 import { kindKey, kindLabel, toKindRef, type KindId } from '@/lib/k8s'
 import { useCluster } from '@/store/cluster'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
-import { isProblems } from '@/features/problems/problems'
-import { isPortForwards } from '@/features/portforward/portforward'
-import { isTimeline } from '@/features/timeline/timeline'
+import { layoutKindOf, primaryViewOf } from '@/features/panes/primaryViews'
 import { equalTrees, findPane, issueText, leaves, mkPane, primaryPane, validate, validatePresetName } from './tree'
 
 export interface EffectiveLayout {
@@ -61,11 +59,9 @@ export function resolveLayout(layouts: Layout[], tab: Pick<Tab, 'presets' | 'dra
   return { kindKey: key, layoutKind, presets, preset, presetObj, root: presetObj?.root ?? FALLBACK, modified: false }
 }
 
-/** Kind whose Layout a Tab shows: the Primary Pane's kind, or in the Problems and Timeline views the selected resource's kind. */
+/** Kind whose Layout a Tab shows: the Primary Pane's kind, a Primary view's selected resource kind, or none. */
 export function tabLayoutKind(tab: Tab): KindId | undefined {
-  if (isProblems(tab.primary.kind) || isTimeline(tab.primary.kind)) return tab.selection.primary?.kind
-  if (isPortForwards(tab.primary.kind)) return undefined // a single list, no Layout
-  return tab.primary.kind
+  return layoutKindOf(tab)
 }
 
 function getTab(tabId: string): Tab | undefined {
@@ -238,8 +234,10 @@ export function startEdit(tabId: string) {
   const tab = getTab(tabId)
   const eff = tab && currentLayout(tab)
   if (!tab || !eff) {
-    if (tab && isPortForwards(tab.primary.kind)) toast.message('The port-forward list has no Layout')
-    else toast.message('Select a problem first: the Problems view uses its resource’s Layout')
+    const view = tab && primaryViewOf(tab.primary.kind)
+    if (view?.layout === 'none') toast.message(`The ${view.label} view has no Layout`)
+    else if (view) toast.message(`Select a resource first: the ${view.label} view uses its resource’s Layout`)
+    else toast.message('No Layout to edit')
     return
   }
   if (tab.edit) return

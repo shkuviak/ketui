@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Command } from 'cmdk'
 import { Dialog as D } from 'radix-ui'
-import { Cable, CalendarClock, CornerDownLeft, History, Layers, ShieldAlert, X } from 'lucide-react'
+import { CornerDownLeft, History, Layers, X } from 'lucide-react'
 import { Kbd } from '@/components/ui/kbd'
 import { LEVEL, useScope } from '@/keys/keys'
 import { formatAge } from '@/lib/time'
@@ -9,14 +9,11 @@ import { cn } from '@/lib/utils'
 import { tabContextLabel, tabContexts, useActiveTab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { openVisit, pageLabel, searchVisits, useVisits, visitActions, visitKey, visitOf, type Visit } from '@/store/visits'
-import { isProblems } from '@/features/problems/problems'
-import { isPortForwards } from '@/features/portforward/portforward'
-import { isTimeline } from '@/features/timeline/timeline'
+import { primaryViewOf } from '@/features/panes/primaryViews'
 
 function PageIcon({ v }: { v: Visit }) {
-  if (isProblems(v.kind)) return <ShieldAlert />
-  if (isPortForwards(v.kind)) return <Cable />
-  if (isTimeline(v.kind)) return <CalendarClock />
+  const Icon = primaryViewOf(v.kind)?.icon
+  if (Icon) return <Icon />
   return <Layers />
 }
 

@@ -1,10 +1,11 @@
+import { openPrimaryView } from '@/features/panes/primaryNav'
 import { toast } from 'sonner'
 import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { isPod, kindKey, sameKind, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
-import { tabActions, useTabs, type SelRef, type Tab } from '@/store/tabs'
+import type { SelRef, Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { refFromSel } from '@/features/actions/navigate'
 
@@ -21,9 +22,7 @@ export function isPortForwards(k: { group: string; kind: string } | undefined): 
 
 /** Opens the port-forward list in a Tab (pushing history). */
 export function openPortForwards(tabId: string) {
-  const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || isPortForwards(tab.primary.kind)) return
-  tabActions.setPrimaryKind(tabId, PORTFORWARDS, { pushHistory: true })
+  openPrimaryView(tabId, PORTFORWARDS)
 }
 
 const WORKLOADS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet'])

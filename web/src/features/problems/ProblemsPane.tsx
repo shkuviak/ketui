@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { CheckCircle2, KeyRound, Lock, SearchX } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
-import { clamp, cn } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { formatAge, tsToMs } from '@/lib/time'
 import { setPaneStatus } from '@/store/status'
 import { tabActions, type Tab } from '@/store/tabs'
@@ -12,7 +12,6 @@ import { useProtection } from '@/features/actions/protection'
 import { selFromSummary } from '@/features/actions/navigate'
 import { commandsFor, useCommands } from '@/store/commands'
 import { toKindId } from '@/lib/k8s'
-import { sameSel } from '@/store/tabs'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, openProblems, problemId, problemRows, problemSel } from './problems'
@@ -20,6 +19,7 @@ import { newTab } from '@/features/tabs/tabCommands'
 import { countBySeverity, useProblems } from './store'
 import { KindBadge, PROBLEM_ROW_HEIGHT, ProblemsTable } from './ProblemsTable'
 import { BackTrail } from '@/features/panes/BackTrail'
+import { useSelectionList } from '@/features/panes/useSelectionList'
 
 function scopeText(namespaces: string[]): string {
   return namespaces.length ? namespaces.join(', ') : 'all namespaces'
@@ -62,7 +62,6 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
   const st = useProblems(tab.context, tab.namespaces)
   const protection = useProtection(tab.context)
   const filterRef = useRef<HTMLInputElement>(null)
-  const lastIdx = useRef(0)
   const scope = `pane:${tab.id}:primary`
   const filter = tab.primary.filter ?? ''
   const sortKey = `primary:${PROBLEMS_KEY}`
@@ -71,89 +70,30 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
   const rows = useMemo(() => problemRows(st.problems, filter, sort), [st.problems, filter, sort])
   const counts = useMemo(() => countBySeverity(st.problems), [st.problems])
 
-  // The selected row: its own id (several rows can share a resource), else the Tab's selection.
-  const [selId, setSelId] = useState<string | undefined>()
-  const tabSel = tab.selection.primary
-  const indexOf = useMemo(() => new Map(rows.map((r, i) => [problemId(r), i])), [rows])
-  const selIdx = useMemo(() => {
-    let i = selId ? (indexOf.get(selId) ?? -1) : -1
-    if (i < 0 && tabSel) i = rows.findIndex((r) => r.summary && sameSel(selFromSummary(r.summary), tabSel))
-    return i
-  }, [rows, indexOf, selId, tabSel])
-  if (selIdx >= 0) lastIdx.current = selIdx
-  const selected = selIdx >= 0 ? rows[selIdx] : undefined
-
-  const select = (p: Problem | undefined) => {
-    setSelId(p ? problemId(p) : undefined)
-    tabActions.select(tab.id, 'primary', p ? problemSel(p) : undefined)
-  }
-
-  // Keep a valid selection: the vanished row's neighbour, or nothing when the list is empty.
-  useEffect(() => {
-    if (selected) {
-      const sel = problemSel(selected)
-      if (sel && !sameSel(sel, tabSel)) tabActions.select(tab.id, 'primary', sel)
-      return
-    }
-    if (!st.synced) return
-    if (!rows.length) {
-      if (tabSel) tabActions.select(tab.id, 'primary', undefined)
-      return
-    }
-    const p = rows[clamp(lastIdx.current, 0, rows.length - 1)]
-    setSelId(problemId(p))
-    tabActions.select(tab.id, 'primary', problemSel(p))
-  }, [selected, rows, st.synced, tabSel, tab.id])
+  const list = useSelectionList({
+    tab,
+    rows,
+    idOf: problemId,
+    selOf: problemSel,
+    synced: st.synced,
+    scope,
+    rowHeight: PROBLEM_ROW_HEIGHT,
+    filterRef,
+    filter,
+    labels: { next: 'Next problem', prev: 'Previous problem', first: 'First problem', last: 'Last problem', filter: 'Filter problems (name, reason, message…)' },
+  })
+  const { selected, select, jump } = list
 
   useEffect(() => {
     setPaneStatus(tab.id, { status: st.status, message: st.message, shown: rows.length, total: st.problems.length })
   }, [tab.id, st.status, st.message, rows.length, st.problems.length])
-
-  const move = (delta: number) => {
-    if (!rows.length) return
-    const base = selIdx < 0 ? (delta > 0 ? -1 : rows.length) : selIdx
-    select(rows[clamp(base + delta, 0, rows.length - 1)])
-  }
-  const page = () => {
-    const el = document.querySelector(`[data-pane="${scope}"] [role=grid]`)
-    return Math.max(1, Math.floor(((el?.clientHeight ?? 400) - PROBLEM_ROW_HEIGHT) / PROBLEM_ROW_HEIGHT) - 1)
-  }
-  const jump = (p: Problem | undefined) => {
-    const sel = p && problemSel(p)
-    if (sel) tabActions.drillIn(tab.id, sel)
-  }
 
   useScope(scope, LEVEL.pane, focused && active)
   const kind = selected?.summary?.ref?.kind
   const allCommands = useCommands((s) => s.commands)
   const runnable = commandsFor(allCommands, kind ? toKindId(kind) : undefined, protection.readOnly)
   const bindings: BindingSpec[] = [
-    { keys: ['j', 'arrowdown'], description: 'Next problem', group: 'Navigation', handler: () => move(1) },
-    { keys: ['k', 'arrowup'], description: 'Previous problem', group: 'Navigation', handler: () => move(-1) },
-    { keys: ['pagedown'], description: 'Page down', group: 'Navigation', handler: () => move(page()) },
-    { keys: ['pageup'], description: 'Page up', group: 'Navigation', handler: () => move(-page()) },
-    { keys: ['home'], description: 'First problem', group: 'Navigation', handler: () => move(-rows.length) },
-    { keys: ['end', 'G'], description: 'Last problem', group: 'Navigation', handler: () => move(rows.length) },
-    { keys: ['enter'], description: 'Jump to the resource', group: 'Navigation', handler: () => jump(selected) },
-    {
-      keys: ['/'],
-      description: 'Filter problems (name, reason, message…)',
-      group: 'Pane',
-      handler: () => {
-        filterRef.current?.focus()
-        filterRef.current?.select()
-      },
-    },
-    {
-      keys: ['escape'],
-      description: 'Clear filter',
-      group: 'Pane',
-      hidden: true,
-      handler: () => {
-        if (!filter) return false
-        tabActions.setFilter(tab.id, 'primary', '')
-      },
-    },
+    ...list.bindings,
     {
       keys: ['O'],
       description: 'Sort by…',

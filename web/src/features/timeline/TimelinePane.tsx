@@ -7,10 +7,11 @@ import { clamp, cn } from '@/lib/utils'
 import { useAgeClock } from '@/lib/clock'
 import { setPaneStatus } from '@/store/status'
 import { feedsKey, findSummaryInFeeds, useFeeds } from '@/store/feed'
-import { sameSel, tabActions, tabContexts, type Tab } from '@/store/tabs'
+import { tabActions, tabContexts, type Tab } from '@/store/tabs'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
+import { useSelectionList } from '@/features/panes/useSelectionList'
 import { primaryFeedSpecs } from '@/features/panes/primaryFeeds'
 import { KindBadge } from '@/features/problems/ProblemsTable'
 import { actionBindings } from '@/features/actions/actions'
@@ -18,6 +19,8 @@ import { useProtection } from '@/features/actions/protection'
 import { DEFAULT_WINDOW, WINDOWS, buildLanes, clockTime, laneSel, position, ticks, windowLabel, type Lane, type TimelineEvent } from './timeline'
 
 export const LANE_HEIGHT = 26
+
+const laneId = (l: Lane) => l.id
 
 function scopeText(namespaces: string[]): string {
   return namespaces.length ? namespaces.join(', ') : 'all namespaces'
@@ -38,7 +41,6 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
   const [windowMs, setWindowMs] = useState<number>(DEFAULT_WINDOW)
   const [warningsOnly, setWarningsOnly] = useState(false)
   const filterRef = useRef<HTMLInputElement>(null)
-  const lastIdx = useRef(0)
   const scope = `pane:${tab.id}:primary`
   const filter = tab.primary.filter ?? ''
   const fleet = tabContexts(tab).length > 1
@@ -60,58 +62,26 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
     return { events, warnings }
   }, [lanes])
 
-  // The selected lane: its own id, else the Tab's selection (restored state, back from a jump).
-  const [selId, setSelId] = useState<string | undefined>()
-  const tabSel = tab.selection.primary
-  const selIdx = useMemo(() => {
-    let i = selId ? lanes.findIndex((l) => l.id === selId) : -1
-    if (i < 0 && tabSel) i = lanes.findIndex((l) => sameSel(laneSel(l), tabSel))
-    return i
-  }, [lanes, selId, tabSel])
-  if (selIdx >= 0) lastIdx.current = selIdx
-  const selected = selIdx >= 0 ? lanes[selIdx] : undefined
-
-  const select = (l: Lane | undefined) => {
-    setSelId(l?.id)
-    tabActions.select(tab.id, 'primary', l ? laneSel(l) : undefined)
-  }
-
-  // Keep a valid selection: the vanished lane's neighbour, or nothing when there are none.
   const synced = !!view?.synced
-  useEffect(() => {
-    if (selected) {
-      const sel = laneSel(selected)
-      if (!sameSel(sel, tabSel)) tabActions.select(tab.id, 'primary', sel)
-      return
-    }
-    if (!synced) return
-    if (!lanes.length) {
-      if (tabSel) tabActions.select(tab.id, 'primary', undefined)
-      return
-    }
-    const l = lanes[clamp(lastIdx.current, 0, lanes.length - 1)]
-    setSelId(l.id)
-    tabActions.select(tab.id, 'primary', laneSel(l))
-  }, [selected, lanes, synced, tabSel, tab.id])
-
   const status = view?.status ?? 'connecting'
   const message = view?.message ?? ''
   useEffect(() => {
     setPaneStatus(tab.id, { status, message, shown: lanes.length, total: lanes.length })
   }, [tab.id, status, message, lanes.length])
 
-  const move = (delta: number) => {
-    if (!lanes.length) return
-    const base = selIdx < 0 ? (delta > 0 ? -1 : lanes.length) : selIdx
-    select(lanes[clamp(base + delta, 0, lanes.length - 1)])
-  }
-  const page = () => {
-    const el = document.querySelector(`[data-pane="${scope}"] [role=grid]`)
-    return Math.max(1, Math.floor(((el?.clientHeight ?? 400) - LANE_HEIGHT) / LANE_HEIGHT) - 1)
-  }
-  const jump = (l: Lane | undefined) => {
-    if (l) tabActions.drillIn(tab.id, laneSel(l))
-  }
+  const list = useSelectionList({
+    tab,
+    rows: lanes,
+    idOf: laneId,
+    selOf: laneSel,
+    synced,
+    scope,
+    rowHeight: LANE_HEIGHT,
+    filterRef,
+    filter,
+    labels: { next: 'Next resource', prev: 'Previous resource', first: 'Most recent', last: 'Least recent', filter: 'Filter (name, reason, message…)' },
+  })
+  const { selected, select, jump } = list
   const cycleWindow = () => setWindowMs((w) => WINDOWS[(WINDOWS.indexOf(w as (typeof WINDOWS)[number]) + 1) % WINDOWS.length])
 
   useScope(scope, LEVEL.pane, focused && active)
@@ -119,34 +89,9 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
   const protection = useProtection(selected?.context ?? tab.context)
   const laneSummary = selected ? findSummaryInFeeds(laneSel(selected)) : undefined
   const bindings: BindingSpec[] = [
-    { keys: ['j', 'arrowdown'], description: 'Next resource', group: 'Navigation', handler: () => move(1) },
-    { keys: ['k', 'arrowup'], description: 'Previous resource', group: 'Navigation', handler: () => move(-1) },
-    { keys: ['pagedown'], description: 'Page down', group: 'Navigation', handler: () => move(page()) },
-    { keys: ['pageup'], description: 'Page up', group: 'Navigation', handler: () => move(-page()) },
-    { keys: ['home'], description: 'Most recent', group: 'Navigation', handler: () => move(-lanes.length) },
-    { keys: ['end', 'G'], description: 'Least recent', group: 'Navigation', handler: () => move(lanes.length) },
-    { keys: ['enter'], description: 'Jump to the resource', group: 'Navigation', handler: () => jump(selected) },
+    ...list.bindings,
     { keys: ['w'], description: 'Warnings only (toggle)', group: 'Pane', handler: () => setWarningsOnly((v) => !v) },
     { keys: ['z'], description: 'Time window: 1h → 30m → 15m', group: 'Pane', handler: cycleWindow },
-    {
-      keys: ['/'],
-      description: 'Filter (name, reason, message…)',
-      group: 'Pane',
-      handler: () => {
-        filterRef.current?.focus()
-        filterRef.current?.select()
-      },
-    },
-    {
-      keys: ['escape'],
-      description: 'Clear filter',
-      group: 'Pane',
-      hidden: true,
-      handler: () => {
-        if (!filter) return false
-        tabActions.setFilter(tab.id, 'primary', '')
-      },
-    },
     // `w` and `z` are the view's own; no action uses them.
     ...actionBindings(tab, laneSummary, { readOnly: protection.readOnly }),
   ]

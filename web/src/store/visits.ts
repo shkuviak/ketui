@@ -1,9 +1,7 @@
 import { create } from 'zustand'
 import { kindKey, kindLabel, type KindId } from '@/lib/k8s'
 import { fuzzyScore } from '@/lib/fuzzy'
-import { isProblems } from '@/features/problems/problems'
-import { isPortForwards } from '@/features/portforward/portforward'
-import { isTimeline } from '@/features/timeline/timeline'
+import { primaryViewOf } from '@/features/panes/primaryViews'
 import { newTabState, sameSel, tabActions, tabContexts, useTabs, type SelRef, type Tab } from './tabs'
 
 /**
@@ -39,9 +37,8 @@ export function visitKey(v: Pick<Visit, 'context' | 'fleet' | 'kind' | 'namespac
 
 /** "Pods", "Problems", "Port-forwards"… */
 export function pageLabel(e: { kind: KindId }): string {
-  if (isProblems(e.kind)) return 'Problems'
-  if (isPortForwards(e.kind)) return 'Port-forwards'
-  if (isTimeline(e.kind)) return 'Timeline'
+  const view = primaryViewOf(e.kind)
+  if (view) return view.label
   return kindLabel(e.kind, true)
 }
 

@@ -4,9 +4,7 @@ import { tabActions, useTabs } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import type { PaletteItem } from '@/features/command-bar/rank'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
-import { openProblems, toggleProblems } from '@/features/problems/problems'
-import { openTimeline, toggleTimeline } from '@/features/timeline/timeline'
-import { openPortForwards } from '@/features/portforward/portforward'
+import { PRIMARY_VIEWS } from '@/features/panes/primaryViews'
 
 /**
  * An App Command (GLOSSARY.md): something the app does wherever you are, reached by a global key,
@@ -36,11 +34,7 @@ export interface AppCommand {
 }
 
 const active = () => useTabs.getState().activeId ?? undefined
-const withTab = (f: (id: string) => void) => (id: string | undefined) => {
-  if (id) f(id)
-}
-
-export const APP_COMMANDS: AppCommand[] = [
+const BASE: AppCommand[] = [
   { id: 'command-bar', label: 'Command Bar', keys: ['ctrl+k', 'meta+k'], inputKeys: ['ctrl+k', 'meta+k'], onKey: () => ui.open({ type: 'command' }) },
   { id: 'command-bar-k9s', label: 'Command Bar (k9s style)', keys: [':'], onKey: () => ui.open({ type: 'command' }) },
   { id: 'help', label: 'Keyboard shortcuts', keys: ['?'], keywords: ['help', 'keys', '?'], run: () => ui.open({ type: 'help' }) },
@@ -52,34 +46,6 @@ export const APP_COMMANDS: AppCommand[] = [
     aliases: ['history', 'hist'],
     keywords: ['history', 'recent pages', 'visited'],
     run: () => ui.open({ type: 'history' }),
-  },
-  {
-    id: 'problems',
-    label: 'Problems: what is broken right now',
-    keyLabel: 'Problems view (again: back)',
-    keys: ['!'],
-    aliases: ['problems', 'problem'],
-    keywords: ['problems', 'issues', 'errors', 'broken', 'health'],
-    run: openProblems,
-    onKey: withTab(toggleProblems),
-  },
-  {
-    id: 'timeline',
-    label: 'Timeline: events of the last hour on a time axis',
-    keyLabel: 'Timeline view (again: back)',
-    keys: ['T'],
-    aliases: ['timeline', 'tl'],
-    keywords: ['timeline', 'tl', 'events timeline', 'what happened', 'history of events', 'incident'],
-    run: openTimeline,
-    onKey: withTab(toggleTimeline),
-  },
-  {
-    id: 'portforwards',
-    label: 'Port-forwards: list, open, stop',
-    hint: ':pf',
-    aliases: ['pf', 'portforward', 'portforwards', 'port-forward', 'port-forwards'],
-    keywords: ['pf', 'portforwards', 'port-forwards', 'port forward', 'tunnels'],
-    run: openPortForwards,
   },
   { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
@@ -113,6 +79,11 @@ export const APP_COMMANDS: AppCommand[] = [
   { id: 'theme-system', label: 'Theme: follow system', aliases: ['theme system'], keywords: ['theme system'], run: () => ui.setTheme('system') },
 ]
 
+/** Every App Command: the app's own, then each Primary view's (Problems, Timeline, Port-forwards). */
+export function appCommands(): AppCommand[] {
+  return [...BASE, ...PRIMARY_VIEWS.map((v) => v.command)]
+}
+
 const MOD: Record<string, string> = { ctrl: 'Ctrl', meta: '⌘', alt: 'Alt', shift: 'Shift' }
 
 /** How a key is written in hints: `alt+t` → `Alt T`, `!` → `!`, `T` → `T`. */
@@ -124,7 +95,7 @@ export function keyLabel(key: string): string {
 }
 
 /** The global key bindings (App's `global` scope). */
-export function appKeyBindings(commands: AppCommand[] = APP_COMMANDS): BindingSpec[] {
+export function appKeyBindings(commands: AppCommand[] = appCommands()): BindingSpec[] {
   const out: BindingSpec[] = []
   for (const c of commands) {
     if (!c.keys?.length) continue
@@ -148,7 +119,7 @@ function normalize(q: string): string {
 }
 
 /** The Command Bar's App Command entries for the active Tab; an exact alias ranks first. */
-export function appPaletteItems(tabId: string, query: string, commands: AppCommand[] = APP_COMMANDS): PaletteItem[] {
+export function appPaletteItems(tabId: string, query: string, commands: AppCommand[] = appCommands()): PaletteItem[] {
   const q = normalize(query)
   return commands
     .filter((c) => c.run)
