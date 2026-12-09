@@ -2,12 +2,13 @@ import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { hasLogs, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
+import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
-import { refFromSel, selFromSummary } from './navigate'
+import { findSummaryInFeeds } from '@/store/feed'
+import { refFromSel, selFromRef, selFromSummary } from './navigate'
 import { startShell } from '@/features/terminal/preflight'
 import { askConfirmName, bulkConfirmName, ensureWritable, protectionOf } from './protection'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
@@ -29,6 +30,8 @@ export type ActionId =
   | 'port-forward'
   | 'cordon'
   | 'drain'
+  | 'trigger'
+  | 'suspend'
   | 'delete'
   | 'graph'
   | 'copy-name'
@@ -61,6 +64,9 @@ export const ACTIONS: ActionDef[] = [
   // Nodes (user-specs §7.9): `u` cordons a schedulable Node and uncordons a cordoned one.
   { id: 'cordon', keys: ['u'], label: 'Cordon / uncordon', mutating: true, applies: isNode },
   { id: 'drain', keys: ['D'], label: 'Drain', mutating: true, applies: isNode },
+  // CronJobs (user-specs US-7.11): `u` suspends a running CronJob and resumes a suspended one.
+  { id: 'trigger', keys: ['t'], label: 'Run now (create a Job)', mutating: true, applies: isCronJob },
+  { id: 'suspend', keys: ['u'], label: 'Suspend / resume', mutating: true, applies: isCronJob },
   { id: 'delete', keys: ['ctrl+d'], label: 'Delete', mutating: true, applies: all },
   { id: 'graph', keys: ['g'], label: 'Toggle Graph', mutating: false, applies: all },
   { id: 'copy-name', keys: ['c'], label: 'Copy name', mutating: false, applies: all },
@@ -121,12 +127,20 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
       void beginPortForward(tab, target)
       return
     case 'cordon': {
-      const cordoned = summary.detail.case === 'node' && summary.detail.value.unschedulable
+      // Toggles read the live state: the row may not have re-rendered since the last toggle.
+      const live = findSummaryInFeeds(target.uid) ?? summary
+      const cordoned = live.detail.case === 'node' && live.detail.value.unschedulable
       void requestCordon(tab.id, tab.context, target, !cordoned)
       return
     }
     case 'drain':
       ui.dialog({ type: 'drain', tabId: tab.id, context: tab.context, targets: [target] })
+      return
+    case 'trigger':
+      void requestTrigger(tab.id, tab.context, target)
+      return
+    case 'suspend':
+      void requestSuspend(tab.id, tab.context, target, (findSummaryInFeeds(target.uid) ?? summary).fields['suspend'] !== 'true')
       return
     case 'delete':
       ui.dialog({ type: 'delete', tabId: tab.id, context: tab.context, target })
@@ -165,6 +179,49 @@ export async function doCordon(context: string, target: SelRef, cordon: boolean,
     return true
   } catch (e) {
     toast.error(`${cordon ? 'Cordon' : 'Uncordon'} ${target.name} failed`, { description: errorMessage(e) })
+    return false
+  }
+}
+
+/**
+ * Run a CronJob now (US-7.11): no dialog (nothing is overwritten, the Job can be deleted), except
+ * the type-the-name confirmation in a Protected Context. The toast opens the new Job's logs.
+ */
+export async function requestTrigger(tabId: string, context: string, target: SelRef) {
+  const confirmName = await askConfirmName(tabId, context, target, 'run')
+  if (confirmName === null) return
+  try {
+    const res = await api().cronJobs.trigger({ ref: refFromSel(context, target), confirmName })
+    const job = selFromRef(res.job!)
+    toast.success(`Started job/${job.name}`, {
+      description: `From cronjob/${target.name}.`,
+      action: { label: 'Logs', onClick: () => tabActions.openDock(tabId, { type: 'logs', target: job, opts: { container: '' } }) },
+    })
+    return true
+  } catch (e) {
+    toast.error(`Run ${target.name} failed`, { description: errorMessage(e) })
+    return false
+  }
+}
+
+/** Suspend / resume a CronJob (US-7.11), toggled with one key like cordon; the toast offers Undo. */
+export async function requestSuspend(tabId: string, context: string, target: SelRef, suspend: boolean) {
+  const confirmName = await askConfirmName(tabId, context, target, suspend ? 'suspend' : 'resume')
+  if (confirmName === null) return
+  await doSuspend(context, target, suspend, confirmName)
+}
+
+export async function doSuspend(context: string, target: SelRef, suspend: boolean, confirmName: string) {
+  try {
+    const res = await api().cronJobs.suspend({ ref: refFromSel(context, target), suspend, confirmName })
+    const description = !res.changed ? `It already was ${suspend ? 'suspended' : 'running on schedule'}.` : suspend ? 'No new Jobs are scheduled; running ones go on.' : 'Jobs are scheduled again.'
+    toast.success(`${suspend ? 'Suspended' : 'Resumed'} ${target.name}`, {
+      description,
+      action: res.changed ? { label: 'Undo', onClick: () => void doSuspend(context, target, !suspend, confirmName) } : undefined,
+    })
+    return true
+  } catch (e) {
+    toast.error(`${suspend ? 'Suspend' : 'Resume'} ${target.name} failed`, { description: errorMessage(e) })
     return false
   }
 }

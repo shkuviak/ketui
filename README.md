@@ -31,7 +31,7 @@ The backend is frontend-agnostic: the web UI comes first, and a terminal UI or a
 - **Tabs per cluster**: each tab is bound to one Context and one namespace scope, and tabs come back as you left them.
 - **Graph view**: a live, health-coloured graph of how a resource connects to the rest of the cluster.
 - **Command bar**: `Ctrl+K` fuzzy-searches kinds, resources, commands and Contexts. k9s-style `:pods payments` works too.
-- **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection), describe, scale, restart, delete, decoded Secrets, and node cordon / drain without needing `kubectl`.
+- **Everything you do in k9s**: logs, shell, YAML view and edit (with conflict detection and `kubectl explain`-style field docs), describe, scale, restart, delete, decoded Secrets, node cordon / drain, and CronJob run-now / suspend, without needing `kubectl`.
 - **Your own commands**: `.` runs local tools on the selected resource, such as `flux reconcile`, `suspend` and `resume` (built in when `flux` is installed), or anything you add to `~/.config/ketui/commands.yaml`. The output streams into a pane.
 - **Safe by default**: Contexts whose names contain `prod` require typing the resource's name before any change. Contexts can also be made read-only.
 - **Gentle on the API server**: one shared watch cache per cluster, client-side rate limits, and only the data you need.

@@ -461,6 +461,19 @@ Done with `k8s.io/kubectl/pkg/drain` (kubectl's own code) on the Context's typed
   - Drains use `startStreamRun` (`store/commands.ts`) and the `command` dock pane with `commandId: 'native:drain'`; that pane's `r` reopens the dialog.
 - The mock (`web/src/api/mock/nodes.ts`) flips `unschedulable` (its scheduler already skips such Nodes). A mock drain cordons, refuses pods without an owner unless `force`, skips DaemonSet pods, and deletes the rest at once, so their controllers recreate them on other Nodes.
 
+### 7.4 CronJobs (`CronJobService`, `proto/ketui/v1/cronjobs.proto`, `internal/server/cronjobs.go`)
+
+- `ref` must be a `batch` `CronJob` with a namespace (else `InvalidArgument`); a missing one → `NotFound`. Protection comes from the middleware: both requests carry `ref` and `confirm_name`.
+- **Trigger** `{ref, confirm_name}` → `{job}`: what `kubectl create job --from=cronjob/<name>` does, on the typed client.
+  - The Job is named `<cronjob>-manual-<5 random chars>`, with the CronJob's name cut so the whole fits in 63 characters (it becomes a label value).
+  - Labels and annotations come from `jobTemplate.metadata`, plus `cronjob.kubernetes.io/instantiate: manual`. The spec is `jobTemplate.spec`, and the CronJob is the controller owner, so the Job shows in its Linked Panes.
+  - `spec.suspend` is ignored: a suspended CronJob can still be run by hand.
+- **Suspend** `{ref, suspend, confirm_name}` → `{changed}`: a merge patch of `spec.suspend`. It returns `changed=false` when the value is already set.
+- The Frontend (`features/actions`):
+  - Action `trigger` (`t`): `askConfirmName` with verb `run`, then a toast with a **Logs** button that opens a `logs` dock pane on the Job (all pods, following new ones, US-8.6).
+  - Action `suspend` (`u`): from the Summary's `fields.suspend`, `u` suspends or resumes; the toast's Undo reuses the confirm name.
+- The mock (`web/src/api/mock/cronjobs.ts`) creates the Job and one pod that runs for 4 s, then completes; suspend flips `spec.suspend`.
+
 The mock (`web/src/api/mock/commands.ts`) lists the Flux presets plus two example user commands (`kubectl-events`, and `stern`, which is unavailable). On the mock Flux Kustomizations (namespace `flux-system`) it prints what `flux` would and really suspends and resumes them.
 
 The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; its pods declare no ports, so it derives them from the Services selecting them (else `http 8080`), and it adds fake traffic. Nothing listens locally in the mock.
@@ -532,6 +545,16 @@ web/src/
 - **The dock pane**: output `dock` opens a dock pane `{type: 'command', target, opts: {runs, label, commandId, refs}}`. A re-run of the same command on the same resources reuses that pane.
 - **Cleanup**: `startRunsGc` (started with the state saver) cancels and forgets the dock runs that no dock pane references any more. Dock panes aren't persisted, so a reload drops them.
 - **Toasts**: one per run (success with the last output line; failure with the exit code, error or last line), or `showBulkToast` for several.
+
+### 8.3.5 Field docs (`features/editor/fieldDocs.ts`, `FieldDocs.tsx`, user-specs US-7.12)
+- **Source**: the `json_schema` of `GetObject` (§7), already fetched by the YAML and edit panes. Nothing new is asked of the Backend.
+- **Path under the cursor**: `useCursorPath(editor, enabled)` listens to the Monaco editor's cursor, content and model changes (60 ms debounce). `yamlPathAt(text, offset)` parses the text with `yaml` and walks the node ranges down to the pair or item under the cursor. A cursor in a line's indentation, past its end or on a list dash counts as on the line's first key. Broken YAML still gives the path up to the broken node.
+- **Resolution**: `explain(schema, path)` follows `$ref` (`#/definitions/` or `#/components/schemas/`) and merges `allOf`, which is how k8s wraps a ref together with its description and default. A key goes to `properties`, else to `additionalProperties` (map entries); an index goes to `items`.
+  - It returns the name, the `kubectl explain` type label, required (from the parent's `required`), description, enum, default (empty objects omitted), format, and the sub-fields. A list shows its items' fields.
+  - A list item or a map entry without its own description gets the list's or the map's.
+  - An unknown key stops the walk. It is flagged only when the schema lists its fields and doesn't have `x-kubernetes-preserve-unknown-fields`.
+- **Panel**: `FieldDocs` is a 340 px aside on the right of the editor. Clicking a sub-field or breadcrumb sets a "browse" path that the next cursor move resets. In the edit pane it follows the edit editor or the diff's right side, and is hidden during a conflict.
+- **Toggle**: `Shift+K` (pane scope) or the toolbar's **Docs** button flips `DockOpts.docs`. The mock's schemas (`mock/yaml.ts`) carry shortened upstream descriptions.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts

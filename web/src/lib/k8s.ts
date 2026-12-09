@@ -56,6 +56,10 @@ export function isSecret(k: { group: string; kind: string } | undefined) {
   return !!k && k.group === '' && k.kind === 'Secret'
 }
 
+export function isCronJob(k: { group: string; kind: string } | undefined) {
+  return !!k && k.group === 'batch' && k.kind === 'CronJob'
+}
+
 export function isPod(k: { group: string; kind: string } | undefined) {
   return kindKey(k) === '/Pod'
 }

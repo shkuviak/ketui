@@ -122,6 +122,8 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `x` | View decoded Secret (US-7.10) | secrets |
 | `u` | Cordon / uncordon (US-7.9) | nodes |
 | `Shift+D` | Drain (US-7.9) | nodes |
+| `t` | Run now: create a Job (US-7.11) | cronjobs |
+| `u` | Suspend / resume (US-7.11) | cronjobs |
 | `Ctrl+D` | Delete | all |
 | `g` | Toggle the Graph Pane for the selection | all |
 | `c` | Copy name (`Shift+C`: copy the `kubectl` reference) | all |
@@ -141,6 +143,17 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 - Text values show as plain strings, multi-line ones (certificates, config files) as block scalars. A binary value shows as `<binary, N bytes>`, and a value that isn't valid base64 shows as stored, with a comment.
 - Above the YAML, one chip per key copies its decoded value (a binary value is copied as base64). `Shift+Y` copies the decoded YAML.
 - Decoding happens in the browser on the YAML already fetched; the view stays read-only and nothing is written to the cluster. Only the "decoded" choice is remembered with the pane, never the values. The view stays live (US-7.7).
+
+**US-7.11 CronJobs**: I can run a CronJob now, and suspend or resume it, without `kubectl create job --from`.
+- `t` creates a Job from the CronJob's template, like `kubectl create job --from=cronjob/<name>`, named `<cronjob>-manual-xxxxx`. There is no dialog: nothing is overwritten. It works on a suspended CronJob too. The toast names the Job, and its **Logs** button follows the Job's pods in the dock as they start.
+- `u` suspends a CronJob and resumes a suspended one, with no dialog. The toast offers **Undo**. Running Jobs are not stopped.
+- In a Protected Context both ask me to type the CronJob's name; in a read-only one they are hidden.
+
+**US-7.12 Field docs**: while reading or editing YAML, I can see what a field means without leaving KETUI, like `kubectl explain`.
+- `Shift+K` (or the **Docs** button) in a YAML or edit pane opens a side panel that follows the cursor. It shows the field's path, its type in `kubectl explain` style (`<string>`, `<[]Object>`, `<map[string]string>`, `<IntOrString>`), whether it is required, its description (links open in a new browser tab), its allowed values and its default.
+- For an object or a list of objects it lists the sub-fields with their types and a one-line summary. Clicking one, or a part of the path, browses the docs; moving the cursor follows it again.
+- A field that the kind doesn't have is flagged ("`replicaz` is not a field of spec"). The matching `kubectl explain` line can be copied.
+- The docs come from the cluster's own OpenAPI schema (the one used for validation), so custom resources with a structural schema get docs too. Whether the panel is open is remembered with the pane.
 
 **US-7.9 Node maintenance**: KETUI cordons, uncordons and drains Nodes itself, using the same code as `kubectl drain`. No `kubectl` binary is needed.
 - `u` cordons a schedulable Node and uncordons a cordoned one, with no dialog (the toast offers **Undo**). The Node's status shows `SchedulingDisabled`.
@@ -300,6 +313,8 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `.` | Run a custom command on the selection, e.g. `. r` = `flux reconcile` (US-7.8) |
 | `Shift+F` | Port-forward the selected pod, service or workload (§17) |
 | `u` / `Shift+D` | Cordon or uncordon / drain the selected Node(s) (US-7.9) |
+| `t` / `u` | Run now / suspend or resume the selected CronJob (US-7.11) |
+| `Shift+K` in a YAML or edit pane | Field docs for the field under the cursor, like `kubectl explain` (US-7.12) |
 | `x` | Secret: view decoded; in its YAML view, switch decoded / base64 (US-7.10) |
 | `Ctrl+D` | Delete (in the port-forward list: stop) |
 

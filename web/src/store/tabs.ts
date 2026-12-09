@@ -64,6 +64,8 @@ export interface DockOpts {
   label?: string
   /** YAML view of a Secret: open with `data` decoded (US-7.10). */
   decode?: boolean
+  /** YAML / edit pane: the field docs side panel is open (US-7.12). */
+  docs?: boolean
   /** Custom-command output: the command's id (a re-run on the same resources reuses the pane). */
   commandId?: string
 }
