@@ -85,6 +85,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.7** The Primary Pane's header shows where `Esc` / `Backspace` leads: a back trail before its title, e.g. `‹ Pods api-7f9c… › Deployments api › Pods`. Each step names the page and the resource that was selected there; the most recent is closest to the title. Clicking a step goes straight back to it (`‹` goes back one), older steps collapse into `…`, and hovering shows the whole trail. Drill-in, `:kind`, the Problems view and the port-forward list all add to the trail; nothing shows on a fresh Tab.
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
 **US-5.8** Layouts are fully customisable: see §16.
+**US-5.9** `Shift+H` (`Alt+H` while typing, or "history" in the Command Bar) opens the page history in a side panel: every page I have shown in a Primary Pane, across Tabs and Contexts, most recent first. A page is a kind in a Context and Namespace Scope; each entry shows the resource I had selected, the filter I had typed, the namespaces, the Context when it is not the Tab's, and how long ago. Revisiting a page moves it to the top and keeps its latest filter and selected row. I type to search (every word must match the page, namespace, filter, resource name or Context), `Enter` reopens the page in the current Tab with that filter and row (`Esc` then goes back), `Alt+Enter` opens it in a new Tab, and a page from another Context always opens in a new Tab. The cursor starts on the previous page, so `Shift+H` `Enter` jumps back one page even across Tabs. `Shift+Del` forgets an entry. The history is kept across restarts (the last 200 pages).
 
 ---
 
@@ -224,6 +225,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Ctrl+K` / `:` | Command Bar |
 | `?` | Help overlay |
 | `!` | Problems view (again: back) (§15) |
+| `Shift+H` / `Alt+H` | Page history: search and reopen a page (US-5.9) |
 | `:pf` | Port-forward list (§17) |
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |

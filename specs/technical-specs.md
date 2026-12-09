@@ -411,9 +411,10 @@ web/src/
   primary: { kind: KindRef, filter?: string }, overrides?: Record<paneId, {namespaces}>,
   presets?: Record<kindKey, string>,                 // chosen preset per kind
   drafts?: Record<kindKey, { preset: string, root: LayoutNode }> }>,  // unsaved Tab tweaks
-  theme?: 'light'|'dark'|'system' }
+  theme?: 'light'|'dark'|'system',
+  visits?: Array<{ context, kind: KindRef, namespaces: string[], filter?, selected?: SelRef, at: number }> }
 ```
-It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
+`visits` is the page history (user-specs US-5.9, `store/visits.ts`), most recent first, capped at 200, keyed by Context + kind + sorted namespaces. A recorder subscribed to the tabs store upserts the active Tab's page on every change, so the entry carries the latest filter and cursor row; reopening one calls `tabActions.restore` (pushing the back history) or opens a new Tab for another Context. Malformed entries are dropped on load. It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
 
 ### 8.4.1 Layout rendering and edit mode (`features/layout`, user-specs §16)
 - `layout/tree.ts`: pure, tested operations on the proto `LayoutNode` tree: `split(id, dir)`, `remove(id)` (collapses single-child splits), `move(id, targetId, edge)`, `resize(path, delta)`, `setView`, `setSource`, `setColumns`, `effectiveSource(id)` (the default rule of §5.1), `validate` (mirror of the Go rules, so edit mode can show errors before Save), id generation.

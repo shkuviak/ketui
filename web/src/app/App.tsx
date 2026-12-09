@@ -13,6 +13,8 @@ import { CommandBar } from '@/features/command-bar/CommandBar'
 import { Dialogs } from '@/features/dialogs/Dialogs'
 import { ContextPicker, NamespacePicker, SortPicker } from '@/features/pickers/Pickers'
 import { HelpOverlay } from '@/features/help/HelpOverlay'
+import { HistoryPanel } from '@/features/history/HistoryPanel'
+import { startVisitRecorder, visitActions } from '@/store/visits'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { toggleProblems } from '@/features/problems/problems'
 import { Kbd } from '@/components/ui/kbd'
@@ -58,6 +60,7 @@ function useBoot() {
 
   useEffect(() => {
     if (hydrated || loaded === undefined) return
+    if (loaded?.visits.length) visitActions.hydrate(loaded.visits)
     if (loaded && loaded.tabs.length) {
       tabActions.hydrate(loaded.tabs, loaded.activeId)
       return
@@ -72,7 +75,12 @@ function useBoot() {
   useEffect(() => {
     if (!hydrated) return
     prefetchHeavyPanes()
-    return startStateSaver()
+    const stopRecorder = startVisitRecorder()
+    const stopSaver = startStateSaver()
+    return () => {
+      stopRecorder()
+      stopSaver()
+    }
   }, [hydrated])
 
   return hydrated
@@ -84,6 +92,8 @@ function GlobalKeys() {
     { keys: ['ctrl+k', 'meta+k'], description: 'Command Bar', group: 'Global', inInput: true, handler: () => ui.open({ type: 'command' }) },
     { keys: [':'], description: 'Command Bar (k9s style)', group: 'Global', handler: () => ui.open({ type: 'command' }) },
     { keys: ['?'], description: 'Keyboard shortcuts', group: 'Global', handler: () => ui.open({ type: 'help' }) },
+    { keys: ['H', 'alt+h'], description: 'Page history: search and reopen a page', group: 'Global', handler: () => ui.open({ type: 'history' }) },
+    { keys: ['alt+h'], description: 'Page history', group: 'Global', inInput: true, hidden: true, handler: () => ui.open({ type: 'history' }) },
     {
       keys: ['!'],
       description: 'Problems view (again: back)',
@@ -178,6 +188,7 @@ export default function App() {
       <ContextPicker />
       <SortPicker />
       <HelpOverlay />
+      <HistoryPanel />
       <Dialogs />
       <BackendOverlay />
       <Toaster

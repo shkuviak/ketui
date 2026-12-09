@@ -1,20 +1,12 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Fragment } from 'react'
-import { kindLabel } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
 import { tabActions, type HistoryEntry, type Tab } from '@/store/tabs'
 import { Tip } from '@/components/ui/tooltip'
-import { isProblems } from '@/features/problems/problems'
-import { isPortForwards } from '@/features/portforward/portforward'
+import { pageLabel } from '@/store/visits'
 
 /** Crumbs shown before the older ones collapse into "…". */
 const VISIBLE = 2
-
-function pageLabel(e: Pick<HistoryEntry, 'kind'>): string {
-  if (isProblems(e.kind)) return 'Problems'
-  if (isPortForwards(e.kind)) return 'Port-forwards'
-  return kindLabel(e.kind, true)
-}
 
 function Crumb({ entry, steps, tabId, primary }: { entry: HistoryEntry; steps: number; tabId: string; primary?: boolean }) {
   return (

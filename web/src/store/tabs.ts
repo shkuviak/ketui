@@ -282,6 +282,24 @@ export const tabActions = {
     })
     return did
   },
+  /** Reopens a page from the page history (US-5.9), pushing the current one to the back history. */
+  restore(id: string, page: { kind: KindId; namespaces: string[]; filter?: string; selected?: SelRef }) {
+    patch(id, (t) => {
+      const entry: HistoryEntry = { kind: t.primary.kind, selected: t.selection.primary, filter: t.primary.filter, override: t.overrides.primary?.namespaces }
+      const overrides = { ...t.overrides }
+      delete overrides.primary
+      return {
+        history: [...t.history, entry].slice(-50),
+        namespaces: page.namespaces,
+        primary: { kind: page.kind, filter: page.filter },
+        edit: null,
+        selection: page.selected ? { primary: page.selected } : {},
+        filters: {},
+        overrides,
+        focus: 'primary',
+      }
+    })
+  },
   select(id: string, pane: PaneId, sel: SelRef | undefined) {
     patch(id, (t) => {
       const cur = t.selection[pane]
