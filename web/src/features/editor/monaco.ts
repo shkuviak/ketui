@@ -35,6 +35,16 @@ const yaml = configureMonacoYaml(monaco, {
 
 const schemas = new Map<string, SchemasSettings>()
 
+/**
+ * The schema's id must survive URI normalization unchanged: the YAML worker looks schemas up by
+ * their normalized URI, and a percent-encoded id (`ketui%3A%2F%2F…`) normalizes to another
+ * string, so the lookup missed and the worker tried to fetch it ("Unable to load schema …
+ * No schema request service available"). Plain letters, digits, `.`, `-` and `_` only.
+ */
+export function schemaId(modelUri: string) {
+  return `ketui://schema/${modelUri.replace(/[^A-Za-z0-9._-]+/g, '-')}.json`
+}
+
 /** Associates a JSON schema with one model URI (empty/invalid schema clears it). */
 export function setModelSchema(modelUri: string, schemaJson: string) {
   let schema: JSONSchema | undefined
@@ -45,7 +55,7 @@ export function setModelSchema(modelUri: string, schemaJson: string) {
       schema = undefined
     }
   }
-  if (schema) schemas.set(modelUri, { uri: `ketui://schema/${encodeURIComponent(modelUri)}`, fileMatch: [modelUri], schema })
+  if (schema) schemas.set(modelUri, { uri: schemaId(modelUri), fileMatch: [modelUri], schema })
   else schemas.delete(modelUri)
   void yaml.update({ schemas: [...schemas.values()] })
 }
