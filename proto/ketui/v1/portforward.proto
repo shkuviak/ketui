@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "google/protobuf/timestamp.proto";
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= Port-forward =================
+//
+// Port-forwards are owned by the Backend: they survive browser reloads and closed tabs, and end
+// when the Backend stops. Local listeners bind 127.0.0.1 only, TCP only.
+// See specs/technical-specs.md §7.1 and GLOSSARY: Port-forward.
+
+service PortForwardService {
+  // Pre-flight for the dialog (read-only, not subject to confirm_name): the target's forwardable
+  // ports, the pod it resolves to now, whether the Protected-Context confirmation is needed, and
+  // whether forwarding can work at all (read-only Context, RBAC, no ready pod).
+  rpc CheckPortForward(CheckPortForwardRequest) returns (CheckPortForwardResponse);
+
+  // Starts a port-forward to a Pod, a Service or a workload. Read-only Context → PermissionDenied;
+  // Protected Context → `confirm_name` must equal the target's name (FailedPrecondition).
+  // Returns once the first connection to the pod is up (state ACTIVE).
+  rpc StartPortForward(StartPortForwardRequest) returns (PortForward);
+
+  // Stops a port-forward and removes it from the list (also a FAILED one). Unknown id → NotFound.
+  rpc StopPortForward(StopPortForwardRequest) returns (StopPortForwardResponse);
+
+  // The full list at once, then again whenever it changes (state, pod, error, and traffic
+  // counters at most once a second). Oldest first.
+  rpc WatchPortForwards(WatchPortForwardsRequest) returns (stream WatchPortForwardsResponse);
+}
+
+// One port that can be forwarded.
+message ForwardPort {
+  string name = 1;         // port name ("http"), may be empty
+  int32 port = 2;          // what to ask for: the container port, or for a Service its service port
+  string protocol = 3;     // "TCP" (other protocols are listed but can't be forwarded)
+  int32 target_port = 4;   // Service only: the pod port it maps to, when known (named targetPort resolved against the pod)
+  string target_port_name = 5; // Service only: a named targetPort ("http")
+  string container = 6;    // Pod / workload: the container declaring it
+}
+
+message CheckPortForwardRequest {
+  ResourceRef ref = 1; // a Pod, Service, Deployment, StatefulSet, DaemonSet or ReplicaSet
+}
+
+message CheckPortForwardResponse {
+  bool allowed = 1;
+  string reason = 2;            // why not allowed (empty when allowed)
+  bool needs_confirmation = 3;  // Protected Context: type the target name to start
+  repeated ForwardPort ports = 4;
+  string pod = 5;               // the ready pod the target resolves to now ("" if none)
+}
+
+message StartPortForwardRequest {
+  ResourceRef ref = 1;
+  // The remote port: a number, or a port name (`remote_port_name`, used when remote_port is 0).
+  // For a Service it is a service port (mapped to its targetPort); otherwise a container port.
+  int32 remote_port = 2;
+  string remote_port_name = 3;
+  int32 local_port = 4;   // 0 = pick a free port
+  string confirm_name = 5;
+}
+
+message StopPortForwardRequest { string id = 1; }
+message StopPortForwardResponse {}
+
+message WatchPortForwardsRequest {
+  string context = 1; // optional: only this Context's port-forwards
+}
+
+message WatchPortForwardsResponse {
+  repeated PortForward port_forwards = 1;
+}
+
+message PortForward {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_STARTING = 1;
+    STATE_ACTIVE = 2;
+    STATE_RECONNECTING = 3; // Service / workload target: re-resolving a ready pod, with backoff
+    STATE_FAILED = 4;       // Pod target gone or connection lost; kept until stopped
+    STATE_STOPPED = 5;
+  }
+  string id = 1;
+  ResourceRef target = 2;       // what was asked for (Pod, Service or workload)
+  string pod = 3;               // the pod currently forwarded to
+  int32 remote_port = 4;        // the port on the pod
+  int32 service_port = 5;       // Service target: the service port asked for (0 otherwise)
+  string port_name = 6;         // the port's name, if any
+  int32 local_port = 7;         // actual local port (stays the same across reconnects)
+  string address = 8;           // "127.0.0.1:8080"
+  string url = 9;               // "http://127.0.0.1:8080"
+  State state = 10;
+  string error = 11;            // FAILED / RECONNECTING reason, or the last connection error
+  google.protobuf.Timestamp started = 12;
+  int64 connections = 13;       // local connections accepted so far
+  int64 bytes_in = 14;          // pod → local
+  int64 bytes_out = 15;         // local → pod
+}

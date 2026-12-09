@@ -10,6 +10,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { isMock } from '@/api/client'
 import { selectionKey, useMarkedCount } from '@/features/table/selection'
 import { ProblemsBadge } from '@/features/problems/ProblemsBadge'
+import { PortForwardsBadge } from '@/features/portforward/PortForwardsBadge'
 
 const statusText: Record<string, { label: string; cls: string; dot: string }> = {
   connecting: { label: 'connecting…', cls: 'text-fg-muted', dot: 'bg-unknown animate-pulse-soft' },
@@ -69,6 +70,7 @@ export function StatusBar() {
         </span>
       )}
       <ProblemsBadge tab={tab} />
+      <PortForwardsBadge tab={tab} />
       {marked > 0 && (
         <>
           <Sep />
@@ -85,9 +87,9 @@ export function StatusBar() {
       )}
       <div className="flex-1" />
       <span className="hidden items-center gap-2.5 text-fg-subtle xl:flex">
-        {acts.slice(0, 8).map((a) => (
+        {acts.slice(0, 10).map((a) => (
           <span key={a.id} className="flex items-center gap-1">
-            <span className="mono text-fg-muted">{a.keys[0] === 'ctrl+d' ? '^D' : a.keys[0]}</span>
+            <span className="mono text-fg-muted">{a.keys[0] === 'ctrl+d' ? '^D' : a.keys[0] === 'F' ? '⇧F' : a.keys[0]}</span>
             {a.label.toLowerCase().replace('view ', '').replace('rollout ', '')}
           </span>
         ))}

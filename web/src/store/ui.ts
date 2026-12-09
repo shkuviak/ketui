@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { CheckPortForwardResponse } from '@/gen/ketui/v1/portforward_pb'
 import type { SelRef, SortSpec } from './tabs'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -19,6 +20,7 @@ export type Dialog =
   | { type: 'logs-pod'; tabId: string; context: string; target: SelRef }
   | { type: 'confirm-name'; tabId: string; context: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }
   | { type: 'bulk'; tabId: string; context: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
+  | { type: 'port-forward'; tabId: string; context: string; target: SelRef; check: CheckPortForwardResponse }
 
 /** Mutations that can run on a Selection (user-specs §7.6). */
 export type BulkMutation = 'delete' | 'restart' | 'scale'

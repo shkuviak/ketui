@@ -20,6 +20,7 @@ import { ACTIONS, runAction, type ActionId } from '@/features/actions/actions'
 import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
 import { openProblems } from '@/features/problems/problems'
+import { openPortForwards } from '@/features/portforward/portforward'
 import { findProblemSummary } from '@/features/problems/store'
 import { layoutPaletteItems } from '@/features/layout/menu'
 
@@ -197,6 +198,14 @@ export function CommandBar() {
       cmd('theme-system', 'Theme: follow system', () => ui.setTheme('system'), ['theme system'], undefined, parsed.type === 'theme' && parsed.theme === 'system' ? 5000 : 0),
       cmd('back', 'Back', () => tabActions.back(tab.id), ['back', 'history'], 'Esc'),
       cmd('problems', 'Problems: what is broken right now', () => openProblems(tab.id), ['problems', 'issues', 'errors', 'broken', 'health'], '!', /^problems?$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
+      cmd(
+        'portforwards',
+        'Port-forwards: list, open, stop',
+        () => openPortForwards(tab.id),
+        ['pf', 'portforwards', 'port-forwards', 'port forward', 'tunnels'],
+        ':pf',
+        /^(pf|port-?forwards?)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0,
+      ),
     )
     for (const a of ACTIONS) {
       out.push(cmd(`action:${a.id}`, `${a.label} (selection)`, () => runOnSelection(a.id), [a.id, a.label.toLowerCase()], a.keys[0]))

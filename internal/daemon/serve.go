@@ -158,7 +158,8 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	}
 
 	idle := func() bool {
-		return srv.Activity().Idle(o.ClientGrace) && len(mgr.ActiveContexts()) == 0
+		// A running port-forward keeps the Backend alive (it outlives browser tabs).
+		return srv.Activity().Idle(o.ClientGrace) && len(mgr.ActiveContexts()) == 0 && srv.ActivePortForwards() == 0
 	}
 	var runErr error
 	select {
@@ -171,6 +172,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	}
 
 	cancelBase()
+	srv.Close() // ends every port-forward (listeners and tunnels)
 	shCtx, shCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer shCancel()
 	for _, s := range []*http.Server{tcpSrv, sockSrv} {

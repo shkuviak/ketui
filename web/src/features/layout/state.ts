@@ -11,6 +11,7 @@ import { kindKey, kindLabel, toKindRef, type KindId } from '@/lib/k8s'
 import { useCluster } from '@/store/cluster'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
 import { isProblems } from '@/features/problems/problems'
+import { isPortForwards } from '@/features/portforward/portforward'
 import { equalTrees, findPane, issueText, leaves, mkPane, primaryPane, validate, validatePresetName } from './tree'
 
 export interface EffectiveLayout {
@@ -62,6 +63,7 @@ export function resolveLayout(layouts: Layout[], tab: Pick<Tab, 'presets' | 'dra
 /** Kind whose Layout a Tab shows: the Primary Pane's kind, or in the Problems view the selected problem's resource kind. */
 export function tabLayoutKind(tab: Tab): KindId | undefined {
   if (isProblems(tab.primary.kind)) return tab.selection.primary?.kind
+  if (isPortForwards(tab.primary.kind)) return undefined // a single list, no Layout
   return tab.primary.kind
 }
 
@@ -235,7 +237,8 @@ export function startEdit(tabId: string) {
   const tab = getTab(tabId)
   const eff = tab && currentLayout(tab)
   if (!tab || !eff) {
-    toast.message('Select a problem first: the Problems view uses its resource’s Layout')
+    if (tab && isPortForwards(tab.primary.kind)) toast.message('The port-forward list has no Layout')
+    else toast.message('Select a problem first: the Problems view uses its resource’s Layout')
     return
   }
   if (tab.edit) return

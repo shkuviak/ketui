@@ -114,6 +114,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `s` | Shell (exec) | pods |
 | `s` | Scale | deployments, statefulsets, replicasets |
 | `r` | Rollout restart | deployments, statefulsets, daemonsets |
+| `Shift+F` | Port-forward (§17) | pods, services, deployments, statefulsets, daemonsets, replicasets |
 | `Ctrl+D` | Delete | all |
 | `g` | Toggle the Graph Pane for the selection | all |
 | `c` | Copy name (`Shift+C`: copy the `kubectl` reference) | all |
@@ -127,6 +128,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 **US-7.3 Scale**: a small input pre-filled with the current number of replicas. `Enter` applies.
 **US-7.4 Restart**: confirmation, then progress shows in the row's status.
 **US-7.5** Results show as toasts (success or error text from the cluster). Permission errors ("forbidden") are shown as they are, never swallowed.
+**US-7.7** The YAML and describe views stay live: when the resource changes in the cluster, they refresh within about a second, keeping my scroll position, folds and an open search. The revision next to the title flashes "updated". If the resource is deleted, the view keeps its last content, marked "deleted · last known state". `R` still forces a refresh.
 
 ### 7.6 Bulk actions
 
@@ -169,6 +171,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 **US-8.3** For a workload, `l` asks which pod, or "all pods", in which case lines are interleaved and prefixed by pod name.
 **US-8.4** Lines with ANSI colours are rendered in colour. Scrolling up pauses follow automatically, and `G` resumes it.
 **US-8.5** Logs of a **Selection** (US-7.6.4) interleave every marked pod and every pod of every marked workload in one Logs Pane. A pod reached twice is streamed once; a resource that fails (e.g. gone) shows as an inline notice while the others keep streaming.
+**US-8.6** Following the logs of a workload (or of a Selection containing one), new pods join the stream as they are created, e.g. during a rollout or after a pod is replaced, and deleted pods are reported. A container that restarts is picked up again without repeating lines. These changes show as inline `info` lines ("new pod api-7f9c-x2kq: following it", "api-7f9c-abcd/main restarted", "pod api-7f9c-abcd deleted"). A workload with no pods yet waits for some instead of failing.
 
 ---
 
@@ -198,7 +201,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 ## 12. Protected Contexts
 
 **US-12.1** Contexts whose names contain `prod` are Protected by default. I can toggle protection on any Context with `:protect` / `:unprotect`, or in Context settings.
-**US-12.2** In a Protected Context, delete, scale, edit-apply, restart and exec ask me to **type the resource's name** to confirm.
+**US-12.2** In a Protected Context, delete, scale, edit-apply, restart, exec and port-forward ask me to **type the resource's name** to confirm.
 **US-12.3** A Protected Context can also be made **read-only**. Mutating actions are then hidden and shortcuts show a "read-only Context" toast.
 **US-12.4** Protected Tabs show ⛔ in the tab bar and the status bar has a red accent.
 
@@ -220,6 +223,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Ctrl+K` / `:` | Command Bar |
 | `?` | Help overlay |
 | `!` | Problems view (again: back) (§15) |
+| `:pf` | Port-forward list (§17) |
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
@@ -231,7 +235,8 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Space` / `Shift+↑↓` / `Ctrl+A` | Mark row / extend range / mark all filtered rows (§7.6) |
 | `/` | Filter the Pane |
 | `y d e l s r g c` | Actions (see §7) |
-| `Ctrl+D` | Delete |
+| `Shift+F` | Port-forward the selected pod, service or workload (§17) |
+| `Ctrl+D` | Delete (in the port-forward list: stop) |
 
 ---
 
@@ -307,3 +312,38 @@ Sorting a table or resizing a splitter outside edit mode is a Tab tweak too, and
 
 **US-16.6 File.** Everything is stored in `~/.config/ketui/layouts.yaml` (technical-specs §5.1), which I can also edit by hand; changes are picked up live. If the file is broken, KETUI keeps the previous Layouts and shows an error toast that names the problem.
 
+---
+
+## 17. Port-forward
+
+A **Port-forward** makes a pod's port reachable on my machine, like `kubectl port-forward`, without leaving KETUI.
+
+**US-17.1** `Shift+F` on a Pod, a Service or a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet) opens the Port-forward dialog. It is also in the Command Bar ("Port-forward (selection)") and listed in the `?` help and the status-bar hints.
+- The dialog lists the target's ports: a pod's or workload's container ports, or a Service's ports with the pod port each one leads to (`80 → 8080`). The first TCP port is pre-selected; `↑↓` or `Alt+1…9` picks another. Other protocols are shown but can't be chosen.
+- The local port defaults to the same number, or that number + 8000 below 1024 (`80 → 8080`), or the next free one if another port-forward already uses it. `0` means "any free port".
+- When the target declares no port, I type a port number or name.
+- `Enter` starts it. A toast shows the address, with an **Open** action.
+
+**US-17.2** A port-forward listens on `127.0.0.1` only, and forwards TCP only.
+
+**US-17.3** Port-forwards belong to the Backend, not to the browser tab: they keep running when I reload or close the tab, and end when the Backend stops. While one runs, the Backend doesn't shut down for idleness.
+
+**US-17.4** Through a Service or a workload, KETUI picks a ready pod (for a Service: one matching its selector, with the service port mapped to its target port, named target ports included). If that pod goes away or the connection drops, it reconnects to another ready pod by itself (state `reconnecting`, retrying with backoff up to ~10s). The local port stays the same.
+A port-forward to a Pod ends as `failed` with the reason when the pod goes away; it stays in the list until I stop it.
+
+**US-17.5** In a Protected Context I type the target's name in the dialog to start a port-forward. In a read-only Context, `Shift+F` shows the read-only toast. Without the RBAC permission (`create pods/portforward`) the dialog doesn't open and a toast says why.
+
+**US-17.6** `:pf` (or `:portforwards`, or "port-forwards" in the Command Bar) opens the port-forward list in the current Tab, in place of the Primary Pane, like the Problems view: `Esc` goes back. It lists the port-forwards of every Context (local ports are shared by all of them), oldest first, with: state, Context (when there are several), target (kind/name), pod, ports `local → remote`, address (a link that opens `http://127.0.0.1:<port>` in a new browser tab), age, and the error or the traffic so far.
+
+| Key | In the port-forward list |
+|---|---|
+| `Enter` / `o` | Open the URL in a new browser tab (double-click too) |
+| `c` | Copy the address (`127.0.0.1:8080`) |
+| `Ctrl+D` | Stop (on a Selection: stop every marked port-forward) |
+| `t` | Go to the target resource |
+| `Space` / `Ctrl+A` / `Esc` | Mark / mark all / clear the Selection |
+| `/` | Filter |
+
+Stopping needs no confirmation, also in a Protected or read-only Context: it changes nothing in the cluster.
+
+**US-17.7** The status bar shows a badge with the number of running port-forwards (and failed ones in red). It is hidden when there are none; a click opens the list.

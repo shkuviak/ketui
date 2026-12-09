@@ -1,7 +1,8 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
+import { ErrorState, LiveBadge, ResourceTitle, Spinner, Toolbar } from './common'
+import { useFlash, useLiveObject, useReloadOnChange } from './live'
 import { useAsync } from './hooks'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
@@ -39,6 +40,21 @@ export default function DescribePane({ tab, pane, focused }: DockPaneProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const lines = useMemo(() => (res.data?.text ?? '').split('\n'), [res.data])
 
+  // Live: refetch when the resource changes (US-7.7). Describe has no revision of its own, so the
+  // live one at the time the text arrived stands for it.
+  const live = useLiveObject(tab.context, target)
+  const [loadedRv, setLoadedRv] = useState<string | undefined>(undefined)
+  const liveRv = useRef(live.rv)
+  liveRv.current = live.rv
+  useEffect(() => {
+    if (res.data) setLoadedRv(liveRv.current)
+  }, [res.data])
+  useEffect(() => {
+    if (res.data && loadedRv === undefined && live.rv) setLoadedRv(live.rv)
+  }, [res.data, loadedRv, live.rv])
+  useReloadOnChange(live.rv, loadedRv, res.reload, !live.gone)
+  const flash = useFlash(res.data?.text)
+
   const scope = dockScope(pane)
   useScope(scope, LEVEL.panel, focused)
   const scrollBy = (dy: number) => scroller.current?.scrollBy({ top: dy })
@@ -59,7 +75,12 @@ export default function DescribePane({ tab, pane, focused }: DockPaneProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar>
-        <ResourceTitle target={target} extra={<span className="ml-1 text-2xs text-fg-subtle">describe</span>} />
+        <ResourceTitle target={target} extra={
+            <>
+              <span className="ml-1 text-2xs text-fg-subtle">describe</span>
+              <LiveBadge flash={flash} gone={live.gone} />
+            </>
+          } />
         <div className="ml-auto flex items-center gap-1">
           <Tip content="Refresh (R)">
             <Button size="icon" variant="ghost" onClick={() => res.reload()} aria-label="Refresh">

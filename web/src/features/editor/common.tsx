@@ -40,3 +40,16 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
     </div>
   )
 }
+
+/** Revision marker of a live view: "updated" for a moment after a refresh, "deleted" once the resource is gone. */
+export function LiveBadge({ rv, flash, gone }: { rv?: string; flash?: boolean; gone?: boolean }) {
+  if (gone) return <span className="ml-1 rounded bg-error/15 px-1 text-2xs font-medium text-error">deleted · last known state</span>
+  return (
+    <span className="mono ml-1 inline-flex items-center gap-1 text-2xs text-fg-subtle" title="Refreshes when the resource changes">
+      {rv && <>rv {rv}</>}
+      <span className={cn('transition-opacity duration-300', flash ? 'text-accent opacity-100' : 'opacity-0')} aria-live="polite">
+        {flash ? 'updated' : ''}
+      </span>
+    </span>
+  )
+}

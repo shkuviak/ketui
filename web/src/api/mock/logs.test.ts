@@ -38,3 +38,29 @@ describe("mock bulk logs (LogsRequest.refs)", () => {
     expect(errors[0]).toContain("nope");
   });
 });
+
+describe("mock workload logs follow pods (US-8.6)", () => {
+  it("reports a deleted pod and follows its replacement", async () => {
+    const all = await pods();
+    const pod = all.find((s) => s.owners.some((o) => o.kind?.kind === "ReplicaSet") && s.status === "Running")!;
+    const rs = pod.owners.find((o) => o.kind?.kind === "ReplicaSet")!;
+    const ref = create(ResourceRefSchema, { context: "staging", kind: { group: "apps", kind: "ReplicaSet" }, namespace: pod.ref!.namespace, name: rs.name });
+    const ac = new AbortController();
+    const infos: string[] = [];
+    let deleted = false;
+    const done = (async () => {
+      for await (const chunk of createClient(LogService, transport).logs({ ref, follow: true, tailLines: 5n }, { signal: ac.signal })) {
+        if (chunk.info) infos.push(chunk.info);
+        if (!deleted) {
+          deleted = true;
+          await createClient(ResourceService, transport).delete({ ref: pod.ref, confirmName: pod.ref!.name });
+        }
+        if (infos.some((i) => i === `pod ${pod.ref!.name} deleted`) && infos.some((i) => i.startsWith("new pod "))) return;
+      }
+    })();
+    await Promise.race([done, new Promise((r) => setTimeout(r, 25_000))]);
+    ac.abort();
+    expect(infos).toContain(`pod ${pod.ref!.name} deleted`);
+    expect(infos.some((i) => i.startsWith("new pod "))).toBe(true);
+  }, 30_000);
+});

@@ -13,9 +13,10 @@ import { bulkConfirmName, ensureWritable, protectionOf } from './protection'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
 import { runBulk, type BulkItemState, type BulkResult } from './bulk'
 import { showBulkToast } from './bulkToast'
+import { beginPortForward, canPortForward } from '@/features/portforward/portforward'
 import type { BulkMutation, BulkTarget } from '@/store/ui'
 
-export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
+export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'port-forward' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
 
 export interface ActionDef {
   id: ActionId
@@ -38,6 +39,8 @@ export const ACTIONS: ActionDef[] = [
   { id: 'shell-choose', keys: ['S'], label: 'Shell (choose container / command)', mutating: true, applies: isPod },
   { id: 'scale', keys: ['s'], label: 'Scale', mutating: true, applies: isScalable },
   { id: 'restart', keys: ['r'], label: 'Rollout restart', mutating: true, applies: isRestartable },
+  // Exec-like: refused in read-only Contexts, type-the-name in Protected ones (user-specs §17).
+  { id: 'port-forward', keys: ['F'], label: 'Port-forward', mutating: true, applies: canPortForward },
   { id: 'delete', keys: ['ctrl+d'], label: 'Delete', mutating: true, applies: all },
   { id: 'graph', keys: ['g'], label: 'Toggle Graph', mutating: false, applies: all },
   { id: 'copy-name', keys: ['c'], label: 'Copy name', mutating: false, applies: all },
@@ -90,6 +93,9 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     }
     case 'restart':
       ui.dialog({ type: 'restart', tabId: tab.id, context: tab.context, target })
+      return
+    case 'port-forward':
+      void beginPortForward(tab, target)
       return
     case 'delete':
       ui.dialog({ type: 'delete', tabId: tab.id, context: tab.context, target })

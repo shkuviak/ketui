@@ -10,7 +10,7 @@ Any user-facing client of the Backend (for example the TUI, or a 3D view). A Fro
 One Kubernetes cluster-and-credentials target, as named in the user's kubeconfig.
 
 **Protected Context**
-A Context where every change (delete, scale, edit, restart, exec) needs you to type the resource's name to confirm, and which is clearly marked wherever it appears. A Protected Context can also be made read-only.
+A Context where every change (delete, scale, edit, restart, exec, port-forward) needs you to type the resource's name to confirm, and which is clearly marked wherever it appears. A Protected Context can also be made read-only.
 
 **Summary**
 A compact description of one resource: its identity, status, owners and the key fields for its kind. A Frontend works with Summaries and asks for the full resource only when it needs it.
@@ -20,6 +20,9 @@ The Summary used for a kind with no dedicated Summary, such as a custom resource
 
 **Problem**
 A resource that is unhealthy right now (a crashing pod, an unavailable workload, a pending claim, a not-ready node) or a recent warning event, with a severity and a short reason. The **Problems view** lists every Problem in a Tab's Namespace Scope, most severe first.
+
+**Port-forward**
+A local port on `127.0.0.1` that leads to a port of a pod, started on a Pod, a Service or a workload. The Backend owns it: it outlives browser tabs, ends with the Backend, and through a Service or workload it moves to another ready pod when its pod goes away.
 
 **Selection**
 The rows marked for a bulk action in a Pane (several at once). The cursor row is always part of it when nothing else is marked.

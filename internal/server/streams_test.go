@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -276,4 +278,61 @@ func TestLogsMultipleRefs(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+// Following a workload: a pod created later joins the stream, a restart is announced, a deleted
+// pod is reported (US-8.6).
+func TestLogsFollowWorkload(t *testing.T) {
+	oldMin, oldMax := logPollMin, logPollMax
+	logPollMin, logPollMax = 5*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { logPollMin, logPollMax = oldMin, oldMax })
+
+	running := func(p *corev1.Pod, started time.Time) *corev1.Pod {
+		p.Status.Phase = corev1.PodRunning
+		p.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: "main", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(started)}}}}
+		return p
+	}
+	t0 := time.Now().Add(-time.Hour)
+	h := newHarness(t, harnessOpts{objs: []runtime.Object{testDeployment(), testPod("api-1", "main"), running(testPod("api-2", "main"), t0)}})
+	pod := func(n string) *ketuiv1.Summary {
+		return &ketuiv1.Summary{Ref: &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: n}}
+	}
+	h.mgr.watchEvents = []*ketuiv1.WatchEvent{
+		{Type: ketuiv1.WatchEvent_TYPE_ADDED, Summaries: []*ketuiv1.Summary{pod("api-1")}},
+		{Type: ketuiv1.WatchEvent_TYPE_SYNCED},
+		{Type: ketuiv1.WatchEvent_TYPE_ADDED, Summaries: []*ketuiv1.Summary{pod("api-2")}},
+		{Type: ketuiv1.WatchEvent_TYPE_DELETED, Summaries: []*ketuiv1.Summary{pod("api-1")}},
+	}
+	c := ketuiv1connect.NewLogServiceClient(h.bearer(), h.http.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := c.Logs(ctx, connect.NewRequest(&ketuiv1.LogsRequest{Ref: deployRef("dev"), Follow: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var infos []string
+	api2 := 0
+	restarted := false
+	for stream.Receive() {
+		if i := stream.Msg().GetInfo(); i != "" {
+			infos = append(infos, i)
+		}
+		for _, l := range stream.Msg().Lines {
+			if l.Pod == "api-2" {
+				api2++
+			}
+		}
+		if api2 > 0 && !restarted {
+			restarted = true // the container restarts: a newer instance runs
+			p := running(testPod("api-2", "main"), t0.Add(time.Minute))
+			if _, err := h.typed.CoreV1().Pods("default").UpdateStatus(ctx, p, metav1.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if slices.Contains(infos, "api-2/main restarted") && slices.Contains(infos, "pod api-1 deleted") && slices.Contains(infos, "new pod api-2: following it") {
+			cancel()
+			return
+		}
+	}
+	t.Fatalf("infos %q, api-2 lines %d, err %v", infos, api2, stream.Err())
 }

@@ -23,7 +23,7 @@ A tool inspired by k9s that is faster and has a better UX. The main goal is that
 - One shared watch-based cache per Context and kind. Core kinds (pods, deployments, replicasets, statefulsets, daemonsets, services, events, nodes, namespaces) are watched eagerly, and only for Contexts in use. Other kinds are watched lazily and dropped when idle.
 - It goes easy on the API server: initial lists use `resourceVersion=0`, there's a client-side rate limit per Context, lazy watches start only once a Pane has stayed on a kind, events are watched per namespace on large clusters, and full objects are fetched only on demand.
 - It streams **Summaries**: a snapshot first, then add/update/delete changes. Custom resources get a **Generic Summary**.
-- Exec (bidirectional) and logs are streams through the Backend.
+- Exec (bidirectional) and logs are streams through the Backend. Port-forwards run in the Backend too, so they outlive browser tabs.
 - Edits are applied with the object's original resourceVersion; if the object changed meanwhile the edit is rejected and the user can re-open it.
 
 ### Frontend
@@ -34,6 +34,6 @@ A tool inspired by k9s that is faster and has a better UX. The main goal is that
 - **Protected Contexts** (by default, any Context whose name matches `prod`) require typing the resource's name to confirm a change. They can also be made read-only.
 
 ## v1 scope
-Browsing, logs, describe/YAML, edit, delete, scale, rollout restart, exec, Graph Pane, sparklines.
+Browsing, logs, describe/YAML, edit, delete, scale, rollout restart, exec, port-forward, Graph Pane, sparklines.
 
-**Later**: port-forward (v1.1), a node/pod heatmap overview, the terminal TUI Frontend, opening a Tab in its own browser tab, rearranging Layouts interactively.
+**Later**: a node/pod heatmap overview, the terminal TUI Frontend, opening a Tab in its own browser tab, rearranging Layouts interactively.

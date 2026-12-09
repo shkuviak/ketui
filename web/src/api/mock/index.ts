@@ -26,6 +26,8 @@ import { LogGen, logPods, nano } from "./logs";
 import { buildGraph, related } from "./relations";
 import { searchWorld } from "./search";
 import { watchProblems } from "./problems";
+import { portForwardService } from "./portforward";
+import { PortForwardService } from "../../gen/ketui/v1/portforward_pb";
 import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
@@ -530,18 +532,20 @@ export function createMockTransport(): Transport {
         const { pods, errors, seed } = logPods([req.ref, ...req.refs], (r) => mustFind(w, r), (o) => related(w, o, "pods"));
         for (const error of errors) yield { lines: [], error };
 
+        const containersOf = (p: (typeof pods)[number]): string[] => {
+          const cs = p.pod!.containers;
+          if (req.container === "*") return cs.filter((x) => !x.init).map((x) => x.name);
+          if (req.container) return cs.some((x) => x.name === req.container) ? [req.container] : [];
+          return [cs.find((x) => !x.init)!.name];
+        };
         const gens: LogGen[] = [];
         for (const p of pods) {
           const cs = p.pod!.containers;
-          let names: string[];
-          if (req.container === "*") names = cs.filter((x) => !x.init).map((x) => x.name);
-          else if (req.container) {
-            if (!cs.some((x) => x.name === req.container)) {
-              if (pods.length === 1) throw new ConnectError(`container ${req.container} is not valid for pod ${p.name}`, Code.InvalidArgument);
-              continue;
-            }
-            names = [req.container];
-          } else names = [cs.find((x) => !x.init)!.name];
+          if (req.container && req.container !== "*" && !cs.some((x) => x.name === req.container)) {
+            if (pods.length === 1) throw new ConnectError(`container ${req.container} is not valid for pod ${p.name}`, Code.InvalidArgument);
+            continue;
+          }
+          const names = containersOf(p);
           for (const n of names) {
             if (req.previous && !(cs.find((x) => x.name === n)!.restarts > 0)) {
               if (pods.length === 1 && names.length === 1) throw new ConnectError(`previous terminated container "${n}" in pod "${p.name}" not found`, Code.InvalidArgument);
@@ -561,23 +565,45 @@ export function createMockTransport(): Transport {
         for (let i = 0; i < lines.length; i += 500) yield { lines: lines.slice(i, i + 500) };
         if (!req.follow || req.previous) return;
 
+        // Following, workloads' pod lists stay watched: new pods join, deleted ones are reported (US-8.6).
+        const owners = [req.ref, ...req.refs].flatMap((r) => {
+          try {
+            const o = mustFind(w, r);
+            return o.kind === "Pod" ? [] : [o];
+          } catch {
+            return [];
+          }
+        });
+        const followed = new Set(pods.map((p) => p.uid));
         let active = gens;
         while (!ctx.signal.aborted) {
           await sleep(200 + Math.random() * 700, ctx.signal);
           if (ctx.signal.aborted) return;
           if (isBackendDown()) throw new ConnectError("backend unavailable", Code.Unavailable);
+          for (const o of owners) {
+            for (const p of related(w, o, "pods")) {
+              if (p.deleting || followed.has(p.uid)) continue;
+              followed.add(p.uid);
+              yield { lines: [], info: `new pod ${p.name}: following it` };
+              for (const n of containersOf(p)) active = [...active, new LogGen({ pod: p, container: n })];
+            }
+          }
           const out: ReturnType<typeof mk>[] = [];
           const gone: LogGen[] = [];
           for (const g of active) {
             if (!w.get(g.src.pod.uid)) gone.push(g);
             else for (const l of g.next()) out.push(mk(g, l));
           }
+          const reported = new Set<string>();
           for (const g of gone) {
             active = active.filter((x) => x !== g);
-            yield { lines: out.splice(0), error: `pods "${g.src.pod.name}" not found` };
+            if (reported.has(g.src.pod.uid)) continue;
+            reported.add(g.src.pod.uid);
+            if (owners.length) yield { lines: out.splice(0), info: `pod ${g.src.pod.name} deleted` };
+            else yield { lines: out.splice(0), error: `pods "${g.src.pod.name}" not found` };
           }
           if (out.length) yield { lines: out };
-          if (!active.length && gens.length) return;
+          if (!active.length && gens.length && !owners.length) return;
         }
       },
     });
@@ -611,6 +637,16 @@ export function createMockTransport(): Transport {
         }
       },
     });
+
+    service(
+      PortForwardService,
+      portForwardService({
+        ctx: getCtx,
+        world: (name) => world(getCtx(name)),
+        findRef,
+        checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
+      }),
+    );
 
     service(StateService, {
       async getState(_req, ctx) {

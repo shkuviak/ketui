@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -231,6 +232,7 @@ type harnessOpts struct {
 	objs       []runtime.Object
 	exec       ExecutorFactory
 	static     map[string]string
+	pfDialer   PFDialer
 }
 
 func newHarness(t *testing.T, o harnessOpts) *harness {
@@ -262,6 +264,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Version:     "1.2.3",
 		Protocol:    1,
 		NewExecutor: o.exec,
+
+		PortForwardDialer:  o.pfDialer,
+		PortForwardBackoff: 10 * time.Millisecond,
 	}
 	if o.static != nil {
 		opts.Static = mapFS(o.static)
@@ -273,6 +278,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	h.srv.SetPort(portOf(h.http.URL))
 	h.sock = httptest.NewServer(h.srv.SocketHandler())
 	t.Cleanup(func() {
+		h.srv.Close()
 		h.http.Close()
 		h.sock.Close()
 	})

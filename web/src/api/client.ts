@@ -7,6 +7,7 @@ import {
   StateService,
   SystemService,
 } from '@/gen/ketui/v1/services_pb'
+import { PortForwardService } from '@/gen/ketui/v1/portforward_pb'
 
 export const isMock = import.meta.env.VITE_MOCK === '1'
 
@@ -17,6 +18,7 @@ export interface Api {
   logs: Client<typeof LogService>
   metrics: Client<typeof MetricsService>
   state: Client<typeof StateService>
+  portForwards: Client<typeof PortForwardService>
 }
 
 let current: Api | null = null
@@ -29,6 +31,7 @@ export function setTransport(t: Transport) {
     logs: createClient(LogService, t),
     metrics: createClient(MetricsService, t),
     state: createClient(StateService, t),
+    portForwards: createClient(PortForwardService, t),
   }
 }
 
