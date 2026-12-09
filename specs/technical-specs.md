@@ -563,6 +563,7 @@ web/src/
 - `content` is the Pane's watch key. A different key clears the Selection. After each feed update (once synced), `prune` drops ids no longer in the feed, so live updates keep the Selection and deleted rows drop out.
 - `extend` marks `base ∪ rows[anchor..to]`, where `base` is the Selection before the range started, so a Shift-range can shrink again. The anchor is the last toggled row, or the cursor row.
 - Separate from the cursor row (`Tab.selection`). When nothing is marked, actions use the cursor row exactly as before.
+- **Actions** (`features/actions/actions.ts`, user-specs §7): `ACTIONS` lists each action's keys, label, `mutating` and the kinds it `applies` to. `actionsFor(kind, readOnly)` gives the ones a menu shows (the Command Bar, the status-bar hints). `actionBindings(tab, row, {readOnly, marked, markedReadOnly})` gives a Pane's key bindings: the cursor row's actions, and with marked rows the bulk actions, which take their keys (ResourcePane, Problems, Timeline). In a read-only Context a mutating binding stays but is hidden, so its key shows the read-only toast. `runAction` refuses (returns false) an action that doesn't apply to the target's kind, whoever calls it. No two actions that apply to one kind share a key (tested).
 - Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `executeBulk`. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged.
 - **Targets across Contexts** (fleet Tab, US-7.6.7). Protection is per target: `protectionOfTargets` gives `{protected: any, readOnly: all, protectedCount, contexts}`.
   - When some targets are protected and some aren't, the phrase becomes `delete 3 (2 protected)`.
@@ -573,7 +574,7 @@ web/src/
 ### 8.3.2 Problems view (`features/problems`, user-specs §15)
 - One `WatchProblems` stream per (Context, Namespace Scope), ref-counted and kept 20s after its last user (`store.ts`), shared by the status-bar badge and the view; it reconnects with backoff like a Pane.
 - The view is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "Problems"}` (`PROBLEMS`): it is saved in `ui_state_json` and pushed on the drill-in history like any kind, so `Esc` / `Backspace` / `!` go back. `TabView` renders `ProblemsPane` instead of a `ResourcePane` for it, opens no kind Watch, and takes the Layout of the **selected problem's resource kind**; `Tab.selection.primary` is that resource, so the Linked Panes (and the Containers pane, fed from the problem's Summary) follow it unchanged.
-- Rows are keyed by resource + reason (a resource can have several event problems). `Enter` = `drillIn` to the resource. Action keys call `runAction` with the problem's Summary.
+- Rows are keyed by resource + reason (a resource can have several event problems). `Enter` = `drillIn` to the resource. Action keys come from `actionBindings` with the problem's Summary.
 - Its own virtualised table (`ProblemsTable.tsx`, TanStack Virtual); columns drop by pane width (kind < 700px, count < 600px, namespace < 720px or single-namespace scope).
 
 ### 8.3.3 Port-forward (`features/portforward`, user-specs §17)

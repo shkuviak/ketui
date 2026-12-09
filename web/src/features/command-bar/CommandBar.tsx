@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { HealthDot } from '@/components/HealthDot'
 import { healthName } from '@/lib/k8s'
 import { selectInTab, selFromSummary } from '@/features/actions/navigate'
-import { ACTIONS, runAction, type ActionId } from '@/features/actions/actions'
+import { actionsFor, runAction, type ActionId } from '@/features/actions/actions'
 import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
 import { openProblems } from '@/features/problems/problems'
@@ -228,12 +228,13 @@ export function CommandBar() {
         /^(pf|port-?forwards?)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0,
       ),
     )
-    for (const a of ACTIONS) {
+    // Actions on the selected resource: only those that apply to its kind (and not mutations in a read-only Context).
+    const sel = tab.selection[tab.focus] ?? tab.selection.primary
+    const readOnly = !!contexts.find((c) => c.name === (sel?.context ?? ctx))?.readOnly
+    for (const a of actionsFor(sel?.kind, readOnly)) {
       out.push(cmd(`action:${a.id}`, `${a.label} (selection)`, () => runOnSelection(a.id), [a.id, a.label.toLowerCase()], a.keys[0]))
     }
     // Custom commands on the selected resource (US-7.8).
-    const sel = tab.selection[tab.focus] ?? tab.selection.primary
-    const readOnly = !!contexts.find((c) => c.name === (sel?.context ?? ctx))?.readOnly
     for (const c of commandsFor(commands, sel?.kind, readOnly)) {
       if (!sel || !c.available) continue
       out.push(cmd(`run:${c.id}`, `${c.label} ${sel.name}`, () => requestRun(tab.id, c, [sel]), [c.id, c.label.toLowerCase(), `run ${c.label.toLowerCase()}`, c.command], c.key ? `. ${c.key}` : '.'))

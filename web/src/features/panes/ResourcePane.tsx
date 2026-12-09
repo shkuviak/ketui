@@ -11,7 +11,7 @@ import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
-import { ACTIONS, actionsFor, BULK_ACTION_IDS, bulkActionsFor, runAction, runBulkAction } from '@/features/actions/actions'
+import { ACTIONS, actionBindings, bulkActionsFor, runBulkAction } from '@/features/actions/actions'
 import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
 import { SelectionBar } from '@/features/table/SelectionBar'
 import { toKindId } from '@/lib/k8s'
@@ -159,8 +159,6 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   useScope(scope, LEVEL.pane, p.focused && p.active)
 
-  const kindForActions = selectedRow?.ref?.kind ?? p.kind
-  const actionDefs = useMemo(() => actionsFor(kindForActions ? { group: kindForActions.group, kind: kindForActions.kind } : undefined, false), [kindForActions])
 
   // ---------- Selection (rows marked for bulk actions, user-specs §7.6) ----------
   const selKey = selectionKey(tab.id, paneId)
@@ -209,8 +207,6 @@ export function ResourcePane(p: ResourcePaneProps) {
     runTargets.map((t) => t.kind),
     targetsReadOnly,
   )
-  const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
-  const singleDefs = bulk ? actionDefs.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : actionDefs
 
   const onSort = (s: SortSpec) => p.onSort?.(s)
   const bindings: Array<BindingSpec | false> = [
@@ -285,17 +281,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         ui.open({ type: 'sort', columns: cols, current: sort, onPick: onSort })
       },
     },
-    ...singleDefs.map(
-      (a): BindingSpec => ({
-        keys: a.keys,
-        description: bulk ? `${a.label} (cursor row)` : a.label,
-        group: 'Actions',
-        hidden: rowProtection.readOnly && a.mutating,
-        handler: () => {
-          if (selectedRow) runAction(a.id, tab, selectedRow)
-        },
-      }),
-    ),
+    ...actionBindings(tab, selectedRow, { readOnly: rowProtection.readOnly, marked: markedItems, markedReadOnly: bulkReadOnly }),
     {
       keys: ['.'],
       description: bulk ? `Run a command (${markedItems.length} selected)…` : 'Run a command…',
@@ -306,15 +292,6 @@ export function ResourcePane(p: ResourcePaneProps) {
         ui.open({ type: 'run-menu', tabId: tab.id, targets: runTargets })
       },
     },
-    ...bulkDefs.map(
-      (a): BindingSpec => ({
-        keys: a.keys,
-        description: `${a.label} (${markedItems.length} selected)`,
-        group: 'Selection',
-        hidden: bulkReadOnly && a.mutating,
-        handler: () => runBulkAction(a.id, tab, markedItems),
-      }),
-    ),
   ]
   useKeys(scope, bindings)
 

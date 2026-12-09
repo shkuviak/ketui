@@ -6,13 +6,15 @@ import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { clamp, cn } from '@/lib/utils'
 import { useAgeClock } from '@/lib/clock'
 import { setPaneStatus } from '@/store/status'
-import { feedsKey, useFeeds } from '@/store/feed'
+import { feedsKey, findSummaryInFeeds, useFeeds } from '@/store/feed'
 import { sameSel, tabActions, tabContexts, type Tab } from '@/store/tabs'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
 import { primaryFeedSpecs } from '@/features/panes/primaryFeeds'
 import { KindBadge } from '@/features/problems/ProblemsTable'
+import { actionBindings } from '@/features/actions/actions'
+import { useProtection } from '@/features/actions/protection'
 import { DEFAULT_WINDOW, WINDOWS, buildLanes, clockTime, laneSel, position, ticks, windowLabel, type Lane, type TimelineEvent } from './timeline'
 
 export const LANE_HEIGHT = 26
@@ -113,6 +115,9 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
   const cycleWindow = () => setWindowMs((w) => WINDOWS[(WINDOWS.indexOf(w as (typeof WINDOWS)[number]) + 1) % WINDOWS.length])
 
   useScope(scope, LEVEL.pane, focused && active)
+  // Resource actions on the selected lane, once a watch has its Summary (the Linked Panes usually do).
+  const protection = useProtection(selected?.context ?? tab.context)
+  const laneSummary = selected ? findSummaryInFeeds(laneSel(selected)) : undefined
   const bindings: BindingSpec[] = [
     { keys: ['j', 'arrowdown'], description: 'Next resource', group: 'Navigation', handler: () => move(1) },
     { keys: ['k', 'arrowup'], description: 'Previous resource', group: 'Navigation', handler: () => move(-1) },
@@ -142,6 +147,8 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
         tabActions.setFilter(tab.id, 'primary', '')
       },
     },
+    // `w` and `z` are the view's own; no action uses them.
+    ...actionBindings(tab, laneSummary, { readOnly: protection.readOnly }),
   ]
   useKeys(scope, bindings)
 

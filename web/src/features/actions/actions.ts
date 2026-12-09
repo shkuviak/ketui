@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
+import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, toKindId, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { sameSel, tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
@@ -16,6 +16,7 @@ import { runBulk, type BulkItemState, type BulkResult } from './bulk'
 import { showBulkToast } from './bulkToast'
 import { beginPortForward, canPortForward } from '@/features/portforward/portforward'
 import type { BulkMutation, BulkTarget } from '@/store/ui'
+import type { BindingSpec } from '@/keys/keys'
 
 export type ActionId =
   | 'yaml'
@@ -76,20 +77,71 @@ export const ACTIONS: ActionDef[] = [
   { id: 'copy-ref', keys: ['C'], label: 'Copy kubectl reference', mutating: false, applies: all },
 ]
 
+/** The actions that apply to a kind; with `readOnly`, without the mutating ones (menus, hints). */
 export function actionsFor(kind: KindId | undefined, readOnly: boolean): ActionDef[] {
   if (!kind) return []
   return ACTIONS.filter((a) => a.applies(kind) && !(readOnly && a.mutating))
+}
+
+function kindOf(s: Summary): KindId {
+  return toKindId(s.ref?.kind ?? { group: '', version: '', kind: '' })
+}
+
+/**
+ * The key bindings of the actions on a Pane's cursor row and, when rows are marked, on its
+ * Selection (user-specs §7.6). Only actions that apply are bound. A mutating action in a read-only
+ * Context stays bound but hidden: its key shows the read-only toast (US-12.3). With a Selection,
+ * bulk actions take their keys, and the cursor row keeps the single-target ones (y, e, g, Shell…).
+ */
+export function actionBindings(tab: Tab, row: Summary | undefined, o: { readOnly: boolean; marked?: Summary[]; markedReadOnly?: boolean }): BindingSpec[] {
+  const marked = o.marked ?? []
+  const bulk = marked.length > 0
+  const bulkDefs = bulk ? bulkActionsFor(marked.map(kindOf), false) : []
+  const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
+  const single = row ? actionsFor(kindOf(row), false) : []
+  const singleDefs = bulk ? single.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : single
+  return [
+    ...singleDefs.map(
+      (a): BindingSpec => ({
+        keys: a.keys,
+        description: bulk ? `${a.label} (cursor row)` : a.label,
+        group: 'Actions',
+        hidden: o.readOnly && a.mutating,
+        handler: () => {
+          if (row) runAction(a.id, tab, row)
+        },
+      }),
+    ),
+    ...bulkDefs.map(
+      (a): BindingSpec => ({
+        keys: a.keys,
+        description: `${a.label} (${marked.length} selected)`,
+        group: 'Selection',
+        hidden: !!o.markedReadOnly && a.mutating,
+        handler: () => runBulkAction(a.id, tab, marked),
+      }),
+    ),
+  ]
 }
 
 function openDock(tab: Tab, type: DockKind, target: SelRef, opts: DockOpts = {}) {
   tabActions.openDock(tab.id, { type, target, opts })
 }
 
-/** Runs an action on a resource of a Tab. `summary` gives access to details (containers, replicas). */
-export function runAction(id: ActionId, tab: Tab, summary: Summary) {
+/**
+ * Runs an action on a resource of a Tab. `summary` gives access to details (containers, replicas).
+ * An action that doesn't apply to the resource's kind is refused (false), whoever asks.
+ */
+export function runAction(id: ActionId, tab: Tab, summary: Summary): boolean {
   const target = selFromSummary(summary)
   const def = ACTIONS.find((a) => a.id === id)
-  if (def?.mutating && !ensureWritable(target.context)) return
+  if (!def?.applies(target.kind)) return false
+  if (def.mutating && !ensureWritable(target.context)) return true
+  dispatch(id, tab, summary, target)
+  return true
+}
+
+function dispatch(id: ActionId, tab: Tab, summary: Summary, target: SelRef) {
   switch (id) {
     case 'decode':
       openDock(tab, 'yaml', target, { decode: true })

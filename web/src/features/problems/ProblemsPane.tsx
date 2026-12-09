@@ -7,7 +7,7 @@ import { formatAge, tsToMs } from '@/lib/time'
 import { setPaneStatus } from '@/store/status'
 import { tabActions, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
-import { actionsFor, runAction } from '@/features/actions/actions'
+import { actionBindings } from '@/features/actions/actions'
 import { useProtection } from '@/features/actions/protection'
 import { selFromSummary } from '@/features/actions/navigate'
 import { commandsFor, useCommands } from '@/store/commands'
@@ -125,7 +125,6 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
 
   useScope(scope, LEVEL.pane, focused && active)
   const kind = selected?.summary?.ref?.kind
-  const actionDefs = useMemo(() => actionsFor(kind ? { group: kind.group, kind: kind.kind } : undefined, false), [kind])
   const allCommands = useCommands((s) => s.commands)
   const runnable = commandsFor(allCommands, kind ? toKindId(kind) : undefined, protection.readOnly)
   const bindings: BindingSpec[] = [
@@ -164,17 +163,7 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
         ui.open({ type: 'sort', columns: cols, current: sort, onPick: (s) => tabActions.setSort(tab.id, sortKey, s) })
       },
     },
-    ...actionDefs.map(
-      (a): BindingSpec => ({
-        keys: a.keys,
-        description: a.label,
-        group: 'Actions',
-        hidden: protection.readOnly && a.mutating,
-        handler: () => {
-          if (selected?.summary) runAction(a.id, tab, selected.summary)
-        },
-      }),
-    ),
+    ...actionBindings(tab, selected?.summary, { readOnly: protection.readOnly }),
     {
       keys: ['.'],
       description: 'Run a command…',
