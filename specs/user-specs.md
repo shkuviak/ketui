@@ -17,6 +17,8 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 
 **US-1.3** On later launches, my Tabs come back exactly as I left them: Context, **Namespace Scope**, Primary Pane kind, Layout, and which Tab was active.
 
+**US-1.3b** KETUI finds all my kubeconfig files, like kubie: `~/.kube/config`, every `*.yaml` / `*.yml` in `~/.kube` (and `configs/`, `kubie/`), or the globs of my `~/.kube/kubie.yaml`, plus the files of `$KUBECONFIG`. Two files can both name their cluster `default` without mixing up clusters. If the backend already runs with other kubeconfig files (say I start `ketui` from a kubie shell), I get a warning and `ketui --restart` switches it.
+
 **US-1.4** If my kubeconfig changes (a new Context, or a Context removed), the Context list updates without a restart. A Tab whose Context no longer exists shows a clear error with a "choose another Context" action.
 
 ---

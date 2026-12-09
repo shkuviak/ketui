@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -81,11 +82,16 @@ type manager struct {
 	lazyIdle    time.Duration
 	lazyDelay   time.Duration
 
-	rules *clientcmd.ClientConfigLoadingRules
+	sources Sources
+	log     *slog.Logger
 
 	mu       sync.Mutex
 	raw      *clientcmdapi.Config
 	loadErr  error
+	origin   map[string]string // Context → kubeconfig file
+	renamed  map[string]bool   // Contexts whose cluster or user was renamed when merging
+	warnMu   sync.Mutex
+	warned   map[string]bool // kubeconfig warnings already logged (warnMu)
 	contexts map[string]*ctxState
 	subs     map[chan ContextEvent]struct{}
 	closed   bool
@@ -143,14 +149,14 @@ func newManager(opts Options, d deps) (*manager, error) {
 	if m.newClients == nil {
 		m.newClients = m.realClients
 	}
-	m.rules = clientcmd.NewDefaultClientConfigLoadingRules()
-	if opts.Kubeconfig != "" {
-		m.rules.ExplicitPath = opts.Kubeconfig
+	m.log = opts.Logger
+	if m.log == nil {
+		m.log = slog.New(slog.DiscardHandler)
 	}
-	m.raw, m.loadErr = m.rules.Load()
-	if m.raw == nil {
-		m.raw = clientcmdapi.NewConfig()
-	}
+	m.sources = ResolveSources(opts)
+	m.warned = map[string]bool{}
+	l := m.load()
+	m.raw, m.origin, m.renamed = l.raw, l.origin, l.renamed
 	if !d.noWatch {
 		stop, err := m.watchKubeconfig()
 		if err == nil {
@@ -158,6 +164,37 @@ func newManager(opts Options, d deps) (*manager, error) {
 		}
 	}
 	return m, nil
+}
+
+// load reads the kubeconfig files and logs new warnings (duplicate Contexts, broken files).
+func (m *manager) load() loaded {
+	l := loadFiles(m.sources.Files())
+	m.warnMu.Lock()
+	defer m.warnMu.Unlock()
+	for _, w := range l.warnings {
+		if !m.warned[w] {
+			m.warned[w] = true
+			m.log.Warn("kubeconfig: " + w)
+		}
+	}
+	return l
+}
+
+// configAccess is where client-go persists refreshed credentials of a Context: its own file,
+// unless its user was renamed when merging (the name would not match there).
+func (m *manager) configAccess(contextName string) clientcmd.ConfigAccess {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f := m.origin[contextName]
+	if f == "" || m.renamed[contextName] {
+		return nil
+	}
+	return &clientcmd.ClientConfigLoadingRules{ExplicitPath: f}
+}
+
+func (m *manager) ContextKubeconfig(contextName string) ([]byte, error) {
+	raw, _ := m.rawConfig()
+	return contextKubeconfig(raw, contextName)
 }
 
 func (m *manager) rawConfig() (*clientcmdapi.Config, error) {

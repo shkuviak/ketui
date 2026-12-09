@@ -29,6 +29,13 @@ type Launcher struct {
 	Protocol int32
 	NoOpen   bool
 	Out      io.Writer // where the URL is printed with NoOpen
+	Warn     io.Writer // warnings (stderr)
+	// Restart stops a running Backend first, so the new one gets this shell's environment.
+	Restart bool
+	// Kubeconfig is the kubeconfig Key (kube.Sources.Key) this shell would give a new Backend;
+	// a running Backend with another one is reused with a warning. "" skips the check.
+	Kubeconfig     string
+	KubeconfigDesc string // the same, for humans
 
 	// Hello calls SystemService.Hello over the unix socket.
 	Hello func(ctx context.Context, socket string) (*ketuiv1.HelloResponse, error)
@@ -56,6 +63,7 @@ func NewLauncher(dir string, spawnArgs []string, noOpen bool) *Launcher {
 		Protocol: Protocol,
 		NoOpen:   noOpen,
 		Out:      os.Stdout,
+		Warn:     os.Stderr,
 		Hello:    HelloSocket,
 		Alive:    processAlive,
 		Held:     func() bool { return LockHeld(dir) },
@@ -78,6 +86,9 @@ func (l *Launcher) defaults() {
 	if l.Out == nil {
 		l.Out = io.Discard
 	}
+	if l.Warn == nil {
+		l.Warn = io.Discard
+	}
 }
 
 // URL is the browser URL of a Backend, including the session token.
@@ -91,7 +102,11 @@ func (l *Launcher) Run(ctx context.Context) (string, error) {
 	info, _ := ReadInfo(l.Dir)
 	if info != nil && l.Alive(info.PID) {
 		ok, answered := l.check(ctx)
-		if ok {
+		if ok && !l.Restart {
+			if l.Kubeconfig != "" && info.Kubeconfig != "" && info.Kubeconfig != l.Kubeconfig {
+				fmt.Fprintf(l.Warn, "ketui: the running backend reads kubeconfig from %s, not %s; run `ketui --restart` to switch (this ends its streams and port-forwards)\n",
+					firstNonEmpty(info.KubeconfigDesc, info.Kubeconfig), firstNonEmpty(l.KubeconfigDesc, l.Kubeconfig))
+			}
 			return l.open(info)
 		}
 		// Only signal the pid if it is really a Backend: it answered, or it holds the lock.
@@ -249,4 +264,11 @@ func OpenBrowser(u string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

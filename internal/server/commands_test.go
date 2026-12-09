@@ -248,3 +248,28 @@ func TestWatchCommands(t *testing.T) {
 		t.Fatalf("after a broken write: error=%q, %d commands", res.Error, len(res.Commands))
 	}
 }
+
+// Without --kubeconfig, a command gets a temporary kubeconfig holding only its Context, removed
+// when it ends.
+func TestRunCommandGetsOneContextKubeconfig(t *testing.T) {
+	dir := t.TempDir()
+	prog := filepath.Join(dir, "show-kubeconfig")
+	script := "#!/bin/sh\necho \"$KUBECONFIG\"\ncat \"$KUBECONFIG\"\necho \"arg=$1\"\n"
+	if err := os.WriteFile(prog, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yaml := "commands:\n  - id: show\n    kinds: [Pod]\n    command: " + prog + "\n    args: [\"{{.Kubeconfig}}\"]\n    mutating: false\n"
+	h := newHarness(t, harnessOpts{commandsYAML: yaml})
+	c := ketuiv1connect.NewCommandServiceClient(h.bearer(), h.http.URL)
+	r := runCmd(t, c, "show", "dev", "Pod", "", "web-1", "")
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
+	if len(lines) != 3 || lines[1] != "current-context: dev" || lines[2] != "arg="+lines[0] || !strings.Contains(lines[0], "ketui-kubeconfig-") {
+		t.Fatalf("stdout = %q", r.stdout)
+	}
+	if _, err := os.Stat(lines[0]); !os.IsNotExist(err) {
+		t.Fatalf("temporary kubeconfig not removed: %v", err)
+	}
+}

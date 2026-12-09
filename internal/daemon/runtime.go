@@ -86,6 +86,9 @@ type Info struct {
 	Token   string    `json:"token"`
 	Version string    `json:"version"`
 	Started time.Time `json:"started"`
+	// Kubeconfig is the Backend's kube.Sources.Key; KubeconfigDesc the same for humans.
+	Kubeconfig     string `json:"kubeconfig,omitempty"`
+	KubeconfigDesc string `json:"kubeconfigDesc,omitempty"`
 }
 
 // RuntimeDir returns $XDG_RUNTIME_DIR/ketui, falling back to ~/.cache/ketui/run. It is created

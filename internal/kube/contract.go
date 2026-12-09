@@ -7,6 +7,7 @@ package kube
 
 import (
 	"context"
+	"log/slog"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
@@ -35,6 +36,10 @@ type ContextEvent struct{}
 // Manager is the Backend's cluster engine. One instance per Backend process.
 // Every method is safe for concurrent use.
 type Manager interface {
+	// ContextKubeconfig is a standalone kubeconfig holding only this Context (as current), for
+	// the programs KETUI runs.
+	ContextKubeconfig(contextName string) ([]byte, error)
+
 	// Contexts lists kubeconfig contexts with their ConnectionState. Protected/ReadOnly are NOT
 	// filled here (internal/config owns them); internal/server merges them in.
 	Contexts() []*ketuiv1.ContextInfo
@@ -89,11 +94,13 @@ type Manager interface {
 
 // Options configures NewManager (implemented in manager.go).
 type Options struct {
-	Kubeconfig       string  // "" = default loading rules ($KUBECONFIG, ~/.kube/config)
-	QPS              float32 // per Context; default 20
-	Burst            int     // per Context; default 40
-	ContextIdle      int     // seconds without any Watch on a Context before its informers stop; default 600
-	LazyKindIdle     int     // seconds without any Watch on a lazy kind before its informer stops; default 120
-	LazyKindDelayMs  int     // delay before starting a lazy informer for a new Watch; default 300
-	LargeClusterPods int     // above this many pods, events are watched per namespace; default 5000
+	Kubeconfig       string       // explicit kubeconfig file; "" = discovery (sources.go)
+	KubeconfigDir    string       // discovery directory; "" = ~/.kube
+	Logger           *slog.Logger // kubeconfig warnings; nil = discard
+	QPS              float32      // per Context; default 20
+	Burst            int          // per Context; default 40
+	ContextIdle      int          // seconds without any Watch on a Context before its informers stop; default 600
+	LazyKindIdle     int          // seconds without any Watch on a lazy kind before its informer stops; default 120
+	LazyKindDelayMs  int          // delay before starting a lazy informer for a new Watch; default 300
+	LargeClusterPods int          // above this many pods, events are watched per namespace; default 5000
 }

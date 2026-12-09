@@ -48,6 +48,11 @@ type fakeManager struct {
 
 var _ kube.Manager = (*fakeManager)(nil)
 
+// ContextKubeconfig returns a stub kubeconfig naming the Context.
+func (f *fakeManager) ContextKubeconfig(name string) ([]byte, error) {
+	return []byte("current-context: " + name + "\n"), nil
+}
+
 type kindEntry struct {
 	gvr  schema.GroupVersionResource
 	kind *ketuiv1.Kind
