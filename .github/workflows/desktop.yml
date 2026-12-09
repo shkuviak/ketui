@@ -27,6 +27,7 @@ jobs:
         shell: bash
         # Failures are repeated as annotations, readable without access to the logs.
         run: |
+          set +e  # bash steps run with -e -o pipefail; keep going to annotate
           go test ./... 2>&1 | tee go-test.log; status=${PIPESTATUS[0]}
           if [ "$status" != 0 ]; then
             grep -E -- '--- FAIL|^FAIL|_test\.go:[0-9]+|panic:' go-test.log | head -40 | sed 's/^/::error::/'
@@ -71,6 +72,7 @@ jobs:
           triple=$(rustc -vV | sed -n 's/^host: //p')
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
           touch "binaries/ketui-$triple$ext"
+          set +e  # bash steps run with -e -o pipefail; keep going to annotate
           cargo test 2>&1 | tee cargo-test.log; status=${PIPESTATUS[0]}
           if [ "$status" != 0 ]; then
             grep -E -A6 '^error|FAILED|panicked' cargo-test.log | head -60 | tr '\n' '\r' | sed 's/\r/%0A/g; s/^/::error::/'; echo
@@ -80,6 +82,7 @@ jobs:
         working-directory: desktop
         shell: bash
         run: |
+          set +e  # bash steps run with -e -o pipefail; keep going to annotate
           pnpm tauri build 2>&1 | tee tauri-build.log; status=${PIPESTATUS[0]}
           if [ "$status" != 0 ]; then
             grep -E -A6 '^error|Error|failed' tauri-build.log | head -60 | tr '\n' '\r' | sed 's/\r/%0A/g; s/^/::error::/'; echo
