@@ -5,7 +5,7 @@
   <img src="docs/images/logo-light.svg" alt="ketui" width="440">
 </picture>
 
-**The Kubernetes Extended Terminal Interface. Inspired by k9s, built to be faster: every resource and everything connected to it, one keystroke away.**
+**The Kubernetes Extended Terminal Interface: inspired by k9s, boosted for productivity.**
 
 [![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)](go.mod)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](web/package.json)
