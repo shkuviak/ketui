@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import { parseDocument } from 'yaml'
-import { AlertTriangle, Check, CircleX, GitCompare, Loader2, RotateCw, Save, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, CircleX, GitCompare, Loader2, RotateCw, Save, ShieldAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { editorOptions, monaco, setModelSchema, clearModelSchema } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useMonacoTheme } from './hooks'
 import { useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
+import { FieldDocs, useCursorPath } from './FieldDocs'
 import { mergeEdits } from './merge'
 import { confirmDiscard, setDockPaneDirty } from './dirty'
 import { api } from '@/api/client'
@@ -45,6 +46,10 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
   const [armed, setArmed] = useState(false)
   const [nonce, setNonce] = useState(0)
   const [diffKey, setDiffKey] = useState(0)
+  // Field docs (US-7.12), following the cursor of the editor in use (edit, or diff's right side).
+  const docsOpen = !!pane.opts.docs
+  const toggleDocs = () => tabActions.updateDock(tab.id, pane.id, { docs: docsOpen ? undefined : true })
+  const [editor, setEditor] = useState<monaco.editor.ICodeEditor | null>(null)
 
   const editPath = `ketui://edit/${pane.id}.yaml`
   const diffPath = `ketui://edit/${pane.id}.diff.yaml`
@@ -218,11 +223,14 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
     { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inInput: true, handler: () => void applyRef.current() },
     { keys: ['D'], description: 'Toggle diff view', group: 'Edit', handler: toggleDiff },
     { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: reload },
+    { keys: ['K'], description: 'Field docs for the field under the cursor (kubectl explain)', group: 'Edit', handler: toggleDocs },
   ])
+  const cursorPath = useCursorPath(conflict ? null : editor, docsOpen)
 
   const onMountCommon = (ed: monaco.editor.IStandaloneCodeEditor) => {
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void applyRef.current())
     focusMode.attach(ed)
+    setEditor(ed)
   }
 
   if (loadState.error) return <ErrorState message={loadState.error} onRetry={() => setNonce((n) => n + 1)} />
@@ -267,6 +275,11 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
             </Tip>
           )}
           <div className="mx-1 h-4 w-px bg-border" />
+          <Tip content="Field docs: kubectl explain for the field under the cursor (Shift K)">
+            <Button size="sm" variant={docsOpen ? 'subtle' : 'ghost'} onClick={toggleDocs} aria-pressed={docsOpen} data-testid="docs-toggle">
+              <BookOpen /> Docs
+            </Button>
+          </Tip>
           <Tip content="Diff against the base version (Shift D)">
             <Button size="sm" variant={view === 'diff' ? 'subtle' : 'ghost'} onClick={toggleDiff} disabled={!!conflict}>
               <GitCompare /> Diff
@@ -309,49 +322,52 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
         </div>
       )}
 
-      <div className={cn('relative min-h-0 flex-1')}>
-        {conflict ? (
-          <DiffEditor
-            key="conflict"
-            original={conflict.currentYaml}
-            modified={text}
-            language="yaml"
-            theme={theme}
-            loading={<Spinner />}
-            options={{ ...editorOptions, readOnly: true, renderSideBySide: true, originalEditable: false }}
-          />
-        ) : view === 'diff' ? (
-          <DiffEditor
-            key={`diff-${diffKey}`}
-            original={original}
-            modified={diffSeed}
-            modifiedModelPath={diffPath}
-            originalModelPath={`ketui://edit/${pane.id}.base.yaml`}
-            language="yaml"
-            theme={theme}
-            loading={<Spinner />}
-            options={{ ...editorOptions, renderSideBySide: true, originalEditable: false }}
-            onMount={(ed) => {
-              const m = ed.getModifiedEditor() as monaco.editor.IStandaloneCodeEditor
-              onMountCommon(m)
-              m.onDidChangeModelContent(() => setText(m.getValue()))
-            }}
-          />
-        ) : (
-          <Editor
-            value={text}
-            language="yaml"
-            theme={theme}
-            path={editPath}
-            loading={<Spinner />}
-            options={{ ...editorOptions }}
-            onChange={(v) => setText(v ?? '')}
-            onMount={(ed) => {
-              onMountCommon(ed)
-              if (focused) ed.focus()
-            }}
-          />
-        )}
+      <div className="flex min-h-0 flex-1">
+        <div className={cn('relative min-h-0 min-w-0 flex-1')}>
+          {conflict ? (
+            <DiffEditor
+              key="conflict"
+              original={conflict.currentYaml}
+              modified={text}
+              language="yaml"
+              theme={theme}
+              loading={<Spinner />}
+              options={{ ...editorOptions, readOnly: true, renderSideBySide: true, originalEditable: false }}
+            />
+          ) : view === 'diff' ? (
+            <DiffEditor
+              key={`diff-${diffKey}`}
+              original={original}
+              modified={diffSeed}
+              modifiedModelPath={diffPath}
+              originalModelPath={`ketui://edit/${pane.id}.base.yaml`}
+              language="yaml"
+              theme={theme}
+              loading={<Spinner />}
+              options={{ ...editorOptions, renderSideBySide: true, originalEditable: false }}
+              onMount={(ed) => {
+                const m = ed.getModifiedEditor() as monaco.editor.IStandaloneCodeEditor
+                onMountCommon(m)
+                m.onDidChangeModelContent(() => setText(m.getValue()))
+              }}
+            />
+          ) : (
+            <Editor
+              value={text}
+              language="yaml"
+              theme={theme}
+              path={editPath}
+              loading={<Spinner />}
+              options={{ ...editorOptions }}
+              onChange={(v) => setText(v ?? '')}
+              onMount={(ed) => {
+                onMountCommon(ed)
+                if (focused) ed.focus()
+              }}
+            />
+          )}
+        </div>
+        {docsOpen && !conflict && <FieldDocs schema={schema} kind={target.kind.kind} cursorPath={cursorPath} onClose={toggleDocs} />}
       </div>
     </div>
   )

@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= CronJobs =================
+//
+// Run a CronJob now and suspend / resume it, natively. See specs/technical-specs.md §7.4.
+
+service CronJobService {
+  // Creates a Job from the CronJob's jobTemplate, like `kubectl create job --from=cronjob/<name>`:
+  // named `<cronjob>-manual-<5 chars>`, annotated `cronjob.kubernetes.io/instantiate: manual`,
+  // owned by the CronJob. Works on a suspended CronJob too. Read-only Context → PermissionDenied;
+  // Protected → `confirm_name` must be the CronJob's name.
+  rpc Trigger(TriggerCronJobRequest) returns (TriggerCronJobResponse);
+
+  // Sets spec.suspend. A no-op when it already has that value. Same protection rules as Trigger.
+  rpc Suspend(SuspendCronJobRequest) returns (SuspendCronJobResponse);
+}
+
+message TriggerCronJobRequest {
+  ResourceRef ref = 1; // a batch CronJob
+  string confirm_name = 2;
+}
+
+message TriggerCronJobResponse {
+  ResourceRef job = 1; // the Job created
+}
+
+message SuspendCronJobRequest {
+  ResourceRef ref = 1; // a batch CronJob
+  bool suspend = 2;    // true = suspend, false = resume
+  string confirm_name = 3;
+}
+
+message SuspendCronJobResponse {
+  bool changed = 1; // false when it already had that value
+}

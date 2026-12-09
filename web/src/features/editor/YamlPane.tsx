@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
-import { Copy, Eye, EyeOff, KeyRound, Pencil, RotateCw } from 'lucide-react'
+import { BookOpen, Copy, Eye, EyeOff, KeyRound, Pencil, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { editorOptions } from './monaco'
+import { editorOptions, type monaco } from './monaco'
+import { FieldDocs, useCursorPath } from './FieldDocs'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useAsync, useMonacoTheme } from './hooks'
 import { useEditorFocusMode } from './focusMode'
@@ -63,10 +64,16 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
     tabActions.updateDock(tab.id, pane.id, { decode: decoded ? undefined : true })
   }
   const edit = () => tabActions.openDock(tab.id, { type: 'edit', target, opts: {} })
+  // Field docs (US-7.12): kept in the pane's options, like `decode`.
+  const docsOpen = !!pane.opts.docs
+  const toggleDocs = () => tabActions.updateDock(tab.id, pane.id, { docs: docsOpen ? undefined : true })
+  const [editor, setEditor] = useState<monaco.editor.ICodeEditor | null>(null)
+  const cursorPath = useCursorPath(editor, docsOpen)
   useKeys(scope, [
     { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'YAML', handler: () => focusMode.enter() },
     { keys: ['R'], description: 'Refresh YAML', group: 'YAML', handler: () => obj.reload() },
     { keys: ['e'], description: 'Edit this resource', group: 'YAML', handler: edit },
+    { keys: ['K'], description: 'Field docs for the field under the cursor (kubectl explain)', group: 'YAML', handler: toggleDocs },
     secret && { keys: ['x'], description: showDecoded ? 'Show data as stored (base64)' : 'Decode the Secret’s data', group: 'YAML', handler: toggleDecode },
     { keys: ['ctrl+shift+c', 'Y'], description: 'Copy YAML', group: 'YAML', handler: () => void copy() },
     {
@@ -98,6 +105,11 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
               </Button>
             </Tip>
           )}
+          <Tip content="Field docs: kubectl explain for the field under the cursor (Shift K)">
+            <Button size="sm" variant={docsOpen ? 'subtle' : 'ghost'} onClick={toggleDocs} aria-pressed={docsOpen} data-testid="docs-toggle">
+              <BookOpen /> Docs
+            </Button>
+          </Tip>
           <Tip content="Refresh (R)">
             <Button size="icon" variant="ghost" onClick={() => obj.reload()} aria-label="Refresh">
               <RotateCw />
@@ -114,31 +126,35 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
         </div>
       </Toolbar>
       {showDecoded && <DataKeys keys={decodedData.keys} />}
-      <div className="relative min-h-0 flex-1">
-        {obj.error && !obj.data ? (
-          <ErrorState message={errorMessage(obj.error)} onRetry={obj.reload} />
-        ) : !obj.data ? (
-          <Spinner />
-        ) : (
-          <Editor
-            defaultValue={yaml}
-            language="yaml"
-            theme={theme}
-            path={`ketui://view/${tab.context}/${target.namespace || '_'}/${target.kind.kind}/${target.name}.yaml`}
-            loading={<Spinner />}
-            options={{ ...editorOptions, readOnly: true, domReadOnly: true, renderLineHighlight: 'none' }}
-            onMount={(ed) => {
-              // A read-only view must never take the keyboard away from the global
-              // key system when it mounts; Enter / i / `/` or a click focus it.
-              const active = document.activeElement
-              if (active instanceof HTMLElement && ed.getContainerDomNode().contains(active)) active.blur()
-              focusMode.attach(ed)
-              // A model reused from an earlier mount (same path) may hold an older revision.
-              const model = ed.getModel()
-              if (model && yaml !== undefined && model.getValue() !== yaml) model.setValue(yaml)
-            }}
-          />
-        )}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-h-0 min-w-0 flex-1">
+          {obj.error && !obj.data ? (
+            <ErrorState message={errorMessage(obj.error)} onRetry={obj.reload} />
+          ) : !obj.data ? (
+            <Spinner />
+          ) : (
+            <Editor
+              defaultValue={yaml}
+              language="yaml"
+              theme={theme}
+              path={`ketui://view/${tab.context}/${target.namespace || '_'}/${target.kind.kind}/${target.name}.yaml`}
+              loading={<Spinner />}
+              options={{ ...editorOptions, readOnly: true, domReadOnly: true, renderLineHighlight: 'none' }}
+              onMount={(ed) => {
+                // A read-only view must never take the keyboard away from the global
+                // key system when it mounts; Enter / i / `/` or a click focus it.
+                const active = document.activeElement
+                if (active instanceof HTMLElement && ed.getContainerDomNode().contains(active)) active.blur()
+                focusMode.attach(ed)
+                setEditor(ed)
+                // A model reused from an earlier mount (same path) may hold an older revision.
+                const model = ed.getModel()
+                if (model && yaml !== undefined && model.getValue() !== yaml) model.setValue(yaml)
+              }}
+            />
+          )}
+        </div>
+        {docsOpen && obj.data && <FieldDocs schema={obj.data.jsonSchema} kind={target.kind.kind} cursorPath={cursorPath} onClose={toggleDocs} />}
       </div>
     </div>
   )
