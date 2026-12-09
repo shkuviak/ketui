@@ -12,9 +12,10 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](web/package.json)
 [![Kubernetes](https://img.shields.io/badge/client--go-v0.35-326CE5?logo=kubernetes&logoColor=white)](go.mod)
 [![Connect RPC](https://img.shields.io/badge/API-Connect%20RPC-6E56CF)](proto/ketui/v1)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/shkuviak/ketui)](https://github.com/shkuviak/ketui/commits/main)
 
-[Features](#features) · [Quick start](#quick-start) · [Development](#development)
+[Features](#features) · [Quick start](#quick-start) · [Development](#development) · [License](#license)
 
 </div>
 
@@ -86,3 +87,8 @@ make gen     # regenerate the API from proto/ (needs buf on PATH)
 | [`GLOSSARY.md`](GLOSSARY.md) | Domain language: Tab, Pane, Relation, Summary… |
 | [`docs/adr/`](docs/adr) | Architecture decisions |
 | [`proto/`](proto) | The API contract |
+
+## License
+
+KETUI is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
+You may use, modify and share it, but any distributed or network-hosted version, modified or not, must make its complete source code available under the same license.
