@@ -474,7 +474,8 @@ export class World {
       kind: "Event",
       ns: involved.ns || "default",
       name: `${involved.name}.${Math.floor(this.r() * 2 ** 48).toString(16).padStart(12, "0")}`,
-      created: new Date(lastSeen.getTime() - (opts.count && opts.count > 1 ? 3600_000 : 0)),
+      // A repeated event started a while before its last occurrence (its first seen).
+      created: new Date(lastSeen.getTime() - Math.min(Math.max((opts.count ?? 1) - 1, 0) * 30_000, 50 * 60_000)),
       rv: "",
       labels: {},
       annotations: {},

@@ -605,6 +605,13 @@ web/src/
 - **Panel**: `FieldDocs` is a 340 px aside on the right of the editor. Clicking a sub-field or breadcrumb sets a "browse" path that the next cursor move resets. In the edit pane it follows the edit editor or the diff's right side, and is hidden during a conflict.
 - **Toggle**: `Shift+K` (pane scope) or the toolbar's **Docs** button flips `DockOpts.docs`. The mock's schemas (`mock/yaml.ts`) carry shortened upstream descriptions.
 
+### 8.3.6 Timeline view (`features/timeline`, user-specs §18)
+- **Data**: the Tab's events watch, the same feeds a Primary Pane on Events opens (`primaryFeedSpecs(tab, EVENT)`, one per Context in a fleet Tab). No new RPC: an `EventDetail` has the type, reason, message, count, involved object, `last_seen` and `first_seen` (`firstTimestamp`, else `eventTime`, else `last_seen`).
+- The view is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "Timeline"}` (`TIMELINE`), like the Problems view: saved in `ui_state_json`, pushed on the drill-in history, rendered by `TimelinePane` instead of a `ResourcePane`, and the Tab takes the Layout of the **selected lane's resource kind** (`Tab.selection.primary`). Its `primaryItem` is that resource's Summary when a feed has it (`findSummaryInFeeds`); the Containers view finds a pod's own.
+- **Lanes** (`buildLanes`, `timeline.ts`): events whose `last_seen` is in the window (default 1 h, then 30 and 15 min), grouped by involved object (uid, else kind/namespace/name, per Context), most recent `last_seen` first. Times later than now (clock skew) are clamped to now. Rebuilt when a feed changes and on the shared 5 s age clock.
+- **Axis**: ticks on round clock times (1, 2, 5, 10, 15 or 30 min steps, at most 7, or 4 below 700 px), none under the "now" label. An event is drawn at `last_seen`, with a bar from `first_seen` when `count > 1`; both clamped to the window.
+- Window and warnings-only are view state (not saved). The filter is the Primary Pane's (`tab.primary.filter`).
+
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts
 { v: 2, activeTab: string, tabs: Array<{ id, name?, context, fleet?: string[], namespaces: string[],

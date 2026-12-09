@@ -317,6 +317,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Ctrl+K` / `:` | Command Bar |
 | `?` | Help overlay |
 | `!` | Problems view (again: back) (§15) |
+| `Shift+T` | Timeline view (again: back) (§18) |
 | `Shift+H` / `Alt+H` | Page history: search and reopen a page (US-5.9) |
 | `:pf` | Port-forward list (§17) |
 | `Alt+T` / `Alt+W` | New / close Tab |
@@ -448,3 +449,23 @@ A port-forward to a Pod ends as `failed` with the reason when the pod goes away;
 Stopping needs no confirmation, also in a Protected or read-only Context: it changes nothing in the cluster.
 
 **US-17.7** The status bar shows a badge with the number of running port-forwards (and failed ones in red). It is hidden when there are none; a click opens the list.
+
+---
+
+## 18. Timeline view
+
+The question during an incident: **what happened, and in what order?** The Timeline view puts the events of the Tab's scope on a time axis, one lane per resource, so cause and effect line up: a node going `NotReady`, pods evicted, then `FailedScheduling`, then `BackOff`.
+
+**US-18.1** `Shift+T` opens the Timeline view in the current Tab, as do `:timeline` / `:tl` (or "timeline") in the Command Bar. Like the Problems view, it takes the place of the Primary Pane and is part of the drill-in history: `Esc` / `Backspace` (or `Shift+T` again) goes back. A Tab left on the Timeline reopens on it.
+
+**US-18.2** It covers the events the API server still keeps: one hour by default (`--event-ttl`). The window is the last hour by default; `z` (or the toolbar) narrows it to 30 or 15 minutes and back. The axis is labelled with clock times and ends at "now"; it moves forward by itself.
+
+**US-18.3** Each lane is one resource (kind, namespace when the scope has several, name, and a `▲n` count of its warning events), most recently active first. Its events sit on the axis: a dot at the last occurrence, amber for warnings and grey for normal events, plus a bar back to the first occurrence for a repeated event (`BackOff` ×240 shows as one long bar). Hovering an event shows its type, reason, count, times and message. In a fleet Tab every member's events are shown, and each lane names its Context.
+
+**US-18.4** `w` (or the toolbar) shows warnings only. `/` filters by resource name (fuzzy), or by words that must all match the namespace, kind, name, reason or message. The toolbar counts the events, resources and warnings shown.
+
+**US-18.5** Selecting a lane drives the Linked Panes with that resource's Layout, as in the Problems view (a pod shows its containers and events…). Under the lanes, the selected resource's events are listed in full, newest first, with their time, reason, count and first occurrence. `Enter` (or a double-click) jumps to the resource; `Esc` comes back to the Timeline.
+
+**US-18.6** With no events in the window, the view says so calmly, and reminds that the API server only keeps about an hour of events. Forbidden, expired credentials and unreachable clusters are shown as in any Pane (§13).
+
+Later: keep events in the Backend beyond the API server's retention, mark rollouts on the axis, export the window for a post-mortem.

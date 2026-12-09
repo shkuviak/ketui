@@ -2,6 +2,7 @@ package kube
 
 import (
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -298,6 +299,13 @@ func TestServiceNodeEventSummaries(t *testing.T) {
 		}
 		if s.Fields["object"] != "pod/p" || s.Fields["last_seen"] != "2025-06-01T12:00:00Z" {
 			t.Errorf("bad fields %v", s.Fields)
+		}
+		if !d.FirstSeen.AsTime().Equal(d.LastSeen.AsTime()) {
+			t.Errorf("first seen of a single event = %v, want its last seen %v", d.FirstSeen.AsTime(), d.LastSeen.AsTime())
+		}
+		ev.FirstTimestamp = metav1.NewTime(created.Add(-20 * time.Minute))
+		if got := sumOf(t, ev).GetEvent().FirstSeen.AsTime(); !got.Equal(created.Add(-20 * time.Minute)) {
+			t.Errorf("first seen = %v, want the event's firstTimestamp", got)
 		}
 		ev.Type = "Normal"
 		checkHealth(t, sumOf(t, ev), hOK, "BackOff")

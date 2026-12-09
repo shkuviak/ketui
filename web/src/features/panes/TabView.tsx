@@ -4,7 +4,7 @@ import { KeyRound, PlugZap, WifiOff } from 'lucide-react'
 import { ConnectionState, WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { kindKey, resourceKey } from '@/lib/k8s'
-import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
+import { feedsKey, findSummaryInFeeds, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Dock } from '@/features/dock/Dock'
 import { isProblems } from '@/features/problems/problems'
 import { isPortForwards } from '@/features/portforward/portforward'
+import { isTimeline } from '@/features/timeline/timeline'
 import { PortForwardsPane } from '@/features/portforward/PortForwardsPane'
 import { useProblems } from '@/features/problems/store'
 import { LayoutView } from '@/features/layout/LayoutView'
@@ -41,9 +42,13 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const problemsMode = isProblems(tab.primary.kind)
   // The port-forward list replaces the whole Layout (features/portforward).
   const pfMode = isPortForwards(tab.primary.kind)
+  // The Timeline view replaces the Primary Pane too; its selected lane's resource drives the other Panes.
+  const timelineMode = isTimeline(tab.primary.kind)
+  // Both views show the Layout of their selected resource's kind.
+  const selectionMode = problemsMode || timelineMode
 
   // ---------- Primary Pane feeds (shared with the Primary Pane's table) ----------
-  const specs = problemsMode || pfMode ? NO_FEEDS : primaryFeedSpecs(tab, tab.primary.kind)
+  const specs = selectionMode || pfMode ? NO_FEEDS : primaryFeedSpecs(tab, tab.primary.kind)
   const specsKey = feedsKey(specs)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const primaryFeeds = useMemo(() => specs, [specsKey])
@@ -52,10 +57,14 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const selSpec = primaryFeeds.find((s) => s.context === primarySel?.context)
   const feedItem = useFeedItem(selSpec?.key ?? null, selSpec?.make ?? noRequest, primarySel)
   const problems = useProblems(problemsMode && !tab.fleet ? tab.context : null, tab.namespaces)
-  const primaryItem = problemsMode ? problems.problems.find((p) => resourceKey(p.summary?.ref) === resourceKey(primarySel))?.summary : feedItem
+  const primaryItem = problemsMode
+    ? problems.problems.find((p) => resourceKey(p.summary?.ref) === resourceKey(primarySel))?.summary
+    : timelineMode
+      ? findSummaryInFeeds(primarySel)
+      : feedItem
 
   // ---------- Layout in effect ----------
-  const layoutKind = pfMode ? undefined : problemsMode ? primarySel?.kind : tab.primary.kind
+  const layoutKind = pfMode ? undefined : selectionMode ? primarySel?.kind : tab.primary.kind
   const eff = useMemo(() => (layoutKind ? resolveLayout(layouts, tab, layoutKind) : undefined), [layouts, tab, layoutKind])
   const editing = !!tab.edit && !!eff && tab.edit.kindKey === eff.kindKey
   const root = editing ? tab.edit!.root : (eff?.root ?? PROBLEMS_ONLY)
@@ -156,6 +165,7 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
       kinds={kinds}
       layoutKind={layoutKind}
       problemsMode={problemsMode}
+      timelineMode={timelineMode}
       editing={editing}
       issues={issues}
       primaryItem={primaryItem}

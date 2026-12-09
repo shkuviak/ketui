@@ -19,6 +19,7 @@ import { startRunsGc } from '@/store/commands'
 import { RunMenu } from '@/features/commands/RunMenu'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { toggleProblems } from '@/features/problems/problems'
+import { toggleTimeline } from '@/features/timeline/timeline'
 import { Kbd } from '@/components/ui/kbd'
 import { BackendOverlay } from './BackendOverlay'
 import { prefetchHeavyPanes } from '@/features/dock/loaders'
@@ -116,6 +117,15 @@ function GlobalKeys() {
       handler: () => {
         const id = useTabs.getState().activeId
         if (id) toggleProblems(id)
+      },
+    },
+    {
+      keys: ['T'],
+      description: 'Timeline view (again: back)',
+      group: 'Global',
+      handler: () => {
+        const id = useTabs.getState().activeId
+        if (id) toggleTimeline(id)
       },
     },
     { keys: ['alt+t'], description: 'New Tab', group: 'Tabs', inInput: true, handler: () => ui.open({ type: 'context', mode: 'new-tab' }) },

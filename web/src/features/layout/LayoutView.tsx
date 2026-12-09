@@ -16,6 +16,7 @@ import { ResourceTitle, Spinner } from '@/features/editor/common'
 import { ContainersPane } from '@/features/panes/ContainersPane'
 import { ResourcePane } from '@/features/panes/ResourcePane'
 import { ProblemsPane } from '@/features/problems/ProblemsPane'
+import { TimelinePane } from '@/features/timeline/TimelinePane'
 import { findProblemSummary } from '@/features/problems/store'
 import { columnKeyOf, tableIdOf } from '@/features/table/columns'
 import { defaultSort } from '@/features/table/rows'
@@ -42,6 +43,8 @@ export interface LayoutCtx {
   kinds: Kind[] | undefined
   layoutKind?: KindId
   problemsMode: boolean
+  /** The Timeline view replaces the Primary Pane, like the Problems view. */
+  timelineMode: boolean
   editing: boolean
   issues: LayoutIssue[]
   /** Item of the Primary Pane's selection (feed or problem), for Containers / Metrics following it. */
@@ -205,6 +208,7 @@ function PrimaryLeaf({ pane, focused }: { pane: LayoutPane; focused: boolean }) 
   const onStatus = useCallback((status: FeedStatus, message: string, shown: number, total: number) => setPaneStatus(tab.id, { status, message, shown, total }), [tab.id])
   const onSelect = useCallback((sel: SelRef | undefined) => tabActions.select(tab.id, 'primary', sel), [tab.id])
   if (ctx.problemsMode) return <ProblemsPane tab={tab} focused={focused} active={active} />
+  if (ctx.timelineMode) return <TimelinePane tab={tab} focused={focused} active={active} />
   const showNs = (primaryKind?.namespaced ?? true) && primaryNs.length !== 1
   // Enter: focus the first Pane following the Primary Pane.
   const next = leaves(root).find((x) => x.view !== 'primary' && effectiveSource(root, x.id) === pane.id) ?? leaves(root).find((x) => x.view !== 'primary')

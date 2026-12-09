@@ -152,6 +152,13 @@ func summarizeEvent(s *ketuiv1.Summary, u *unstructured.Unstructured) error {
 	if last.IsZero() {
 		last = o.CreationTimestamp.Time
 	}
+	first := o.FirstTimestamp.Time
+	if first.IsZero() {
+		first = o.EventTime.Time
+	}
+	if first.IsZero() || first.After(last) {
+		first = last
+	}
 	count := o.Count
 	if count == 0 && o.Series != nil {
 		count = o.Series.Count
@@ -174,7 +181,7 @@ func summarizeEvent(s *ketuiv1.Summary, u *unstructured.Unstructured) error {
 	s.Fields["count"] = strconv.Itoa(int(count))
 	s.Detail = &ketuiv1.Summary_Event{Event: &ketuiv1.EventDetail{
 		Type: o.Type, Reason: o.Reason, Message: strings.TrimSpace(o.Message), Count: count,
-		LastSeen: tsOfTime(last),
+		LastSeen: tsOfTime(last), FirstSeen: tsOfTime(first),
 		Involved: &ketuiv1.ResourceRef{
 			Context:   s.GetRef().GetContext(),
 			Kind:      &ketuiv1.KindRef{Group: gv.Group, Version: gv.Version, Kind: io.Kind},

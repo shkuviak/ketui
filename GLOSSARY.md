@@ -25,6 +25,9 @@ The Summary used for a kind with no dedicated Summary, such as a custom resource
 **Problem**
 A resource that is unhealthy right now (a crashing pod, an unavailable workload, a pending claim, a not-ready node) or a recent warning event, with a severity and a short reason. The **Problems view** lists every Problem in a Tab's Namespace Scope, most severe first.
 
+**Timeline**
+The events of a Tab's Namespace Scope on a time axis, one lane per resource, over the last hour (what the API server keeps). It answers "what happened, and in what order?", where the Problems view answers "what is broken right now?".
+
 **Port-forward**
 A local port on `127.0.0.1` that leads to a port of a pod, started on a Pod, a Service or a workload. The Backend owns it: it outlives browser tabs, ends with the Backend, and through a Service or workload it moves to another ready pod when its pod goes away.
 

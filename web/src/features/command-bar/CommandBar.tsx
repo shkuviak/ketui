@@ -21,6 +21,7 @@ import { openContextTab, closeTabWithConfirm } from '@/features/tabs/tabCommands
 import { parseCommand, rankItems, touchRecent, type PaletteItem, type Recents } from './rank'
 import { openProblems } from '@/features/problems/problems'
 import { openPortForwards } from '@/features/portforward/portforward'
+import { openTimeline } from '@/features/timeline/timeline'
 import { findProblemSummary } from '@/features/problems/store'
 import { layoutPaletteItems } from '@/features/layout/menu'
 import { commandsFor, useCommands } from '@/store/commands'
@@ -210,6 +211,14 @@ export function CommandBar() {
       cmd('back', 'Back', () => tabActions.back(tab.id), ['back'], 'Esc'),
       cmd('history', 'Page history: search and reopen a page', () => ui.open({ type: 'history' }), ['history', 'recent pages', 'visited'], 'H', /^(history|hist)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
       cmd('problems', 'Problems: what is broken right now', () => openProblems(tab.id), ['problems', 'issues', 'errors', 'broken', 'health'], '!', /^problems?$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
+      cmd(
+        'timeline',
+        'Timeline: events of the last hour on a time axis',
+        () => openTimeline(tab.id),
+        ['timeline', 'tl', 'events timeline', 'what happened', 'history of events', 'incident'],
+        'T',
+        /^(timeline|tl)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0,
+      ),
       cmd(
         'portforwards',
         'Port-forwards: list, open, stop',

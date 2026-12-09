@@ -12,6 +12,7 @@ import { useCluster } from '@/store/cluster'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
 import { isProblems } from '@/features/problems/problems'
 import { isPortForwards } from '@/features/portforward/portforward'
+import { isTimeline } from '@/features/timeline/timeline'
 import { equalTrees, findPane, issueText, leaves, mkPane, primaryPane, validate, validatePresetName } from './tree'
 
 export interface EffectiveLayout {
@@ -60,9 +61,9 @@ export function resolveLayout(layouts: Layout[], tab: Pick<Tab, 'presets' | 'dra
   return { kindKey: key, layoutKind, presets, preset, presetObj, root: presetObj?.root ?? FALLBACK, modified: false }
 }
 
-/** Kind whose Layout a Tab shows: the Primary Pane's kind, or in the Problems view the selected problem's resource kind. */
+/** Kind whose Layout a Tab shows: the Primary Pane's kind, or in the Problems and Timeline views the selected resource's kind. */
 export function tabLayoutKind(tab: Tab): KindId | undefined {
-  if (isProblems(tab.primary.kind)) return tab.selection.primary?.kind
+  if (isProblems(tab.primary.kind) || isTimeline(tab.primary.kind)) return tab.selection.primary?.kind
   if (isPortForwards(tab.primary.kind)) return undefined // a single list, no Layout
   return tab.primary.kind
 }

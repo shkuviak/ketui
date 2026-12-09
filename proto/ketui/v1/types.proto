@@ -153,6 +153,7 @@ message EventDetail {
   int32 count = 4;
   google.protobuf.Timestamp last_seen = 5;
   ResourceRef involved = 6;
+  google.protobuf.Timestamp first_seen = 7; // first occurrence; equals last_seen for a single event
 }
 
 // ---------- Relations & graph ----------

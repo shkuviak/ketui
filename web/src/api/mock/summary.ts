@@ -223,6 +223,7 @@ function build(w: World, o: Obj): Summary {
           message: e.message,
           count: e.count,
           lastSeen: timestampFromDate(e.lastSeen),
+          firstSeen: timestampFromDate(o.created < e.lastSeen ? o.created : e.lastSeen),
           involved: create(ResourceRefSchema, { context: w.context, kind: kindRef(e.involvedKind), namespace: e.involvedNs, name: e.involvedName, uid: inv ? inv.uid : e.involvedUid }),
         },
       };

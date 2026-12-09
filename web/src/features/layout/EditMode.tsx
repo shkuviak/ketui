@@ -42,6 +42,7 @@ import {
 } from './tree'
 import { paneTitle, relationTitle, VIEW_HELP, VIEW_LABEL } from './views'
 import { isProblems } from '@/features/problems/problems'
+import { isTimeline } from '@/features/timeline/timeline'
 
 // ---------- helpers ----------
 
@@ -201,7 +202,7 @@ export function EditOverlay({ tab, pane, focused }: { tab: Tab; pane: LayoutPane
   const dragging = edit.drag
   const isDragged = dragging?.id === pane.id
   const over = dragging?.over?.target === pane.id ? dragging.over.edge : undefined
-  const primaryTitle = isProblems(tab.primary.kind) ? 'Problems' : kindLabel(tab.primary.kind)
+  const primaryTitle = isProblems(tab.primary.kind) ? 'Problems' : isTimeline(tab.primary.kind) ? 'Timeline' : kindLabel(tab.primary.kind)
   const title = pane.view ? paneTitle(pane, relations[kindKey(POD)], primaryTitle) : 'New Pane'
   const srcTitle = srcPane ? `${srcPane.view === 'primary' ? 'primary' : srcPane.id}` : ''
 
