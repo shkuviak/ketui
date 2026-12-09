@@ -45,6 +45,8 @@ type ExecRequest struct {
 	Pod       string
 	Container string
 	Command   []string
+	// Attach attaches to the container's own process (a debug container) instead of running Command.
+	Attach bool
 }
 
 // ExecutorFactory builds the Executor for a session.
@@ -61,15 +63,24 @@ func remoteExecutor(req ExecRequest) (Executor, error) {
 	if req.Clients.Config == nil {
 		return nil, errors.New("context has no REST config")
 	}
-	u := req.Clients.Typed.CoreV1().RESTClient().Post().
-		Resource("pods").Namespace(req.Namespace).Name(req.Pod).SubResource("exec").
-		VersionedParams(&corev1.PodExecOptions{
+	r := req.Clients.Typed.CoreV1().RESTClient().Post().Resource("pods").Namespace(req.Namespace).Name(req.Pod)
+	if req.Attach {
+		r = r.SubResource("attach").VersionedParams(&corev1.PodAttachOptions{
+			Container: req.Container,
+			Stdin:     true,
+			Stdout:    true,
+			TTY:       true,
+		}, scheme.ParameterCodec)
+	} else {
+		r = r.SubResource("exec").VersionedParams(&corev1.PodExecOptions{
 			Container: req.Container,
 			Command:   req.Command,
 			Stdin:     true,
 			Stdout:    true,
 			TTY:       true,
-		}, scheme.ParameterCodec).URL()
+		}, scheme.ParameterCodec)
+	}
+	u := r.URL()
 	ws, err := remotecommand.NewWebSocketExecutor(req.Clients.Config, "GET", u.String())
 	if err != nil {
 		return nil, err
@@ -120,6 +131,11 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		fail(connectMessage(err))
 		return
 	}
+	attach := q.Get("attach") == "1"
+	if attach && container == "" {
+		fail("attach needs a container")
+		return
+	}
 	cmd := DefaultShell
 	if raw := q.Get("cmd"); raw != "" {
 		var c []string
@@ -144,7 +160,11 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		}
 		container = defaultContainer(p)
 	}
-	ex, err := s.opts.NewExecutor(ExecRequest{Clients: cl, Namespace: ns, Pod: pod, Container: container, Command: cmd})
+	if attach {
+		// A throwaway debug pod (DebugService) is deleted when its session ends, however it ends.
+		defer s.deleteThrowaway(cl, ns, pod)
+	}
+	ex, err := s.opts.NewExecutor(ExecRequest{Clients: cl, Namespace: ns, Pod: pod, Container: container, Command: cmd, Attach: attach})
 	if err != nil {
 		fail(err.Error())
 		return

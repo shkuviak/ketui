@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { RotateCcw, SquareTerminal, X } from 'lucide-react'
+import { Bug, RotateCcw, SquareTerminal, X } from 'lucide-react'
 import { dockScope, type DockPaneProps } from '@/features/dock/types'
 import { useProtection } from '@/features/actions/protection'
 import { PaneToolbar, StatusDot, ToolbarButton, ToolbarSep } from '@/features/logs/toolbar'
@@ -46,9 +46,13 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
     container: pane.opts.container,
     command: pane.opts.command,
     confirm: pane.opts.confirm,
+    attach: !!pane.opts.debug,
   }
+  const debug = pane.opts.debug
   const paramsRef = useRef(params)
   paramsRef.current = params
+  const debugRef = useRef(debug)
+  debugRef.current = debug
   const targetRef = useRef(pane.target)
   targetRef.current = pane.target
 
@@ -133,11 +137,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
       setState('ended')
     }
     const p = paramsRef.current
-    // Pre-flight (CheckExec) before the WebSocket connects: refusals show their reason here.
-    void checkExec(p.context, { ...targetRef.current }, p.container ?? '', ac.signal).then((res) => {
-      if (done) return
-      if (!res.allowed) return refuse(res.reason || 'exec is not allowed')
-      if (res.needsConfirmation && p.confirm !== p.pod) return refuse('confirmation required (protected Context)')
+    const connect = () => {
       const c = openExec(p)
       conn = c
       connRef.current = c
@@ -145,6 +145,8 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
       c.onOpen(() => {
         setState('open')
         c.resize(term.cols, term.rows)
+        // Attaching joins a shell that already printed its prompt (as `kubectl debug` says).
+        if (p.attach) term.write("\x1b[2mIf you don't see a command prompt, try pressing Enter.\x1b[0m\r\n")
       })
       c.onData((b) => term.write(b))
       c.onStatus((s) => {
@@ -154,11 +156,22 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
         if (done) return
         done = true
         term.write(endLine(status, reason))
+        if (debugRef.current?.throwaway) term.write('\x1b[2m[debug pod deleted]\x1b[0m\r\n')
         setEndInfo(status?.error ?? (status?.exitCode !== undefined && status.exitCode !== -1 ? `exit ${status.exitCode}` : reason))
         setState('ended')
         if (connRef.current === c) connRef.current = null
       })
-    })
+    }
+    // A debug container was just started by DebugService, which checked everything: attach now.
+    if (p.attach) connect()
+    // Pre-flight (CheckExec) before the WebSocket connects: refusals show their reason here.
+    else
+      void checkExec(p.context, { ...targetRef.current }, p.container ?? '', ac.signal).then((res) => {
+        if (done) return
+        if (!res.allowed) return refuse(res.reason || 'exec is not allowed')
+        if (res.needsConfirmation && p.confirm !== p.pod) return refuse('confirmation required (protected Context)')
+        connect()
+      })
     return () => {
       done = true
       ac.abort()
@@ -214,7 +227,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
       group: 'Terminal',
       inInput: true,
       handler: () => {
-        if (state === 'ended') reconnect()
+        if (state === 'ended' && !debug?.throwaway) reconnect()
         else return false
       },
     },
@@ -222,17 +235,25 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
 
   const tone = state === 'open' ? 'ok' : state === 'connecting' ? 'progressing' : 'muted'
   const label = state === 'open' ? 'connected' : state === 'connecting' ? 'connecting' : 'session ended'
-  const cmd = pane.opts.command?.length ? pane.opts.command.join(' ') : 'default shell'
+  const cmd = debug ? debug.image : pane.opts.command?.length ? pane.opts.command.join(' ') : 'default shell'
+  // A throwaway debug pod is gone once its session ends: there is nothing to reconnect to.
+  const canReconnect = state === 'ended' && !debug?.throwaway
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneToolbar>
-        <SquareTerminal className="size-3.5 text-fg-subtle" />
-        <span className="mono truncate text-fg">{pane.target.name}</span>
+        {debug ? <Bug className="size-3.5 text-fg-subtle" /> : <SquareTerminal className="size-3.5 text-fg-subtle" />}
+        {debug && <span className="text-fg-muted">debug</span>}
+        <span className="mono truncate text-fg" data-testid="terminal-target">{debug ? debug.of : pane.target.name}</span>
         <span className="text-fg-subtle">/</span>
         <span className="mono text-fg-muted">{pane.opts.container || 'default container'}</span>
         <ToolbarSep />
         <span className="mono truncate text-fg-subtle">{cmd}</span>
+        {debug?.throwaway && (
+          <span className="rounded bg-bg-muted px-1.5 text-2xs text-fg-muted" title={`Pod ${pane.target.namespace}/${pane.target.name}, deleted when the session ends`}>
+            throwaway pod
+          </span>
+        )}
         {protection.protected && <span className="rounded bg-protected-soft px-1.5 text-2xs font-medium text-protected">protected</span>}
         <div className="ml-auto flex items-center gap-2">
           {state === 'ended' && endInfo && (
@@ -246,7 +267,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
             <Kbd>Alt</Kbd>
             <Kbd>Q</Kbd> leave
           </span>
-          <ToolbarButton onClick={reconnect} disabled={state !== 'ended'} tip="Reconnect (Alt+R)">
+          <ToolbarButton onClick={reconnect} disabled={!canReconnect} tip={debug?.throwaway ? 'The debug pod is deleted when the session ends' : 'Reconnect (Alt+R)'}>
             <RotateCcw /> Reconnect
           </ToolbarButton>
           <ToolbarButton onClick={onClose} tip="Close and end the session">

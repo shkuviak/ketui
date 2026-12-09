@@ -116,6 +116,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `e` | Edit YAML (Monaco, schema validation) | all |
 | `l` | Logs | pods, workloads (pick a pod) |
 | `s` | Shell (exec) | pods |
+| `b` | Debug container (US-9.3) | pods, nodes |
 | `s` | Scale | deployments, statefulsets, replicasets |
 | `r` | Rollout restart | deployments, statefulsets, daemonsets |
 | `Shift+F` | Port-forward (§17) | pods, services, deployments, statefulsets, daemonsets, replicasets |
@@ -253,6 +254,12 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 
 **US-9.1** `s` on a pod opens a terminal Pane (xterm.js) running a shell in the first container: `bash` if it exists, otherwise `sh`. `Shift+S` lets me choose the container and the command first.
 **US-9.2** The terminal supports resizing, copy/paste and colours. Closing the Pane ends the session. If the pod dies, the terminal shows "session ended" and stays open for scrollback.
+**US-9.3 Debug container**: I can get a shell with my own tools next to a pod, or on a Node, without `kubectl debug`, even when the image has no shell (distroless).
+- `b` on a Pod or a Node opens the Debug dialog. I pick the image (`busybox:1.37`, `nicolaka/netshoot`, `alpine:3`, `ubuntu:24.04`, or any other); the last one used is preselected.
+- On a **Pod**, KETUI adds an ephemeral container `debugger-xxxxx` that sees the processes of the container I choose (the first one by default, or none), like `kubectl debug -it <pod> --image=… --target=…`. The pod is not restarted. Ephemeral containers cannot be removed: the dialog says so, and the container stops when I exit its shell.
+- On a **Node**, KETUI creates a pod `node-debugger-<node>-xxxxx` on that Node, with the host's processes, network and IPC, and the host's filesystem at `/host`, like `kubectl debug node/<node>`. I choose its namespace (the Tab's, if it has one, else `default`) and whether it runs privileged. It is a **throwaway** pod: KETUI deletes it when the session ends, however it ends (I exit the shell, close the Pane, or the browser goes away), and also if it fails to start.
+- While the container starts (pulling the image can take a while), a toast says so. Then a terminal Pane attaches to it; its header reads `debug pod/…` or `debug node/…`, with the image, and "throwaway pod" for a Node. A container that cannot start (image pull error, not schedulable…) shows the reason in an error toast, and no Pane opens.
+- In a Protected Context I type the Pod's or Node's name; in a read-only one the action is hidden. Only pods KETUI created for a Node debug session are ever deleted.
 
 ---
 
@@ -314,6 +321,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Shift+F` | Port-forward the selected pod, service or workload (§17) |
 | `u` / `Shift+D` | Cordon or uncordon / drain the selected Node(s) (US-7.9) |
 | `t` / `u` | Run now / suspend or resume the selected CronJob (US-7.11) |
+| `b` | Debug container on the selected Pod or Node (US-9.3) |
 | `Shift+K` in a YAML or edit pane | Field docs for the field under the cursor, like `kubectl explain` (US-7.12) |
 | `x` | Secret: view decoded; in its YAML view, switch decoded / base64 (US-7.10) |
 | `Ctrl+D` | Delete (in the port-forward list: stop) |

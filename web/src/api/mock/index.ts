@@ -34,6 +34,8 @@ import { NodeService } from "../../gen/ketui/v1/nodes_pb";
 import { nodeService } from "./nodes";
 import { CronJobService } from "../../gen/ketui/v1/cronjobs_pb";
 import { cronJobService } from "./cronjobs";
+import { DebugService } from "../../gen/ketui/v1/debug_pb";
+import { debugService } from "./debug";
 import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
@@ -665,6 +667,14 @@ export function createMockTransport(): Transport {
     service(
       CronJobService,
       cronJobService({
+        world: (name) => world(getCtx(name)),
+        checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
+      }),
+    );
+
+    service(
+      DebugService,
+      debugService({
         world: (name) => world(getCtx(name)),
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),

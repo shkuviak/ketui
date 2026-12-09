@@ -26,6 +26,8 @@ export type Dialog =
   | { type: 'bulk'; tabId: string; context: string; action: BulkMutation; targets: BulkTarget[]; skipped: SelRef[] }
   | { type: 'port-forward'; tabId: string; context: string; target: SelRef; check: CheckPortForwardResponse }
   | { type: 'run-command'; tabId: string; context: string; command: Command; targets: SelRef[] }
+  /** Debug container on a Pod or a Node (user-specs US-9.3). */
+  | { type: 'debug'; tabId: string; context: string; target: SelRef; containers: string[]; namespace: string }
   /** Drain one or several Nodes (user-specs §7.9). */
   | { type: 'drain'; tabId: string; context: string; targets: SelRef[] }
 

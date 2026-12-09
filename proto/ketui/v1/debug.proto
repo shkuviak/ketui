@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= Debug containers =================
+//
+// A throwaway debug shell, like `kubectl debug`. See specs/technical-specs.md §7.5.
+
+service DebugService {
+  // Starts a debug container and waits until it runs (or fails), then the Frontend attaches to
+  // it through /ws/exec?attach=1.
+  //
+  // - On a Pod: adds an ephemeral container `debugger-<5 chars>` sharing the process namespace
+  //   of `target_container` (`kubectl debug -it <pod> --image=… --target=…`). Ephemeral
+  //   containers cannot be removed; the container stops when its shell exits.
+  // - On a Node: creates the pod `node-debugger-<node>-<5 chars>` in `namespace`, on that Node,
+  //   with the host's PID, network and IPC namespaces and its root filesystem at /host
+  //   (`kubectl debug node/<node>`). It is throwaway: the Backend deletes it when the attach
+  //   session ends, or if it fails to start.
+  //
+  // Read-only Context → PermissionDenied; Protected → `confirm_name` must be the Pod's or the
+  // Node's name. A container that cannot start (image pull error, …) fails with its reason.
+  rpc Debug(DebugRequest) returns (DebugResponse);
+}
+
+message DebugRequest {
+  ResourceRef ref = 1;          // a Pod or a Node
+  string image = 2;             // empty = busybox
+  string target_container = 3;  // Pod: whose processes the debug container sees; empty = none
+  string namespace = 4;         // Node: where the debug pod is created; empty = "default"
+  bool privileged = 5;          // Node: run privileged (like `--profile=sysadmin`)
+  string confirm_name = 6;
+}
+
+message DebugResponse {
+  string namespace = 1;  // the pod to attach to
+  string pod = 2;
+  string container = 3;
+  bool throwaway = 4;    // the pod is deleted when the session ends (Node debug)
+}
