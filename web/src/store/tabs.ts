@@ -259,17 +259,19 @@ export const tabActions = {
       }
     })
   },
-  back(id: string): boolean {
+  /** Goes back `steps` entries of the drill-in / navigation history (US-5.7). */
+  back(id: string, steps = 1): boolean {
     let did = false
     patch(id, (t) => {
-      const last = t.history[t.history.length - 1]
+      const n = Math.min(Math.max(1, steps), t.history.length)
+      const last = t.history[t.history.length - n]
       if (!last) return null
       did = true
       const overrides = { ...t.overrides }
       if (last.override) overrides.primary = { namespaces: last.override }
       else delete overrides.primary
       return {
-        history: t.history.slice(0, -1),
+        history: t.history.slice(0, -n),
         edit: null,
         primary: { kind: last.kind, filter: last.filter },
         selection: last.selected ? { primary: last.selected } : {},

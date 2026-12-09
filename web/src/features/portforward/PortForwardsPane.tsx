@@ -16,6 +16,7 @@ import { KindBadge } from '@/features/problems/ProblemsTable'
 import { useTabs } from '@/store/tabs'
 import { copyAddress, openUrl, portsLabel, STATE_LABEL, stopPortForwards } from './portforward'
 import { usePortForwards } from './store'
+import { BackTrail } from '@/features/panes/BackTrail'
 
 const ROW_HEIGHT = 26
 
@@ -298,6 +299,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
     <div data-pane={scope} className={cn('pane-frame flex h-full min-h-0 min-w-0 flex-col bg-bg', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, 'primary')}>
       <PaneHeader
         title="Port-forwards"
+        leading={<BackTrail tab={tab} />}
         subtitle={`${live} active · every Context · 127.0.0.1`}
         focused={focused}
         shown={rows.length}

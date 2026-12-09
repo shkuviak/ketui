@@ -14,6 +14,7 @@ import { PaneHeader } from '@/features/panes/PaneHeader'
 import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, problemId, problemRows, problemSel } from './problems'
 import { countBySeverity, useProblems } from './store'
 import { KindBadge, PROBLEM_ROW_HEIGHT, ProblemsTable } from './ProblemsTable'
+import { BackTrail } from '@/features/panes/BackTrail'
 
 function scopeText(namespaces: string[]): string {
   return namespaces.length ? namespaces.join(', ') : 'all namespaces'
@@ -198,6 +199,7 @@ export function ProblemsPane({ tab, focused, active }: { tab: Tab; focused: bool
     >
       <PaneHeader
         title="Problems"
+        leading={<BackTrail tab={tab} />}
         subtitle={`in ${scopeLabel}`}
         focused={focused}
         shown={rows.length}

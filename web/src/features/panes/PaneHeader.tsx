@@ -41,11 +41,14 @@ export function PaneHeader(p: {
   onFilterDone: () => void
   hints?: string
   extra?: React.ReactNode
+  /** Shown before the title: the Primary Pane's back trail. */
+  leading?: React.ReactNode
 }) {
   const filtering = p.filter.length > 0
   return (
     <div className={cn('flex h-8 shrink-0 items-center gap-2 border-b border-border px-3', p.focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
       <span className={cn('size-1.5 shrink-0 rounded-full transition-colors', p.focused ? 'bg-accent' : 'bg-transparent')} />
+      {p.leading}
       <span className={cn('truncate text-sm font-semibold tracking-[-0.01em]', p.focused ? 'text-accent' : 'text-fg-muted')}>{p.title}</span>
       {p.extra}
       {p.subtitle && <span className="mono truncate text-xs text-fg-subtle">{p.subtitle}</span>}

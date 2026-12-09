@@ -82,6 +82,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.4** `Tab` / `Shift+Tab` move focus between Panes. `Enter` on a row in a Linked Pane **drills in**: that resource becomes the Primary Pane's kind, with the row selected. `Esc` / `Backspace` goes back up the drill-in history.
 **US-5.5** `/` filters the focused Pane as I type, by fuzzy name match, or `label=value` for label selectors. `Esc` clears the filter.
 **US-5.6** Clicking a column header sorts by it. `Shift+O` opens a sort picker.
+**US-5.7** The Primary Pane's header shows where `Esc` / `Backspace` leads: a back trail before its title, e.g. `‹ Pods api-7f9c… › Deployments api › Pods`. Each step names the page and the resource that was selected there; the most recent is closest to the title. Clicking a step goes straight back to it (`‹` goes back one), older steps collapse into `…`, and hovering shows the whole trail. Drill-in, `:kind`, the Problems view and the port-forward list all add to the trail; nothing shows on a fresh Tab.
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
 **US-5.8** Layouts are fully customisable: see §16.
 
