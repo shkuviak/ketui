@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="128" viewBox="0 0 440 128" role="img" aria-label="ketui">
+  <g transform="translate(8 8) scale(3.5)">
+    <rect x="0.25" y="0.25" width="31.5" height="31.5" rx="7" fill="#18181b" stroke="#3f3f46" stroke-width="0.5"/>
+    <path d="M9 8v16M9 16l8-8M12 13l6 11" stroke="#a5b4fc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="23" cy="10" r="2.5" fill="#34d399"/>
+  </g>
+  <text x="140" y="80" font-family="ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="64" font-weight="700" letter-spacing="-2" fill="#f4f4f5">ketui</text>
+  <text x="143" y="108" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#a1a1aa">keyboard-first Kubernetes</text>
+</svg>
