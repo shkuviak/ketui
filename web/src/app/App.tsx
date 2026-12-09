@@ -39,6 +39,14 @@ function useThemeClass() {
   return dark
 }
 
+/** Browser tab title: `KETUI - <context>` of the active Tab, so windows on different Contexts are told apart. */
+function useDocumentTitle() {
+  const context = useTabs((s) => s.tabs.find((t) => t.id === s.activeId)?.context)
+  useEffect(() => {
+    document.title = context ? `KETUI - ${context}` : 'KETUI'
+  }, [context])
+}
+
 /**
  * Boot: start the Backend monitor (Hello + WatchContexts + WatchLayouts),
  * restore Tabs from StateService, or create the first Tab on the
@@ -163,6 +171,7 @@ function NoTabs() {
 export default function App() {
   const dark = useThemeClass()
   const hydrated = useBoot()
+  useDocumentTitle()
   const tabs = useTabs((s) => s.tabs)
   const activeId = useTabs((s) => s.activeId)
 

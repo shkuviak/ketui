@@ -30,6 +30,7 @@ describe('App against the mock transport', () => {
     expect(tab.context).toBe('staging')
     expect(tab.namespaces).toEqual(['payments'])
     expect(tab.primary.kind.kind).toBe('Pod')
+    await waitFor(() => expect(document.title).toBe('KETUI - staging'))
 
     // Rows arrive and the first row is auto-selected.
     await waitFor(() => expect(screen.getAllByRole('row').length).toBeGreaterThan(3), { timeout: 5000 })
