@@ -75,11 +75,19 @@ VITE_MOCK=1 pnpm -C web dev      # open http://localhost:5173
 
 ## Development
 
+Common commands are in the [Taskfile](Taskfile.yml) (install [Task](https://taskfile.dev), then `task` lists them):
+
 ```sh
-make dev     # backend on :7787 + Vite on :5173 with hot reload
-make test    # Go and web tests
-make gen     # regenerate the API from proto/ (needs buf on PATH)
+task dev       # backend on :7787 + Vite on :5173 with hot reload
+task mock      # frontend only, against the in-browser mock backend (no cluster)
+task test      # Go and web tests
+task lint      # go vet, gofmt, buf lint, eslint, tsc
+task check     # lint + test + build, as CI would
+task gen       # regenerate the API from proto/ (needs buf)
+task restart   # rebuild and replace the running backend
 ```
+
+The Makefile still works (`make dev`, `make test`, `make gen`, `make build`).
 
 | Where | What |
 |---|---|
