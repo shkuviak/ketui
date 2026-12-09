@@ -1,0 +1,125 @@
+# Common commands. Install Task from https://taskfile.dev, then run `task` to list them.
+version: '3'
+
+vars:
+  VERSION: '{{.VERSION | default "dev"}}'
+  PORT: '{{.PORT | default "7787"}}'
+  RUNTIME_DIR: '{{.XDG_RUNTIME_DIR | default "/tmp"}}/ketui'
+  # buf and its protoc plugins usually come from `go install` (~/go/bin).
+  BUF: PATH="$PATH:$HOME/go/bin" buf
+
+tasks:
+  default:
+    desc: List the tasks
+    silent: true
+    cmds:
+      - task --list
+
+  install:
+    desc: Install web dependencies
+    dir: web
+    sources: [package.json, pnpm-lock.yaml]
+    cmds:
+      - pnpm install
+
+  gen:
+    desc: Lint the proto files and regenerate the Go and TypeScript API code (needs buf)
+    sources: ['proto/**/*.proto', buf.yaml, buf.gen.yaml]
+    cmds:
+      - '{{.BUF}} lint'
+      - '{{.BUF}} generate'
+
+  web:
+    desc: Build the web frontend into web/dist
+    deps: [install]
+    dir: web
+    cmds:
+      - pnpm build
+
+  build:
+    desc: Build bin/ketui with the web frontend embedded (VERSION=… to stamp a release)
+    deps: [web]
+    cmds:
+      - go build -ldflags "-X ketui/internal/daemon.Version={{.VERSION}}" -o bin/ketui ./cmd/ketui
+
+  run:
+    desc: Build, then start (or reuse) the backend and open the browser
+    deps: [build]
+    cmds:
+      - ./bin/ketui {{.CLI_ARGS}}
+
+  restart:
+    desc: Stop the running backend, rebuild and start a fresh one
+    cmds:
+      - task: stop
+      - task: run
+
+  stop:
+    desc: Stop the running backend (from its backend.json)
+    status:
+      - test ! -f {{.RUNTIME_DIR}}/backend.json
+    cmds:
+      - kill $(jq .pid {{.RUNTIME_DIR}}/backend.json) || true
+
+  dev:
+    desc: Backend on :{{.PORT}} + Vite with hot reload
+    deps: [install]
+    cmds:
+      - (go run ./cmd/ketui serve --dev --port {{.PORT}} & pnpm -C web dev; wait)
+
+  mock:
+    desc: Frontend only, against the in-browser mock backend (no cluster needed)
+    deps: [install]
+    dir: web
+    cmds:
+      - VITE_MOCK=1 pnpm dev {{.CLI_ARGS}}
+
+  test:
+    desc: Run every test (Go and web)
+    cmds:
+      - task: test:go
+      - task: test:web
+
+  test:go:
+    desc: Go tests
+    cmds:
+      - go test ./...
+
+  test:race:
+    desc: Go server tests under the race detector
+    cmds:
+      - go test -race -count=1 ./internal/...
+
+  test:web:
+    desc: Web tests (vitest, single run)
+    deps: [install]
+    dir: web
+    cmds:
+      - pnpm test --run {{.CLI_ARGS}}
+
+  lint:
+    desc: go vet, gofmt check, buf lint, eslint and the TypeScript check
+    deps: [install]
+    cmds:
+      - go vet ./...
+      - 'test -z "$(gofmt -l internal cmd)" || (gofmt -l internal cmd; echo "gofmt: files above need formatting"; exit 1)'
+      - '{{.BUF}} lint'
+      - pnpm -C web lint
+      - pnpm -C web exec tsc --noEmit -p .
+
+  fmt:
+    desc: Format Go code
+    cmds:
+      - gofmt -w internal cmd
+
+  check:
+    desc: Everything CI should run, lint, tests and build
+    cmds:
+      - task: lint
+      - task: test
+      - task: build
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - gio trash -f bin web/dist/assets web/dist/index.html web/dist/favicon.svg 2>/dev/null || true
