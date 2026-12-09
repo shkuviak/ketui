@@ -15,6 +15,8 @@ import { ContextPicker, NamespacePicker, SortPicker } from '@/features/pickers/P
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { HistoryPanel } from '@/features/history/HistoryPanel'
 import { startVisitRecorder, visitActions } from '@/store/visits'
+import { startRunsGc } from '@/store/commands'
+import { RunMenu } from '@/features/commands/RunMenu'
 import { closeTabWithConfirm } from '@/features/tabs/tabCommands'
 import { toggleProblems } from '@/features/problems/problems'
 import { Kbd } from '@/components/ui/kbd'
@@ -77,9 +79,11 @@ function useBoot() {
     prefetchHeavyPanes()
     const stopRecorder = startVisitRecorder()
     const stopSaver = startStateSaver()
+    const stopRunsGc = startRunsGc()
     return () => {
       stopRecorder()
       stopSaver()
+      stopRunsGc()
     }
   }, [hydrated])
 
@@ -187,6 +191,7 @@ export default function App() {
       <NamespacePicker />
       <ContextPicker />
       <SortPicker />
+      <RunMenu />
       <HelpOverlay />
       <HistoryPanel />
       <Dialogs />

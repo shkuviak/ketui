@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,12 @@ type Options struct {
 	// PortForwardBackoff is the first reconnect delay of a port-forward (doubling up to 10s);
 	// default 500ms.
 	PortForwardBackoff time.Duration
+
+	// Kubeconfig is the explicit kubeconfig file (--kubeconfig), passed to custom commands as
+	// KUBECONFIG; "" leaves their environment alone.
+	Kubeconfig string
+	// LookPath finds custom-command programs; nil uses exec.LookPath.
+	LookPath func(string) (string, error)
 }
 
 // Server implements every Connect service of ketui.v1.
@@ -81,6 +88,9 @@ func New(opts Options) *Server {
 	if opts.PortForwardDialer == nil {
 		opts.PortForwardDialer = spdyDialer
 	}
+	if opts.LookPath == nil {
+		opts.LookPath = exec.LookPath
+	}
 	if opts.PortForwardBackoff <= 0 {
 		opts.PortForwardBackoff = 500 * time.Millisecond
 	}
@@ -111,6 +121,8 @@ func (s *Server) buildAPI() http.Handler {
 	mux.Handle(ketuiv1connect.NewMetricsServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewStateServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewPortForwardServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewCommandServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewNodeServiceHandler(s, opts...))
 	mux.HandleFunc("/ws/exec", s.handleExec)
 	mux.HandleFunc("/ws/rpc", s.handleRPC)
 	return mux

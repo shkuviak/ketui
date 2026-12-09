@@ -23,6 +23,8 @@ import { openProblems } from '@/features/problems/problems'
 import { openPortForwards } from '@/features/portforward/portforward'
 import { findProblemSummary } from '@/features/problems/store'
 import { layoutPaletteItems } from '@/features/layout/menu'
+import { commandsFor, useCommands } from '@/store/commands'
+import { requestRun } from '@/features/commands/run'
 
 const RECENT_KEY = 'ketui.recent'
 function loadRecents(): Recents {
@@ -101,6 +103,7 @@ export function CommandBar() {
   const [recents, setRecents] = useState<Recents>(loadRecents)
   const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
   const contexts = useCluster((s) => s.contexts)
+  const commands = useCommands((s) => s.commands)
   const namespaces = useCluster((s) => (tab ? s.namespaces[tab.context] : undefined))
 
   // Keyed on the overlay object, not just `open`: an item can close the bar and reopen it with a
@@ -211,6 +214,13 @@ export function CommandBar() {
     for (const a of ACTIONS) {
       out.push(cmd(`action:${a.id}`, `${a.label} (selection)`, () => runOnSelection(a.id), [a.id, a.label.toLowerCase()], a.keys[0]))
     }
+    // Custom commands on the selected resource (US-7.8).
+    const sel = tab.selection[tab.focus] ?? tab.selection.primary
+    const readOnly = !!contexts.find((c) => c.name === ctx)?.readOnly
+    for (const c of commandsFor(commands, sel?.kind, readOnly)) {
+      if (!sel || !c.available) continue
+      out.push(cmd(`run:${c.id}`, `${c.label} ${sel.name}`, () => requestRun(tab.id, ctx, c, [sel]), [c.id, c.label.toLowerCase(), `run ${c.label.toLowerCase()}`, c.command], c.key ? `. ${c.key}` : '.'))
+    }
     const prot = contexts.find((c) => c.name === ctx)
     out.push(
       cmd('protect', `Protect ${ctx}`, () => void setProtection(ctx, true, !!prot?.readOnly), ['protect'], ':protect', parsed.type === 'protect' && parsed.on && !parsed.readOnly ? 5000 : 0),
@@ -237,7 +247,7 @@ export function CommandBar() {
       })
     }
     return out
-  }, [open, tab, kinds, contexts, namespaces, parsed, query, found])
+  }, [open, tab, kinds, contexts, namespaces, parsed, query, found, commands])
 
   const ranked = useMemo(() => {
     const q = query.trim().replace(/^:/, '')

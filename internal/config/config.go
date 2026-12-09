@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	ConfigFile  = "config.yaml"
-	LayoutsFile = "layouts.yaml"
-	StateFile   = "state.json"
+	ConfigFile   = "config.yaml"
+	LayoutsFile  = "layouts.yaml"
+	StateFile    = "state.json"
+	CommandsFile = "commands.yaml"
 
 	DefaultProtectPattern     = "prod"
 	DefaultContextIdleSeconds = 600
@@ -41,7 +42,8 @@ const (
 	TopicConfig Topic = 1 << iota
 	TopicLayouts
 	TopicState
-	TopicAll = TopicConfig | TopicLayouts | TopicState
+	TopicCommands
+	TopicAll = TopicConfig | TopicLayouts | TopicState | TopicCommands
 )
 
 // ContextSettings are the explicit per-Context settings in config.yaml.
@@ -76,13 +78,15 @@ type Store struct {
 	dir string
 	log *slog.Logger
 
-	mu        sync.RWMutex
-	cfg       Config
-	protectRe *regexp.Regexp
-	layouts   []*ketuiv1.Layout // merged (built-in + layouts.yaml)
-	layoutErr string            // why layouts.yaml on disk is invalid ("" = valid)
-	relations relationSet       // engine Relation names for Layout validation; nil = any
-	uiState   string
+	mu          sync.RWMutex
+	cfg         Config
+	protectRe   *regexp.Regexp
+	layouts     []*ketuiv1.Layout // merged (built-in + layouts.yaml)
+	layoutErr   string            // why layouts.yaml on disk is invalid ("" = valid)
+	relations   relationSet       // engine Relation names for Layout validation; nil = any
+	uiState     string
+	commands    []*Command
+	commandsErr string // why commands.yaml on disk is invalid ("" = valid)
 	// known holds the last content read from or written to each file, so that our own writes
 	// (and no-op touches) don't trigger reloads.
 	known map[string][]byte
@@ -119,8 +123,9 @@ func Open(dir string, log *slog.Logger, opts ...Option) (*Store, error) {
 	}
 	s.setConfig(Config{})
 	s.layouts = BuiltinLayouts()
+	s.commands, _ = parseCommands(nil, BuiltinCommands())
 	var errs []error
-	for _, f := range []string{ConfigFile, LayoutsFile, StateFile} {
+	for _, f := range []string{ConfigFile, LayoutsFile, StateFile, CommandsFile} {
 		if _, err := s.reload(f); err != nil {
 			errs = append(errs, err)
 		}
@@ -204,6 +209,34 @@ func (s *Store) LayoutsError() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.layoutErr
+}
+
+// Commands returns the custom commands (built-in presets merged with commands.yaml). The
+// commands are immutable; the slice is a copy.
+func (s *Store) Commands() []*Command {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]*Command(nil), s.commands...)
+}
+
+// Command returns one command by id.
+func (s *Store) Command(id string) (*Command, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, c := range s.commands {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return nil, false
+}
+
+// CommandsError returns why commands.yaml on disk is invalid, or "" when it is valid. While it is
+// invalid, Commands returns the last valid set.
+func (s *Store) CommandsError() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.commandsErr
 }
 
 // UIState returns the Frontend's opaque state string ("" if none saved).
@@ -299,7 +332,7 @@ func (s *Store) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 			}
 			name := filepath.Base(ev.Name)
 			switch name {
-			case ConfigFile, LayoutsFile, StateFile:
+			case ConfigFile, LayoutsFile, StateFile, CommandsFile:
 				pending[name] = true
 				timer.Reset(debounce)
 			}
@@ -314,7 +347,7 @@ func (s *Store) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 				t, err := s.reload(name)
 				if err != nil {
 					s.log.Warn("config reload failed; keeping previous", "file", name, "err", err)
-					changed |= t // an invalid layouts.yaml still notifies, to report LayoutsError
+					changed |= t // an invalid layouts.yaml / commands.yaml still notifies, to report its error
 					continue
 				}
 				changed |= t
@@ -378,6 +411,27 @@ func (s *Store) reload(name string) (Topic, error) {
 		s.known[name] = data
 		s.mu.Unlock()
 		return TopicLayouts, nil
+	case CommandsFile:
+		cmds, err := parseCommands(data, BuiltinCommands())
+		if err != nil {
+			if !strings.HasPrefix(err.Error(), name+":") {
+				err = fmt.Errorf("%s: %w", name, err)
+			}
+			s.mu.Lock()
+			changed := s.commandsErr != err.Error()
+			s.commandsErr = err.Error()
+			s.mu.Unlock()
+			if changed {
+				return TopicCommands, err
+			}
+			return 0, err
+		}
+		s.mu.Lock()
+		s.commandsErr = ""
+		s.commands = cmds
+		s.known[name] = data
+		s.mu.Unlock()
+		return TopicCommands, nil
 	case StateFile:
 		var st stateFile
 		if len(bytes.TrimSpace(data)) > 0 {

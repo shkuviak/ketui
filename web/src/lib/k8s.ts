@@ -47,6 +47,15 @@ export const DEPLOYMENT: KindId = { group: 'apps', version: 'v1', kind: 'Deploym
 
 const workloadKinds = new Set(['apps/Deployment', 'apps/StatefulSet', 'apps/DaemonSet', 'apps/ReplicaSet', 'batch/Job', 'batch/CronJob'])
 
+/** Nodes can be cordoned, uncordoned and drained (user-specs §7.9). */
+export function isNode(k: { group: string; kind: string } | undefined) {
+  return !!k && k.group === '' && k.kind === 'Node'
+}
+
+export function isSecret(k: { group: string; kind: string } | undefined) {
+  return !!k && k.group === '' && k.kind === 'Secret'
+}
+
 export function isPod(k: { group: string; kind: string } | undefined) {
   return kindKey(k) === '/Pod'
 }

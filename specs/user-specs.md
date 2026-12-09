@@ -117,9 +117,13 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `s` | Scale | deployments, statefulsets, replicasets |
 | `r` | Rollout restart | deployments, statefulsets, daemonsets |
 | `Shift+F` | Port-forward (§17) | pods, services, deployments, statefulsets, daemonsets, replicasets |
+| `x` | View decoded Secret (US-7.10) | secrets |
+| `u` | Cordon / uncordon (US-7.9) | nodes |
+| `Shift+D` | Drain (US-7.9) | nodes |
 | `Ctrl+D` | Delete | all |
 | `g` | Toggle the Graph Pane for the selection | all |
 | `c` | Copy name (`Shift+C`: copy the `kubectl` reference) | all |
+| `.` | Run a custom command (US-7.8), e.g. `flux reconcile` | kinds with a command |
 | `?` | Help overlay | — |
 
 **US-7.1 Edit**: `e` opens the YAML in an editor Pane. `Ctrl+S` applies it.
@@ -130,6 +134,59 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 **US-7.3 Scale**: a small input pre-filled with the current number of replicas. `Enter` applies.
 **US-7.4 Restart**: confirmation, then progress shows in the row's status.
 **US-7.5** Results show as toasts (success or error text from the cluster). Permission errors ("forbidden") are shown as they are, never swallowed.
+**US-7.10 Secret decode**: I can read a Secret's values without piping them through `base64 -d`.
+- `x` on a Secret opens its YAML view with `data` decoded. In a Secret's YAML view, `x` (or the **Decode** button) switches between decoded and as stored (base64).
+- Text values show as plain strings, multi-line ones (certificates, config files) as block scalars. A binary value shows as `<binary, N bytes>`, and a value that isn't valid base64 shows as stored, with a comment.
+- Above the YAML, one chip per key copies its decoded value (a binary value is copied as base64). `Shift+Y` copies the decoded YAML.
+- Decoding happens in the browser on the YAML already fetched; the view stays read-only and nothing is written to the cluster. Only the "decoded" choice is remembered with the pane, never the values. The view stays live (US-7.7).
+
+**US-7.9 Node maintenance**: KETUI cordons, uncordons and drains Nodes itself, using the same code as `kubectl drain`. No `kubectl` binary is needed.
+- `u` cordons a schedulable Node and uncordons a cordoned one, with no dialog (the toast offers **Undo**). The Node's status shows `SchedulingDisabled`.
+- `Shift+D` opens the drain dialog. A drain:
+  1. cordons the Node;
+  2. evicts its pods through the Eviction API, so PodDisruptionBudgets are respected and a blocked eviction is retried until the timeout;
+  3. waits until the pods are gone.
+
+  DaemonSet-managed and mirror pods stay (`--ignore-daemonsets`).
+- Drain options:
+  - **Delete emptyDir data**: without it, pods using emptyDir volumes block the drain.
+  - **Force**: without it, pods without a controller block the drain.
+  - **Grace period**: empty means each pod's own.
+  - **Timeout**: 5 min by default.
+
+  A blocked drain evicts nothing and says which pods block it. The Node stays cordoned.
+- The progress streams into a dock pane like a custom command's output (`drain <node> --ignore-daemonsets …`, each evicted pod, `node/x drained`). In that pane:
+  - `x` stops waiting: evictions already sent stay, and the Node stays cordoned;
+  - `r` opens the dialog again.
+
+  A toast reports the result.
+- On a Selection of Nodes:
+  - `u` cordons them all in one dialog, or uncordons them if they all are cordoned;
+  - `Shift+D` drains them **one at a time**, with a summary toast at the end.
+- They are mutations, so a Protected Context asks for the Node's name, or the `drain N` / `cordon N` phrase. A read-only Context hides them.
+
+**US-7.8 Custom commands**: I can run local programs (the `flux` CLI, `kubectl`, my own scripts) on the selected resource.
+- `.` opens the **run menu** for the cursor row, or for the Selection when rows are marked. It lists the commands that apply to the kind, each with its key and a preview of its command line. Pressing a command's key runs it (`. r` reconciles a Flux Kustomization), and so does `↵`. The menu says so when no command applies, and names the file to add one to.
+- The commands for the selection are also in the Command Bar (e.g. "Reconcile apps") and in the `?` help. The status bar shows `. run (3)` when some apply.
+- **Built in** (shown only when `flux` is installed where the Backend runs):
+  - On Flux Kustomizations, HelmReleases, sources (Git, Helm, OCI, Bucket, HelmChart) and image automation (ImageRepository, ImageUpdateAutomation):
+    - `flux reconcile` (`r`), `suspend` (`s`) and `resume` (`u`);
+    - read-only, with no confirmation: Flux `events` (`e`) and the controller logs about the object (`l`).
+  - On Kustomizations: `flux tree` (`t`), the resources it manages.
+  - On HelmReleases: reconcile with `--force` (`f`, force the upgrade) and with `--reset` (`x`, clear the failure count).
+  - On every kind: `flux trace` (`m`), which Kustomization or HelmRelease manages this resource, up to its Git source.
+- **My own commands** go in `~/.config/ketui/commands.yaml` (format: technical-specs §7.2). That file also changes or disables the built-in ones. When one of my commands uses the same key as a built-in one on a kind, mine keeps the key. It reloads live, and an invalid file shows an error toast and keeps the previous commands. A command whose program is missing stays listed but greyed out, with the reason.
+- The output streams into a **dock pane** (`run`): the command line, stdout and stderr (stderr in red), then the exit code and duration. In that pane, `x` stops the command, `r` runs it again on the same resources (in the same pane), and `Y` copies the output. Closing the pane stops a command that is still running. Commands with `output: toast` run without a pane.
+- A toast reports success (with the last output line) or failure (exit code or error). On a Selection, the command runs once per resource, at most 4 at a time, and one summary toast follows (`Reconcile 3 · 1 failed (…)`).
+- **Safety:**
+  - Commands are *mutating* unless commands.yaml says `mutating: false`.
+  - Mutating commands are hidden in read-only Contexts.
+  - In a Protected Context, a mutating command asks me to type the resource's name, or `<label> N` for a Selection, like other mutations.
+  - A command with `confirm: true` always asks first.
+  - The confirmation shows the command line.
+- KETUI never runs a shell: the resource's name is always passed as one literal argument.
+- A command runs on the Backend's machine, with the Backend's environment and `PATH`, in my home directory. It stops after its timeout (5 min by default).
+
 **US-7.7** The YAML and describe views stay live: when the resource changes in the cluster, they refresh within about a second, keeping my scroll position, folds and an open search. The revision next to the title flashes "updated". If the resource is deleted, the view keeps its last content, marked "deleted · last known state". `R` still forces a refresh.
 
 ### 7.6 Bulk actions
@@ -238,7 +295,10 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Space` / `Shift+↑↓` / `Ctrl+A` | Mark row / extend range / mark all filtered rows (§7.6) |
 | `/` | Filter the Pane |
 | `y d e l s r g c` | Actions (see §7) |
+| `.` | Run a custom command on the selection, e.g. `. r` = `flux reconcile` (US-7.8) |
 | `Shift+F` | Port-forward the selected pod, service or workload (§17) |
+| `u` / `Shift+D` | Cordon or uncordon / drain the selected Node(s) (US-7.9) |
+| `x` | Secret: view decoded; in its YAML view, switch decoded / base64 (US-7.10) |
 | `Ctrl+D` | Delete (in the port-forward list: stop) |
 
 ---

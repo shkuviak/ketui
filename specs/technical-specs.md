@@ -138,6 +138,8 @@ contexts:
 
 **`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).
 
+**`commands.yaml`**: custom commands (§7.2). Missing means only the built-in presets apply.
+
 ### 5.1 Layouts (`layouts.yaml` v2, user-specs §16)
 
 ```yaml
@@ -303,6 +305,7 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
   - read-only → `PermissionDenied "context is read-only"`
   - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
   - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart, StartPortForward). `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` are not subject to it.
+  - `RunCommand` and `Drain` are server streams, which the unary middleware doesn't see: their handlers run the same check (`checkProtection`). For `RunCommand` it runs only on mutating commands (§7.2). `Cordon` is unary and goes through the middleware.
 - **CheckExec** (exec pre-flight, §4.3), read-only, answers `{allowed, reason, needs_confirmation, containers}`:
   - read-only Context → `allowed=false, reason "context is read-only"`
   - `needs_confirmation` = the Context is Protected
@@ -348,6 +351,105 @@ The Backend owns the sessions (user-specs §17): they outlive Frontend connectio
 - **Stop** `StopPortForward{id}` closes the listener and the tunnel and removes the session (any state; unknown id → `NotFound`). It changes nothing in the cluster, so it needs no confirmation, even in read-only Contexts.
 - **Watch** `WatchPortForwards{context}` (empty = every Context): the full list (oldest first) at once, then on every state change, and traffic counters (`connections`, `bytes_in`, `bytes_out`) at most once a second; a list equal to the last one sent is not sent.
 - `PortForward`: `id, target` (as asked, uid cleared), `pod, remote_port` (on the pod), `service_port` (Service target), `port_name, local_port, address` (`127.0.0.1:N`), `url` (`http://127.0.0.1:N`), `state` (STARTING / ACTIVE / RECONNECTING / FAILED / STOPPED), `error, started, connections, bytes_in, bytes_out`.
+
+### 7.2 Custom commands (`CommandService`, `proto/ketui/v1/commands.proto`, `internal/config/commands.go`, `internal/server/commands.go`)
+
+Local programs run by the Backend on one resource (user-specs US-7.8, ADR 0004).
+
+- **Definitions** live only on disk. They are the built-in presets (`config.BuiltinCommands`), merged with `commands.yaml`:
+  ```yaml
+  commands:
+    - id: flux-reconcile          # a built-in id without `command`: patches the preset
+      key: R                      #   (label, description, key, confirm, mutating, output, timeout, enabled)
+    - id: flux-suspend
+      enabled: false              # removes a command (built-in or not)
+    - id: kubectl-events          # [a-z0-9][a-z0-9._-]*, unique
+      label: Events
+      description: kubectl events for this resource
+      key: v                      # one character: its key in the run menu (optional)
+      kinds: ["*"]                # Kind or Kind.group (case-insensitive); "*" = every kind; required
+      command: kubectl            # program: looked up in the Backend's PATH, or an absolute path
+      args: [events, --for, "{{.Kind}}/{{.Name}}", -n, "{{.Namespace}}", --context, "{{.Context}}"]
+      env: { KUBECTL_EXTRA: "{{.Group}}" }  # extra environment (templates too)
+      mutating: false             # default true: read-only / Protected rules apply
+      confirm: false              # default false: ask before running
+      output: dock                # dock (default) | toast
+      timeout: 1m                 # 1s…1h, default 5m
+  ```
+  - An entry with `command` and a built-in id replaces that preset (it is then no longer `builtin`).
+  - Validation: unknown fields, a bad id, a duplicate id, a missing command or kinds, a bad key, output or timeout, and a template that fails on sample values (an unknown variable or bad syntax) all make the file invalid. So do two user commands with the same key on a common kind (`*` overlaps every kind). When a user command and a built-in one share a key on a common kind, the built-in one loses its key: it stays in the menu, runnable with `↵`.
+  - An invalid file keeps the last valid set and reports the error in `WatchCommandsResponse.error`, like layouts.yaml.
+- **Templates**: Go `text/template` with `missingkey=error`, each argument and env value rendered on its own. The variables are:
+  - `Name`, `Namespace`, `Context`, `Kind`, `Group`;
+  - `Version` and `Resource`, from `Manager.ResolveKind`, best effort (empty `Resource` if discovery fails);
+  - `Kubeconfig`, the `--kubeconfig` file, absolute, or empty;
+  - `APIVersion`, as in manifests: `apps/v1`, or `v1` for core kinds;
+  - `FluxKind`, the last word of the flux CLI noun: `kustomization`, `helmrelease`, `git`, `helm`, `oci`, `bucket`, `chart`, `repository` or `update`, and empty for other kinds.
+
+  An argument that renders to an empty string is left out, so `"{{if .Namespace}}--namespace={{.Namespace}}{{end}}"` disappears for cluster-scoped kinds. A literal `""` still passes an empty argument.
+- **Built-in presets**:
+  - `flux-{reconcile,suspend,resume}`: `flux <verb> {{.FluxKind}} {{.Name}} -n {{.Namespace}} --context {{.Context}}`, plus `--with-source` for reconcile. They apply to Kustomization and HelmRelease.
+  - `-source` variants: `flux <verb> source {{.FluxKind}} …`, for GitRepository, HelmRepository, OCIRepository, Bucket and HelmChart.
+  - `-image` variants: `flux <verb> image {{.FluxKind}} …`, for ImageRepository and ImageUpdateAutomation.
+  - Keys `r` / `s` / `u`; all are mutating, with output in the dock.
+  - Read-only (`mutating: false`):
+    - `flux-tree`: `flux tree kustomization …`, on Kustomizations, key `t`;
+    - `flux-events`: `flux events --for {{.Kind}}/{{.Name}} …`, on every Flux kind, key `e`;
+    - `flux-logs`: `flux logs --kind … --name …`, on every Flux kind, key `l`;
+    - `flux-trace`: `flux trace {{.Name}} --kind … --api-version {{.APIVersion}} [--namespace=…]`, on every kind (`*`), key `m`.
+  - On HelmReleases, both mutating: `flux-reconcile-force` (`--force`, key `f`) and `flux-reconcile-reset` (`--reset`, flux 2.3+, key `x`).
+- **WatchCommands** sends the list, then sends it again on every change of commands.yaml (`config.TopicCommands`). Each `Command` carries:
+  - `available` and `unavailable_reason`, from `exec.LookPath` (injectable through `Options.LookPath`);
+  - `builtin`;
+  - `kinds` as KindRefs (empty = every kind);
+  - `path`, the absolute path of commands.yaml.
+- **RunCommand** `{ref, command_id, confirm_name}` checks, in order:
+  - `ref` needs a context, a kind and a name (else `InvalidArgument`);
+  - the command id must exist (else `InvalidArgument`);
+  - the command must apply to the kind (else `InvalidArgument`);
+  - a mutating command goes through `checkProtection`: read-only → `PermissionDenied`, Protected → `confirm_name` must be the name, else `FailedPrecondition`;
+  - the program must be found (else `FailedPrecondition`);
+  - the templates must render (else `InvalidArgument`).
+
+  It then streams `started{argv}`, then `output{text, stderr}` chunks, then one `exit{code, error, duration_ms}`.
+  - Process:
+    - `exec.CommandContext` with the resolved path, no shell, and stdin `/dev/null`;
+    - the working directory is the home directory;
+    - the environment is the Backend's own, plus `KUBECONFIG=<--kubeconfig>` when one was given, plus the rendered `env`;
+    - the process runs in its own process group.
+  - Output: stdout and stderr are copied as they come, in chunks of at most 8 KiB, without splitting a UTF-8 sequence; invalid bytes become U+FFFD. At most 4 MiB is streamed per run, then a `… output truncated` notice; the program keeps running and its further output is drained.
+  - Ending:
+    - On the timeout, or when the call is cancelled (the client closed the stream), the process group gets SIGTERM, and the process gets SIGKILL 5s later (`WaitDelay`). `exit.error` is then `timed out after …` or `cancelled`.
+    - `code` is the exit code, or -1 when the program was killed or didn't start.
+  - Every run is logged: command id, Context, namespace, name, argv, pid, exit code and duration.
+  - Running commands don't count for idle shutdown by themselves: their stream is an open client stream (§3), and closing the browser cancels them.
+
+### 7.3 Node maintenance (`NodeService`, `proto/ketui/v1/nodes.proto`, `internal/server/nodes.go`)
+
+Done with `k8s.io/kubectl/pkg/drain` (kubectl's own code) on the Context's typed client. No binary is involved.
+
+- `ref` must be a core `Node` (else `InvalidArgument`); a missing Node → `NotFound`.
+- **Cordon** `{ref, unschedulable, confirm_name}`: `drain.CordonHelper` (a strategic merge patch of `spec.unschedulable`, falling back to an update). It returns `changed=false` when the Node already was in that state. Protection comes from the middleware.
+- **Drain** `{ref, confirm_name, delete_emptydir_data, force, grace_period_seconds, timeout_seconds}` → `stream RunCommandEvent`, the same events as `RunCommand`, so the Frontend shows it like a command:
+  - `started.argv` is the equivalent kubectl line: `drain <node> --ignore-daemonsets [--delete-emptydir-data] [--force] [--grace-period=N] --timeout=… --context=…`.
+  - The sequence is `drain.RunNodeDrain` with readable progress:
+    1. Cordon (`node/x cordoned`, or `already cordoned`).
+    2. `GetPodsForDeletion` with `IgnoreAllDaemonSets`. Its errors fail the drain before any eviction, with exit 1 and `cannot drain: …`, and the Node stays cordoned. Its warnings go to stderr.
+    3. `DeleteOrEvictPods`: Eviction API when the server supports it, else delete. 429s (PDB) are retried every 5s until the timeout. It then waits until each pod is gone and prints `pod/x evicted`.
+    4. `node/x drained`, exit 0.
+  - Options:
+    - grace period ≤ 0 means each pod's own;
+    - the timeout is 5 min by default, at most 1 h;
+    - cancelling the call cancels the helper's context, so evictions already sent stay and the Node stays cordoned.
+  - The helper's writers are called from several goroutines; a mutex-protected writer feeds one channel that the handler sends from.
+- The Frontend (`features/nodes`, `features/actions`):
+  - Action `cordon` (`u`): from the Summary's `NodeDetail.unschedulable`, `u` cordons or uncordons. There is no dialog except `askConfirmName` in a Protected Context; the toast's Undo reuses the confirm name.
+  - Action `drain` (`Shift+D`) opens the `drain` dialog.
+  - In bulk, `cordon` / `uncordon` are `BulkMutation`s in the bulk dialog, and `drain` runs `executeDrain` with `limiter(1)` (one Node at a time).
+  - Drains use `startStreamRun` (`store/commands.ts`) and the `command` dock pane with `commandId: 'native:drain'`; that pane's `r` reopens the dialog.
+- The mock (`web/src/api/mock/nodes.ts`) flips `unschedulable` (its scheduler already skips such Nodes). A mock drain cordons, refuses pods without an owner unless `force`, skips DaemonSet pods, and deletes the rest at once, so their controllers recreate them on other Nodes.
+
+The mock (`web/src/api/mock/commands.ts`) lists the Flux presets plus two example user commands (`kubectl-events`, and `stern`, which is unavailable). On the mock Flux Kustomizations (namespace `flux-system`) it prints what `flux` would and really suspends and resumes them.
 
 The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; its pods declare no ports, so it derives them from the Services selecting them (else `http 8080`), and it adds fake traffic. Nothing listens locally in the mock.
 
@@ -404,6 +506,20 @@ web/src/
 - One `WatchPortForwards` stream (every Context), shared by the badge and the list, kept 20s after its last user, reconnecting with backoff (`store.ts`).
 - The list is the Primary Pane content of a Tab through the pseudo-kind `{group: "ketui.dev", kind: "PortForwards"}` (`PORTFORWARDS`), like the Problems view (saved, in the drill-in history). `TabView` renders `PortForwardsPane` instead of the Layout (no Layout, no Linked Panes; `Ctrl+L` says so). Its Selection uses `features/table/selection` keyed by port-forward id, pruned as sessions disappear.
 - The dialog's suggested local port skips the local ports of running port-forwards.
+
+### 8.3.4 Custom commands (`features/commands`, `store/commands.ts`, user-specs US-7.8)
+- **The list**: `commandsLoop` in the Backend monitor keeps a `WatchCommands` stream in `useCommands`. A distinct `error` shows one toast.
+- **Which commands are offered**: `commandsFor(kind, readOnly)` returns the commands that apply to the kind. It leaves out mutating commands in read-only Contexts, and built-in commands whose program is missing.
+- **The `.` key**: in `ResourcePane` (cursor row, or the Selection) and `ProblemsPane`, `.` opens the overlay `{type: 'run-menu', targets}` (`RunMenu`, modal scope `overlay:run-menu`). The command keys and `↵` / `↑↓` / `j k` are bound in that scope.
+- **Command line preview**: `previewArgv` renders the simple variables on the client: name, namespace, Context, kind and group, `FluxKind`, and `Version` / `Resource` from the Context's kinds. Others (`Kubeconfig`) stay as written. The Backend's rendering is authoritative: `started.argv`.
+- **`requestRun`**:
+  1. Refuses read-only Contexts and missing programs, and skips targets the command doesn't apply to.
+  2. Opens the `run-command` dialog (command line preview; the name, or the `<label lowercased> N` phrase, in a Protected Context) when `confirm` is set, or when a mutating command runs in a Protected Context.
+  3. `executeRun` starts one run per target. With several targets, a `limiter(4)` holds the extra runs in state `queued`. Each run carries its own `confirm_name`, like bulk mutations.
+- **Runs**: `useCommandRuns` holds one `CommandRun` per run: argv, output chunks (consecutive chunks of the same stream merged, the last 1M characters kept), and state `queued` / `running` / `ok` / `failed` / `cancelled`, with the code and duration. `cancelRun` aborts the stream.
+- **The dock pane**: output `dock` opens a dock pane `{type: 'command', target, opts: {runs, label, commandId, refs}}`. A re-run of the same command on the same resources reuses that pane.
+- **Cleanup**: `startRunsGc` (started with the state saver) cancels and forgets the dock runs that no dock pane references any more. Dock panes aren't persisted, so a reload drops them.
+- **Toasts**: one per run (success with the last output line; failure with the exit code, error or last line), or `showBulkToast` for several.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts

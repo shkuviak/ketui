@@ -2,21 +2,37 @@ import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { hasLogs, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
+import { hasLogs, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { refFromSel, selFromSummary } from './navigate'
 import { startShell } from '@/features/terminal/preflight'
-import { bulkConfirmName, ensureWritable, protectionOf } from './protection'
+import { askConfirmName, bulkConfirmName, ensureWritable, protectionOf } from './protection'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
 import { runBulk, type BulkItemState, type BulkResult } from './bulk'
 import { showBulkToast } from './bulkToast'
 import { beginPortForward, canPortForward } from '@/features/portforward/portforward'
 import type { BulkMutation, BulkTarget } from '@/store/ui'
 
-export type ActionId = 'yaml' | 'describe' | 'edit' | 'logs' | 'shell' | 'shell-choose' | 'scale' | 'restart' | 'port-forward' | 'delete' | 'graph' | 'copy-name' | 'copy-ref'
+export type ActionId =
+  | 'yaml'
+  | 'decode'
+  | 'describe'
+  | 'edit'
+  | 'logs'
+  | 'shell'
+  | 'shell-choose'
+  | 'scale'
+  | 'restart'
+  | 'port-forward'
+  | 'cordon'
+  | 'drain'
+  | 'delete'
+  | 'graph'
+  | 'copy-name'
+  | 'copy-ref'
 
 export interface ActionDef {
   id: ActionId
@@ -32,6 +48,7 @@ const all = () => true
 /** Per-kind actions (user-specs §7). Key `s` is Shell on pods and Scale on scalable kinds. */
 export const ACTIONS: ActionDef[] = [
   { id: 'yaml', keys: ['y'], label: 'View YAML', mutating: false, applies: all },
+  { id: 'decode', keys: ['x'], label: 'View decoded Secret', mutating: false, applies: isSecret },
   { id: 'describe', keys: ['d'], label: 'Describe', mutating: false, applies: all },
   { id: 'edit', keys: ['e'], label: 'Edit YAML', mutating: true, applies: all },
   { id: 'logs', keys: ['l'], label: 'Logs', mutating: false, applies: hasLogs },
@@ -41,6 +58,9 @@ export const ACTIONS: ActionDef[] = [
   { id: 'restart', keys: ['r'], label: 'Rollout restart', mutating: true, applies: isRestartable },
   // Exec-like: refused in read-only Contexts, type-the-name in Protected ones (user-specs §17).
   { id: 'port-forward', keys: ['F'], label: 'Port-forward', mutating: true, applies: canPortForward },
+  // Nodes (user-specs §7.9): `u` cordons a schedulable Node and uncordons a cordoned one.
+  { id: 'cordon', keys: ['u'], label: 'Cordon / uncordon', mutating: true, applies: isNode },
+  { id: 'drain', keys: ['D'], label: 'Drain', mutating: true, applies: isNode },
   { id: 'delete', keys: ['ctrl+d'], label: 'Delete', mutating: true, applies: all },
   { id: 'graph', keys: ['g'], label: 'Toggle Graph', mutating: false, applies: all },
   { id: 'copy-name', keys: ['c'], label: 'Copy name', mutating: false, applies: all },
@@ -62,6 +82,9 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
   const def = ACTIONS.find((a) => a.id === id)
   if (def?.mutating && !ensureWritable(tab.context)) return
   switch (id) {
+    case 'decode':
+      openDock(tab, 'yaml', target, { decode: true })
+      return
     case 'yaml':
     case 'describe':
     case 'edit':
@@ -97,6 +120,14 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
     case 'port-forward':
       void beginPortForward(tab, target)
       return
+    case 'cordon': {
+      const cordoned = summary.detail.case === 'node' && summary.detail.value.unschedulable
+      void requestCordon(tab.id, tab.context, target, !cordoned)
+      return
+    }
+    case 'drain':
+      ui.dialog({ type: 'drain', tabId: tab.id, context: tab.context, targets: [target] })
+      return
     case 'delete':
       ui.dialog({ type: 'delete', tabId: tab.id, context: tab.context, target })
       return
@@ -112,6 +143,31 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary) {
 }
 
 // ---------- mutations (called from dialogs once confirmed) ----------
+
+/**
+ * Cordon / uncordon one Node (US-7.9): no dialog (it's undone with the same key), except the
+ * type-the-name confirmation in a Protected Context. The toast offers Undo.
+ */
+export async function requestCordon(tabId: string, context: string, target: SelRef, cordon: boolean) {
+  const verb = cordon ? 'cordon' : 'uncordon'
+  const confirmName = await askConfirmName(tabId, context, target, verb)
+  if (confirmName === null) return
+  await doCordon(context, target, cordon, confirmName)
+}
+
+export async function doCordon(context: string, target: SelRef, cordon: boolean, confirmName: string) {
+  try {
+    const res = await api().nodes.cordon({ ref: refFromSel(context, target), unschedulable: cordon, confirmName })
+    const what = `${cordon ? 'Cordoned' : 'Uncordoned'} ${target.name}`
+    const description = !res.changed ? `It already was ${cordon ? 'unschedulable' : 'schedulable'}.` : cordon ? 'No new pods are scheduled on it.' : 'Pods can be scheduled on it again.'
+    // Undo needs no new confirmation in a Protected Context: it reuses the name just typed.
+    toast.success(what, { description, action: res.changed ? { label: 'Undo', onClick: () => void doCordon(context, target, !cordon, confirmName) } : undefined })
+    return true
+  } catch (e) {
+    toast.error(`${cordon ? 'Cordon' : 'Uncordon'} ${target.name} failed`, { description: errorMessage(e) })
+    return false
+  }
+}
 
 function label(t: SelRef) {
   return `${t.kind.kind.toLowerCase()}/${t.name}`
@@ -156,7 +212,7 @@ export async function doRestart(context: string, target: SelRef, confirmName: st
  * Actions that apply to every marked row. The others (y, e, d, g, Shell) stay
  * single-target and use the cursor row.
  */
-export const BULK_ACTION_IDS: ReadonlySet<ActionId> = new Set<ActionId>(['delete', 'restart', 'scale', 'logs', 'copy-name', 'copy-ref'])
+export const BULK_ACTION_IDS: ReadonlySet<ActionId> = new Set<ActionId>(['delete', 'restart', 'scale', 'cordon', 'drain', 'logs', 'copy-name', 'copy-ref'])
 
 /** Bulk actions offered for a Selection: an action is offered when it applies to at least one marked row. */
 export function bulkActionsFor(kinds: KindId[], readOnly: boolean): ActionDef[] {
@@ -195,6 +251,24 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
       ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: id, targets, skipped: no })
       return
     }
+    case 'cordon':
+    case 'drain': {
+      const { yes, no } = split(isNode)
+      if (!yes.length) {
+        toast.warning(`Nothing to ${id}`, { description: 'Only Nodes can be cordoned or drained.' })
+        return
+      }
+      const nodes = yes.map(selFromSummary)
+      if (id === 'drain') {
+        if (no.length) toast(`Skipped ${plural(no.length, 'resource')} that aren't Nodes`)
+        ui.dialog({ type: 'drain', tabId: tab.id, context: tab.context, targets: nodes })
+        return
+      }
+      // Cordon them all, unless they all are cordoned already: then uncordon them.
+      const allCordoned = yes.every((s) => s.detail.case === 'node' && s.detail.value.unschedulable)
+      ui.dialog({ type: 'bulk', tabId: tab.id, context: tab.context, action: allCordoned ? 'uncordon' : 'cordon', targets: nodes.map((sel) => ({ sel })), skipped: no })
+      return
+    }
     case 'logs': {
       const { yes, no } = split(hasLogs)
       if (!yes.length) {
@@ -223,7 +297,7 @@ export function runBulkAction(id: ActionId, tab: Tab, items: Summary[]) {
   }
 }
 
-const DONE: Record<BulkMutation, string> = { delete: 'Deleted', restart: 'Restarted', scale: 'Scaled' }
+const DONE: Record<BulkMutation, string> = { delete: 'Deleted', restart: 'Restarted', scale: 'Scaled', cordon: 'Cordoned', uncordon: 'Uncordoned' }
 
 /**
  * Executes a confirmed bulk mutation, ≤ 4 requests at a time. In a Protected
@@ -246,11 +320,13 @@ export async function executeBulk(
       const confirmName = bulkConfirmName(p, sel.name)
       if (action === 'delete') return resources.delete({ ref, confirmName })
       if (action === 'restart') return resources.restart({ ref, confirmName })
+      if (action === 'cordon' || action === 'uncordon') return api().nodes.cordon({ ref, unschedulable: action === 'cordon', confirmName })
       return resources.scale({ ref, replicas: opts.replicas ?? 0, confirmName })
     },
     { onItem: opts.onItem },
   )
-  const extra = opts.skipped ? `${plural(opts.skipped, 'resource')} skipped (not ${action === 'restart' ? 'restartable' : 'scalable'}).` : undefined
+  const not = action === 'restart' ? 'restartable' : action === 'scale' ? 'scalable' : 'Nodes'
+  const extra = opts.skipped ? `${plural(opts.skipped, 'resource')} skipped (not ${not}).` : undefined
   showBulkToast(DONE[action], results, { extra, suffix: action === 'scale' ? ` to ${plural(opts.replicas ?? 0, 'replica')}` : '' })
   return results
 }

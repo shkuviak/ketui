@@ -227,12 +227,14 @@ type harness struct {
 }
 
 type harnessOpts struct {
-	configYAML string
-	dev        bool
-	objs       []runtime.Object
-	exec       ExecutorFactory
-	static     map[string]string
-	pfDialer   PFDialer
+	configYAML   string
+	commandsYAML string
+	kubeconfig   string
+	dev          bool
+	objs         []runtime.Object
+	exec         ExecutorFactory
+	static       map[string]string
+	pfDialer     PFDialer
 }
 
 func newHarness(t *testing.T, o harnessOpts) *harness {
@@ -240,6 +242,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	dir := t.TempDir()
 	if o.configYAML != "" {
 		writeTestFile(t, dir+"/"+config.ConfigFile, o.configYAML)
+	}
+	if o.commandsYAML != "" {
+		writeTestFile(t, dir+"/"+config.CommandsFile, o.commandsYAML)
 	}
 	cfg, err := config.Open(dir, nil, config.WithRelations(kube.RelationNames()))
 	if err != nil {
@@ -264,6 +269,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Version:     "1.2.3",
 		Protocol:    1,
 		NewExecutor: o.exec,
+		Kubeconfig:  o.kubeconfig,
 
 		PortForwardDialer:  o.pfDialer,
 		PortForwardBackoff: 10 * time.Millisecond,

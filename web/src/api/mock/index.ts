@@ -28,6 +28,10 @@ import { searchWorld } from "./search";
 import { watchProblems } from "./problems";
 import { portForwardService } from "./portforward";
 import { PortForwardService } from "../../gen/ketui/v1/portforward_pb";
+import { CommandService } from "../../gen/ketui/v1/commands_pb";
+import { commandService } from "./commands";
+import { NodeService } from "../../gen/ketui/v1/nodes_pb";
+import { nodeService } from "./nodes";
 import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
@@ -642,6 +646,23 @@ export function createMockTransport(): Transport {
       PortForwardService,
       portForwardService({
         ctx: getCtx,
+        world: (name) => world(getCtx(name)),
+        findRef,
+        checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
+      }),
+    );
+
+    service(
+      NodeService,
+      nodeService({
+        world: (name) => world(getCtx(name)),
+        checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
+      }),
+    );
+
+    service(
+      CommandService,
+      commandService({
         world: (name) => world(getCtx(name)),
         findRef,
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),

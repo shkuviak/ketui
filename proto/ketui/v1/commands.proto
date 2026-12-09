@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= Custom commands =================
+//
+// Local programs (the `flux` CLI, a script…) run by the Backend on a selected resource. They are
+// defined only on disk (built-in presets + ~/.config/ketui/commands.yaml): the Frontend sends a
+// command id and a resource, never a command line. No shell is involved: each argument is a
+// template rendered on its own. See specs/technical-specs.md §7.2 and GLOSSARY: Command.
+
+service CommandService {
+  // The full set at once, then again each time commands.yaml changes.
+  rpc WatchCommands(WatchCommandsRequest) returns (stream WatchCommandsResponse);
+
+  // Runs a command on one resource and streams its output, then one exit event. Unknown command
+  // or kind it doesn't apply to → InvalidArgument; program not found → FailedPrecondition.
+  // A mutating command follows the Protected-Context rules (read-only → PermissionDenied;
+  // Protected → `confirm_name` must equal the resource's name, FailedPrecondition).
+  // Cancelling the call stops the program (SIGTERM, then SIGKILL after 5s).
+  rpc RunCommand(RunCommandRequest) returns (stream RunCommandEvent);
+}
+
+// One command as the Frontend sees it.
+message Command {
+  string id = 1;
+  string label = 2;
+  string key = 3;                // one character, its key in the run menu ("" = none)
+  repeated KindRef kinds = 4;    // kinds it applies to (group + kind, version empty); empty = every kind
+  string command = 5;            // the program
+  repeated string args = 6;      // argument templates, for display
+  bool mutating = 7;             // hidden in read-only Contexts; type-the-name in Protected ones
+  bool confirm = 8;              // ask before running
+  string output = 9;             // "dock" | "toast"
+  int32 timeout_seconds = 10;
+  bool builtin = 11;             // a built-in preset (not from commands.yaml)
+  bool available = 12;           // the program was found
+  string unavailable_reason = 13;
+  string description = 14;
+}
+
+message WatchCommandsRequest {}
+
+message WatchCommandsResponse {
+  repeated Command commands = 1;
+  string error = 2; // why commands.yaml is invalid ("" = valid); the last valid set is kept
+  string path = 3;  // absolute path of commands.yaml
+}
+
+message RunCommandRequest {
+  ResourceRef ref = 1;
+  string command_id = 2;
+  string confirm_name = 3;
+}
+
+message RunCommandEvent {
+  oneof event {
+    CommandStarted started = 1;
+    CommandOutput output = 2;
+    CommandExit exit = 3;
+  }
+}
+
+message CommandStarted {
+  repeated string argv = 1; // the program and its rendered arguments
+}
+
+message CommandOutput {
+  string text = 1;   // a chunk of output (UTF-8, may end mid-line)
+  bool stderr = 2;
+}
+
+message CommandExit {
+  int32 code = 1;        // exit code; -1 when killed or not started
+  string error = 2;      // "timed out after 1m0s", "cancelled", start errors…; "" on a normal exit
+  int64 duration_ms = 3;
+}

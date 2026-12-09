@@ -18,6 +18,7 @@ import { SelectionBar } from '@/features/table/SelectionBar'
 import { toKindId } from '@/lib/k8s'
 import { selFromSummary } from '@/features/actions/navigate'
 import { useProtection } from '@/features/actions/protection'
+import { commandsForAny, useCommands } from '@/store/commands'
 import { PaneHeader } from './PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
 
@@ -183,6 +184,14 @@ export function ResourcePane(p: ResourcePaneProps) {
     dispatchSelection(selKey, { type: 'extend', rows: ids(), from: rowId(rows[from]), to: rowId(rows[to]) })
     onSelect(selFromSummary(rows[to]))
   }
+  // Custom commands (US-7.8): `.` opens the run menu for the Selection, else the cursor row.
+  const allCommands = useCommands((s) => s.commands)
+  const runTargets = bulk ? markedItems.map(selFromSummary) : selectedRow ? [selFromSummary(selectedRow)] : []
+  const runnable = commandsForAny(
+    allCommands,
+    runTargets.map((t) => t.kind),
+    protection.readOnly,
+  )
   const bulkKeys = new Set(bulkDefs.flatMap((a) => a.keys))
   const singleDefs = bulk ? actionDefs.filter((a) => !BULK_ACTION_IDS.has(a.id) && !a.keys.some((k) => bulkKeys.has(k))) : actionDefs
 
@@ -270,6 +279,16 @@ export function ResourcePane(p: ResourcePaneProps) {
         },
       }),
     ),
+    {
+      keys: ['.'],
+      description: bulk ? `Run a command (${markedItems.length} selected)…` : 'Run a command…',
+      group: bulk ? 'Selection' : 'Actions',
+      hidden: !runnable.length,
+      handler: () => {
+        if (!runTargets.length) return false
+        ui.open({ type: 'run-menu', tabId: tab.id, context: tab.context, targets: runTargets })
+      },
+    },
     ...bulkDefs.map(
       (a): BindingSpec => ({
         keys: a.keys,

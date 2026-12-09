@@ -6,6 +6,7 @@ import { useActiveTab } from '@/store/tabs'
 import { shortKind } from '@/lib/k8s'
 import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { actionsFor } from '@/features/actions/actions'
+import { commandsFor, useCommands } from '@/store/commands'
 import { Kbd } from '@/components/ui/kbd'
 import { isMock } from '@/api/client'
 import { selectionKey, useMarkedCount } from '@/features/table/selection'
@@ -34,6 +35,7 @@ export function StatusBar() {
   const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab?.context))
   const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
   const st = usePaneStatus((s) => (tab ? s[tab.id] : undefined))
+  const commands = useCommands((s) => s.commands)
   const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
   if (!tab) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
   const prot = !!ctx?.protected
@@ -42,6 +44,7 @@ export function StatusBar() {
   if (ctx?.state === ConnectionState.AUTH_ERROR) s = statusText.auth
   const sel = tab.selection[tab.focus] ?? tab.selection.primary
   const acts = actionsFor(sel?.kind, !!ctx?.readOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
+  const runnable = commandsFor(commands, sel?.kind, !!ctx?.readOnly).length
   return (
     <div
       className={cn(
@@ -87,9 +90,15 @@ export function StatusBar() {
       )}
       <div className="flex-1" />
       <span className="hidden items-center gap-2.5 text-fg-subtle xl:flex">
+        {runnable > 0 && (
+          <span className="flex items-center gap-1" data-testid="run-hint">
+            <span className="mono text-fg-muted">.</span>
+            run ({runnable})
+          </span>
+        )}
         {acts.slice(0, 10).map((a) => (
           <span key={a.id} className="flex items-center gap-1">
-            <span className="mono text-fg-muted">{a.keys[0] === 'ctrl+d' ? '^D' : a.keys[0] === 'F' ? '⇧F' : a.keys[0]}</span>
+            <span className="mono text-fg-muted">{a.keys[0] === 'ctrl+d' ? '^D' : a.keys[0] === 'F' ? '⇧F' : a.keys[0] === 'D' ? '⇧D' : a.keys[0]}</span>
             {a.label.toLowerCase().replace('view ', '').replace('rollout ', '')}
           </span>
         ))}

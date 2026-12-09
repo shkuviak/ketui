@@ -124,6 +124,8 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		Version:  Version,
 		Protocol: Protocol,
 		Logger:   log,
+		// Custom commands get the same kubeconfig as the engine (technical-specs §7.2).
+		Kubeconfig: absPath(kopts.Kubeconfig),
 	})
 	// Streams end when baseCtx is cancelled, so Shutdown doesn't wait for them.
 	baseCtx, cancelBase := context.WithCancel(context.Background())
@@ -220,4 +222,15 @@ func newToken() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// absPath makes a non-empty path absolute (custom commands run in the home directory).
+func absPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
 }

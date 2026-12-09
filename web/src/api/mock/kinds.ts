@@ -103,6 +103,10 @@ const DEFS: KindDef[] = [
     group: "cert-manager.io", version: "v1", kind: "CertificateRequest", resource: "certificaterequests", namespaced: true, shortNames: ["cr", "crs"], core: false,
     columns: [["approved", "Approved", S, 0], ["ready", "Ready", S, 0], ["issuer", "Issuer", S, 1], AGE],
   },
+  {
+    group: "kustomize.toolkit.fluxcd.io", version: "v1", kind: "Kustomization", resource: "kustomizations", namespaced: true, shortNames: ["ks"], core: false,
+    columns: [["ready", "Ready", S, 0], ["suspended", "Suspended", S, 0], ["status", "Status", S, 1], AGE],
+  },
 ];
 
 const READ_VERBS = ["get", "list", "watch"];
