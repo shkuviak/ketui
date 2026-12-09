@@ -4,6 +4,7 @@ import { newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
 import type { JsonValue } from '@bufbuild/protobuf'
 import { treeFromJson, treeToJson } from '@/features/layout/tree'
+import { MAX_VISITS, useVisits, type Visit } from './visits'
 
 /** ui_state_json, version 1 (before customisable Layouts). Only read, for migration. */
 export interface UiStateV1 {
@@ -38,9 +39,11 @@ export interface UiStateV2 {
     drafts?: Record<string, { preset: string; root: JsonValue }>
   }>
   theme?: Theme
+  /** Page history, most recent first (US-5.9). Optional: older saves have none. */
+  visits?: Visit[]
 }
 
-export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme): string {
+export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme, visits: Visit[] = []): string {
   const s: UiStateV2 = {
     v: 2,
     activeTab: activeId ?? '',
@@ -58,6 +61,7 @@ export function serializeState(tabs: Tab[], activeId: string | null, theme: Them
       }
     }),
     theme,
+    ...(visits.length ? { visits } : {}),
   }
   return JSON.stringify(s)
 }
@@ -96,8 +100,31 @@ export function migrateV1(s: UiStateV1): UiStateV2 {
   }
 }
 
+function isSel(v: unknown): v is NonNullable<Visit['selected']> {
+  return isRecord(v) && typeof v.uid === 'string' && typeof v.name === 'string' && typeof v.namespace === 'string' && isKind(v.kind)
+}
+
+/** Keeps the well-formed saved visits. */
+export function parseVisits(v: unknown): Visit[] {
+  if (!Array.isArray(v)) return []
+  const out: Visit[] = []
+  for (const e of v) {
+    if (!isRecord(e) || typeof e.context !== 'string' || !isKind(e.kind) || !Array.isArray(e.namespaces)) continue
+    out.push({
+      context: e.context,
+      kind: e.kind,
+      namespaces: e.namespaces.filter((n): n is string => typeof n === 'string'),
+      ...(typeof e.filter === 'string' ? { filter: e.filter } : {}),
+      ...(isSel(e.selected) ? { selected: e.selected } : {}),
+      at: typeof e.at === 'number' ? e.at : 0,
+    })
+    if (out.length >= MAX_VISITS) break
+  }
+  return out
+}
+
 /** Parses ui_state_json (v2, or v1 migrated); returns null for empty/unknown/corrupt input. */
-export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme } | null {
+export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[] } | null {
   if (!json) return null
   let raw: unknown
   try {
@@ -130,7 +157,7 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
     tabs.push(tab)
   }
   const theme = s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : undefined
-  return { tabs, activeId: s.activeTab || null, theme }
+  return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits) }
 }
 
 export async function loadState(): Promise<ReturnType<typeof parseState>> {
@@ -149,7 +176,7 @@ export function startStateSaver(): () => void {
   const flush = () => {
     const s = useTabs.getState()
     if (!s.hydrated) return
-    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme)
+    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits)
     if (json === last) return
     last = json
     api()
@@ -163,6 +190,7 @@ export function startStateSaver(): () => void {
     timer = setTimeout(flush, 1000)
   }
   const u1 = useTabs.subscribe(schedule)
+  const u3 = useVisits.subscribe(schedule)
   const u2 = useUi.subscribe((s, p) => {
     if (s.theme !== p.theme) schedule()
   })
@@ -174,6 +202,7 @@ export function startStateSaver(): () => void {
   return () => {
     u1()
     u2()
+    u3()
     window.removeEventListener('pagehide', onHide)
     clearTimeout(timer)
   }

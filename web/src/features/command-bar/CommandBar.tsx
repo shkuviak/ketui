@@ -196,7 +196,8 @@ export function CommandBar() {
       cmd('theme-dark', 'Theme: dark', () => ui.setTheme('dark'), ['theme dark'], undefined, parsed.type === 'theme' && parsed.theme === 'dark' ? 5000 : 0),
       cmd('theme-light', 'Theme: light', () => ui.setTheme('light'), ['theme light'], undefined, parsed.type === 'theme' && parsed.theme === 'light' ? 5000 : 0),
       cmd('theme-system', 'Theme: follow system', () => ui.setTheme('system'), ['theme system'], undefined, parsed.type === 'theme' && parsed.theme === 'system' ? 5000 : 0),
-      cmd('back', 'Back', () => tabActions.back(tab.id), ['back', 'history'], 'Esc'),
+      cmd('back', 'Back', () => tabActions.back(tab.id), ['back'], 'Esc'),
+      cmd('history', 'Page history: search and reopen a page', () => ui.open({ type: 'history' }), ['history', 'recent pages', 'visited'], 'H', /^(history|hist)$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
       cmd('problems', 'Problems: what is broken right now', () => openProblems(tab.id), ['problems', 'issues', 'errors', 'broken', 'health'], '!', /^problems?$/i.test(query.trim().replace(/^:/, '')) ? 5000 : 0),
       cmd(
         'portforwards',

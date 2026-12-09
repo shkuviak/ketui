@@ -7,6 +7,7 @@ export type Theme = 'light' | 'dark' | 'system'
 export type Overlay =
   | { type: 'command'; initial?: string }
   | { type: 'help' }
+  | { type: 'history' }
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }
   | { type: 'sort'; columns: Array<{ id: string; title: string }>; current?: SortSpec; onPick: (s: SortSpec) => void }
