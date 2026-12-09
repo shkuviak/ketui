@@ -23,7 +23,15 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test ./...
+      - name: go test
+        shell: bash
+        # Failures are repeated as annotations, readable without access to the logs.
+        run: |
+          go test ./... 2>&1 | tee go-test.log; status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            grep -E -- '--- FAIL|^FAIL|_test\.go:[0-9]+|panic:' go-test.log | head -40 | sed 's/^/::error::/'
+          fi
+          exit "$status"
 
   tauri:
     name: tauri build (${{ matrix.os }})
@@ -63,10 +71,20 @@ jobs:
           triple=$(rustc -vV | sed -n 's/^host: //p')
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
           touch "binaries/ketui-$triple$ext"
-          cargo test
+          cargo test 2>&1 | tee cargo-test.log; status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            grep -E -A6 '^error|FAILED|panicked' cargo-test.log | head -60 | tr '\n' '\r' | sed 's/\r/%0A/g; s/^/::error::/'; echo
+          fi
+          exit "$status"
       - name: tauri build
-        run: pnpm tauri build
         working-directory: desktop
+        shell: bash
+        run: |
+          pnpm tauri build 2>&1 | tee tauri-build.log; status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            grep -E -A6 '^error|Error|failed' tauri-build.log | head -60 | tr '\n' '\r' | sed 's/\r/%0A/g; s/^/::error::/'; echo
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@v4
         with:
           name: ketui-desktop-${{ runner.os }}

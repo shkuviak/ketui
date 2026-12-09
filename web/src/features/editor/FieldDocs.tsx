@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronRight, Copy, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { explain, explainPath, parseSchema, summary, yamlPathAt, type FieldPath } from './fieldDocs'
+import { explain, explainPath, parseSchema, summary, yamlPathAt, type FieldPath } from './schemaDocs'
 import type { monaco } from './monaco'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'

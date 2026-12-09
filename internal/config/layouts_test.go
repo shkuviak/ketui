@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -547,7 +548,7 @@ func TestSaveKeepsUnknownKeys(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", w, data)
 		}
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, LayoutsFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, LayoutsFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("perm %v", fi.Mode().Perm())
 	}
 	s2 := openTest(t, dir)
