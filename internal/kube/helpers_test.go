@@ -144,6 +144,8 @@ func discoveryResources() []*metav1.APIResourceList {
 		add(b.gvr.GroupVersion(), metav1.APIResource{Name: b.gvr.Resource, Kind: b.kind, Namespaced: b.namespaced, ShortNames: b.short, Verbs: verbs})
 	}
 	add(gvrPods.GroupVersion(), metav1.APIResource{Name: "pods/log", Kind: "Pod", Namespaced: true, Verbs: metav1.Verbs{"get"}})
+	add(gvrDeployments.GroupVersion(), metav1.APIResource{Name: "deployments/scale", Kind: "Scale", Group: "autoscaling", Version: "v1", Namespaced: true, Verbs: metav1.Verbs{"get", "patch", "update"}})
+	add(gvrWidgets.GroupVersion(), metav1.APIResource{Name: "widgets/scale", Kind: "Scale", Group: "autoscaling", Version: "v1", Namespaced: true, Verbs: metav1.Verbs{"get", "patch", "update"}})
 	add(gvrWidgets.GroupVersion(), metav1.APIResource{Name: "widgets", Kind: "Widget", Namespaced: true, ShortNames: []string{"wd"}, Verbs: verbs})
 	for gvr, k := range extraCustomKinds {
 		add(gvr.GroupVersion(), metav1.APIResource{Name: gvr.Resource, Kind: k, Namespaced: true, Verbs: verbs})

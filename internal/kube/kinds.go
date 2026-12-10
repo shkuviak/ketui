@@ -99,7 +99,8 @@ func builtinKindInfo(b builtin) *kindInfo {
 		kind: &ketuiv1.Kind{
 			Group: b.gvr.Group, Version: b.gvr.Version, Kind: b.kind, Resource: b.gvr.Resource,
 			Namespaced: b.namespaced, ShortNames: b.short, Verbs: allVerbs, Core: b.core,
-			Columns: columnsFor(gvk.GroupKind(), nil),
+			Columns:      columnsFor(gvk.GroupKind(), nil),
+			Capabilities: capabilitiesOf(gvk.GroupKind(), builtinSubresources[gvk.GroupKind()]),
 		},
 	}
 }
@@ -147,6 +148,7 @@ func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
 		return nil, err
 	}
 	crdCols := listCRDColumns(ctx, cl)
+	subresources := listSubresources(cl.pub.Discovery)
 	var out []*kindInfo
 	for _, l := range lists {
 		if l == nil {
@@ -177,7 +179,8 @@ func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
 			ki.kind = &ketuiv1.Kind{
 				Group: g, Version: v, Kind: r.Kind, Resource: r.Name, Namespaced: r.Namespaced,
 				ShortNames: r.ShortNames, Verbs: []string(r.Verbs), Core: coreGVRs[gvr],
-				Columns: columnsFor(gvk.GroupKind(), cols),
+				Columns:      columnsFor(gvk.GroupKind(), cols),
+				Capabilities: capabilitiesOf(gvk.GroupKind(), subresources[gvr.GroupResource()]),
 			}
 			out = append(out, ki)
 		}
@@ -189,6 +192,35 @@ func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
 		return out[i].gvk.Kind < out[j].gvk.Kind
 	})
 	return out, nil
+}
+
+// listSubresources maps each resource to its subresources ("deployments" → {"scale", "status"}).
+// ServerPreferredResources drops subresources, so they come from the full listing, which the
+// memory-cached discovery client has already fetched. Failed groups are skipped.
+func listSubresources(d discovery.DiscoveryInterface) map[schema.GroupResource]map[string]bool {
+	out := map[schema.GroupResource]map[string]bool{}
+	_, lists, _ := d.ServerGroupsAndResources()
+	for _, l := range lists {
+		if l == nil {
+			continue
+		}
+		gv, err := schema.ParseGroupVersion(l.GroupVersion)
+		if err != nil {
+			continue
+		}
+		for _, r := range l.APIResources {
+			res, sub, ok := strings.Cut(r.Name, "/")
+			if !ok {
+				continue
+			}
+			gr := schema.GroupResource{Group: gv.Group, Resource: res}
+			if out[gr] == nil {
+				out[gr] = map[string]bool{}
+			}
+			out[gr][sub] = true
+		}
+	}
+	return out
 }
 
 // listCRDColumns reads additionalPrinterColumns of every CRD version. Failures (e.g. RBAC) are
@@ -344,6 +376,7 @@ func cloneKind(k *ketuiv1.Kind) *ketuiv1.Kind {
 	return &ketuiv1.Kind{
 		Group: k.Group, Version: k.Version, Kind: k.Kind, Resource: k.Resource, Namespaced: k.Namespaced,
 		ShortNames: k.ShortNames, Verbs: k.Verbs, Core: k.Core, Columns: k.Columns,
+		Capabilities: k.Capabilities,
 	}
 }
 

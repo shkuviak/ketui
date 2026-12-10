@@ -40,6 +40,8 @@ export function StatusBar() {
   const commands = useCommands((s) => s.commands)
   const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
   const sel = tab ? (tab.selection[tab.focus] ?? tab.selection.primary) : undefined
+  // Re-render when the selected row's Context's kinds (and so its capabilities) arrive.
+  useCluster((s) => (sel ? s.kinds[sel.context] : undefined))
   // Actions apply in the selected resource's own Context.
   const selReadOnly = useProtection(sel?.context ?? tab?.context ?? '').readOnly
   if (!tab || !info) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
@@ -47,7 +49,7 @@ export function StatusBar() {
   let s = statusText[st?.status ?? 'connecting']
   if (info.state === ConnectionState.DEGRADED) s = statusText.reconnecting
   if (info.state === ConnectionState.AUTH_ERROR) s = statusText.auth
-  const acts = actionsFor(sel?.kind, selReadOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
+  const acts = actionsFor(sel, selReadOnly).filter((a) => a.id !== 'copy-ref' && a.id !== 'shell-choose')
   const runnable = commandsFor(commands, sel?.kind, selReadOnly).length
   return (
     <div

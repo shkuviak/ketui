@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { isPod, kindKey, sameKind, type KindId } from '@/lib/k8s'
+import { kindKey, sameKind, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import type { SelRef, Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
@@ -24,16 +24,6 @@ export function isPortForwards(k: { group: string; kind: string } | undefined): 
 /** Opens the port-forward list in a Tab (pushing history). */
 export function openPortForwards(tabId: string) {
   openPrimaryView(tabId, PORTFORWARDS)
-}
-
-const WORKLOADS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet'])
-
-/** Kinds `Shift+F` applies to: Pods, Services and workloads. */
-export function canPortForward(k: { group: string; kind: string } | undefined): boolean {
-  if (!k) return false
-  if (isPod(k)) return true
-  if (k.group === '' && k.kind === 'Service') return true
-  return k.group === 'apps' && WORKLOADS.has(k.kind)
 }
 
 /**

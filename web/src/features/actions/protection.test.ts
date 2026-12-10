@@ -4,6 +4,7 @@ import { ContextInfoSchema } from '@/gen/ketui/v1/services_pb'
 import { useCluster } from '@/store/cluster'
 import { useUi } from '@/store/ui'
 import { POD } from '@/lib/k8s'
+import { listKinds } from '@/api/mock/kinds'
 import { actionsFor } from './actions'
 import { askConfirmName, bulkConfirmationSatisfied, bulkConfirmName, bulkPhrase, confirmationSatisfied, confirmNameFor, protectionOf } from './protection'
 
@@ -16,6 +17,7 @@ beforeEach(() => {
       create(ContextInfoSchema, { name: 'prod-eu', protected: true }),
       create(ContextInfoSchema, { name: 'prod-us', protected: true, readOnly: true }),
     ],
+    kinds: { staging: listKinds(), 'prod-us': listKinds() },
   })
   useUi.setState({ dialog: null })
 })
@@ -39,7 +41,7 @@ describe('confirmation rules (US-7.2, US-12.2)', () => {
   it('read-only Context: never satisfied, mutating actions hidden', () => {
     const p = protectionOf('prod-us')
     expect(confirmationSatisfied(p, target.name, target.name)).toBe(false)
-    const ids = actionsFor(POD, true).map((a) => a.id)
+    const ids = actionsFor({ context: 'prod-us', kind: POD }, true).map((a) => a.id)
     expect(ids).toContain('yaml')
     expect(ids).toContain('logs')
     expect(ids).not.toContain('delete')
@@ -71,13 +73,13 @@ describe('confirmation rules (US-7.2, US-12.2)', () => {
 
 describe('actions per kind', () => {
   it('s is Shell on pods and Scale on deployments; r only on restartable kinds', () => {
-    const pod = actionsFor(POD, false)
+    const pod = actionsFor({ context: 'staging', kind: POD }, false)
     expect(pod.find((a) => a.keys.includes('s'))?.id).toBe('shell')
     expect(pod.find((a) => a.id === 'restart')).toBeUndefined()
-    const dep = actionsFor({ group: 'apps', kind: 'Deployment' }, false)
+    const dep = actionsFor({ context: 'staging', kind: { group: 'apps', version: 'v1', kind: 'Deployment' } }, false)
     expect(dep.find((a) => a.keys.includes('s'))?.id).toBe('scale')
     expect(dep.find((a) => a.id === 'restart')).toBeDefined()
-    expect(actionsFor({ group: '', kind: 'ConfigMap' }, false).find((a) => a.id === 'logs')).toBeUndefined()
+    expect(actionsFor({ context: 'staging', kind: { group: '', version: 'v1', kind: 'ConfigMap' } }, false).find((a) => a.id === 'logs')).toBeUndefined()
   })
 })
 

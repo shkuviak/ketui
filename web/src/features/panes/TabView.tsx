@@ -8,7 +8,7 @@ import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
-import { tabActions, type PaneId, type Tab } from '@/store/tabs'
+import { tabActions, tabContexts, type PaneId, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { Split } from '@/components/Split'
 import { Button } from '@/components/ui/button'
@@ -31,9 +31,11 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const contextsLoaded = useCluster((s) => s.contextsLoaded)
   const info = useTabContexts(tab)
 
+  // Every member of a fleet: rows' actions follow their own Context's kinds.
+  const contextList = tabContexts(tab).join('\n')
   useEffect(() => {
-    void loadKinds(tab.context)
-  }, [tab.context])
+    for (const c of contextList.split('\n')) void loadKinds(c)
+  }, [contextList])
 
   // A Primary view (Problems, Timeline, Port-forwards) replaces the Primary Pane's table (primaryViews.tsx).
   const view = primaryViewOf(tab.primary.kind)

@@ -19,6 +19,23 @@ message Kind {
   repeated string verbs = 7;       // "list", "watch", "delete", "patch", ...
   bool core = 8;                   // true for the eagerly watched core kinds
   repeated Column columns = 9;     // table columns for this kind (typed or from additionalPrinterColumns)
+  // What KETUI can do with objects of this kind. The Backend decides it once, from discovery and
+  // the kinds it knows; Frontends offer an action only when its capability is listed.
+  repeated Capability capabilities = 10;
+}
+
+enum Capability {
+  CAPABILITY_UNSPECIFIED = 0;
+  CAPABILITY_LOGS = 1;             // a Pod, or a kind that owns pods
+  CAPABILITY_EXEC = 2;             // shell into a container: Pods
+  CAPABILITY_DEBUG = 3;            // debug container: Pods and Nodes
+  CAPABILITY_SCALE = 4;            // has a scale subresource
+  CAPABILITY_RESTART = 5;          // rollout restart: Deployments, StatefulSets, DaemonSets
+  CAPABILITY_PORT_FORWARD = 6;     // Pods, Services, apps workloads
+  CAPABILITY_NODE_MAINTENANCE = 7; // cordon, uncordon, drain
+  CAPABILITY_CRONJOB = 8;          // run now, suspend, resume
+  CAPABILITY_OPEN_URL = 9;         // Ingress, HTTPRoute
+  CAPABILITY_DECODE = 10;          // Secret data shown decoded
 }
 
 message Column {

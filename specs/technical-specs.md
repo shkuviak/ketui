@@ -209,6 +209,7 @@ The contract is `internal/kube/contract.go`.
 - Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
 - Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter.
 - Discovery is cached in memory with a 10-minute TTL.
+- **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once its Contexts' kinds have arrived, so a row's actions are known as soon as it is shown.
 
 ### 6.2 Cache
 - There's one **dynamic informer** per (Context, GVR), watching all namespaces. The namespace scope is applied in memory.

@@ -3,7 +3,10 @@ package kube
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
@@ -41,6 +44,53 @@ func TestKindsFromDiscovery(t *testing.T) {
 	}
 	if byKind["apiextensions.k8s.io/CustomResourceDefinition"].Columns[0].Key != "age" {
 		t.Error("kinds without typed columns get age")
+	}
+}
+
+// Capabilities come from the kinds KETUI knows, plus scale wherever discovery lists a scale
+// subresource, custom resources included.
+func TestKindCapabilities(t *testing.T) {
+	e := newTestEnv(t, realClock{}, Options{})
+	kinds, err := e.m.Kinds(context.Background(), testCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps := map[string][]ketuiv1.Capability{}
+	for _, k := range kinds {
+		caps[k.Group+"/"+k.Kind] = k.Capabilities
+	}
+	has := func(kind string, c ketuiv1.Capability) bool {
+		for _, x := range caps[kind] {
+			if x == c {
+				return true
+			}
+		}
+		return false
+	}
+	cases := []struct {
+		kind string
+		cap  ketuiv1.Capability
+		want bool
+	}{
+		{"/Pod", ketuiv1.Capability_CAPABILITY_EXEC, true},
+		{"/Pod", ketuiv1.Capability_CAPABILITY_SCALE, false},
+		{"apps/Deployment", ketuiv1.Capability_CAPABILITY_SCALE, true},
+		{"apps/Deployment", ketuiv1.Capability_CAPABILITY_RESTART, true},
+		{"apps/DaemonSet", ketuiv1.Capability_CAPABILITY_SCALE, false},
+		{"example.com/Widget", ketuiv1.Capability_CAPABILITY_SCALE, true},
+		{"example.com/Widget", ketuiv1.Capability_CAPABILITY_RESTART, false},
+		{"/Node", ketuiv1.Capability_CAPABILITY_NODE_MAINTENANCE, true},
+		{"batch/CronJob", ketuiv1.Capability_CAPABILITY_CRONJOB, true},
+		{"networking.k8s.io/Ingress", ketuiv1.Capability_CAPABILITY_OPEN_URL, true},
+		{"/ConfigMap", ketuiv1.Capability_CAPABILITY_LOGS, false},
+	}
+	for _, c := range cases {
+		if got := has(c.kind, c.cap); got != c.want {
+			t.Errorf("%s has %v = %v, want %v", c.kind, c.cap, got, c.want)
+		}
+	}
+	if ki := builtinByGVK(schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "StatefulSet"}); !slices.Contains(ki.kind.Capabilities, ketuiv1.Capability_CAPABILITY_SCALE) {
+		t.Error("built-in StatefulSet must scale without discovery")
 	}
 }
 

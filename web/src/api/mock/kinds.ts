@@ -1,6 +1,7 @@
 // Kind definitions (discovery) for the mock cluster.
 import { create } from "@bufbuild/protobuf";
 import {
+  Capability,
   ColumnType,
   KindSchema,
   KindRefSchema,
@@ -148,10 +149,26 @@ export function resolveKind(ref: KindRef | undefined): KindDef | undefined {
   );
 }
 
+const C = Capability;
+/** What the Backend says each kind can do (internal/kube/capabilities.go: known kinds, plus scale from the scale subresource). */
+const CAPABILITIES: Record<string, Capability[]> = {
+  "/Pod": [C.LOGS, C.EXEC, C.DEBUG, C.PORT_FORWARD],
+  "/Node": [C.DEBUG, C.NODE_MAINTENANCE],
+  "/Secret": [C.DECODE],
+  "/Service": [C.PORT_FORWARD],
+  "apps/Deployment": [C.LOGS, C.RESTART, C.PORT_FORWARD, C.SCALE],
+  "apps/StatefulSet": [C.LOGS, C.RESTART, C.PORT_FORWARD, C.SCALE],
+  "apps/DaemonSet": [C.LOGS, C.RESTART, C.PORT_FORWARD],
+  "apps/ReplicaSet": [C.LOGS, C.PORT_FORWARD, C.SCALE],
+  "batch/Job": [C.LOGS],
+  "batch/CronJob": [C.LOGS, C.CRONJOB],
+  "networking.k8s.io/Ingress": [C.OPEN_URL],
+  "gateway.networking.k8s.io/HTTPRoute": [C.OPEN_URL],
+};
+
 export function listKinds(): Kind[] {
   return DEFS.map((d) => {
     const verbs = [...READ_VERBS, ...(d.kind === "Event" ? [] : WRITE_VERBS)];
-    if (["Deployment", "ReplicaSet", "StatefulSet"].includes(d.kind)) verbs.push("scale");
     return create(KindSchema, {
       group: d.group,
       version: d.version,
@@ -160,6 +177,7 @@ export function listKinds(): Kind[] {
       namespaced: d.namespaced,
       shortNames: d.shortNames,
       verbs,
+      capabilities: CAPABILITIES[`${d.group}/${d.kind}`] ?? [],
       core: d.core,
       columns: d.columns.map(([key, title, type, priority]) => ({ key, title, type, priority: priority ?? 0 })),
     });

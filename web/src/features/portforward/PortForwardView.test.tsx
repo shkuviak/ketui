@@ -4,9 +4,10 @@ import { setTransport } from '@/api/client'
 import { createMockTransport } from '@/api/mock'
 import { resetPortForwards } from '@/api/mock/portforward'
 import { tabActions, useTabs } from '@/store/tabs'
+import { useCluster } from '@/store/cluster'
 import { useUi } from '@/store/ui'
 import App from '@/app/App'
-import { canPortForward, isPortForwards, suggestLocalPort } from './portforward'
+import { isPortForwards, suggestLocalPort } from './portforward'
 
 beforeAll(() => {
   localStorage.clear()
@@ -28,16 +29,11 @@ const tab = () => useTabs.getState().tabs[0]
 const SERVICE = { group: '', version: 'v1', kind: 'Service' }
 
 describe('port-forward helpers', () => {
-  it('suggests an unprivileged local port and knows which kinds forward', () => {
+  it('suggests an unprivileged local port', () => {
     expect(suggestLocalPort(80)).toBe(8080)
     expect(suggestLocalPort(443)).toBe(8443)
     expect(suggestLocalPort(8080)).toBe(8080)
     expect(suggestLocalPort(80, new Set([8080, 8081]))).toBe(8082)
-    expect(canPortForward({ group: '', kind: 'Pod' })).toBe(true)
-    expect(canPortForward({ group: '', kind: 'Service' })).toBe(true)
-    expect(canPortForward({ group: 'apps', kind: 'StatefulSet' })).toBe(true)
-    expect(canPortForward({ group: '', kind: 'ConfigMap' })).toBe(false)
-    expect(canPortForward({ group: 'batch', kind: 'Job' })).toBe(false)
   })
 })
 
@@ -117,6 +113,8 @@ describe('Port-forward flow', () => {
     act(() => tabActions.setContext(tab().id, 'prod-us', ['checkout']))
     act(() => tabActions.setPrimaryKind(tab().id, SERVICE, { select: { context: tab().context, uid: '', name: 'cart', namespace: 'checkout', kind: SERVICE } }))
     await waitFor(() => expect(tab().selection.primary?.uid).toBeTruthy(), { timeout: 5000 })
+    // Actions follow the capabilities that come with the Context's kinds.
+    await waitFor(() => expect(useCluster.getState().kinds['prod-us']).toBeDefined(), { timeout: 5000 })
     key('F', { shiftKey: true })
     await waitFor(() => expect(screen.getByText('Read-only Context')).toBeTruthy())
     expect(useUi.getState().dialog).toBeNull()

@@ -5,6 +5,7 @@ import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
 import { useMetrics } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
+import { useCluster } from '@/store/cluster'
 import { ui } from '@/store/ui'
 import { cn, clamp } from '@/lib/utils'
 import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
@@ -15,7 +16,6 @@ import { parseFilter, usesMetrics } from '@/features/table/filter'
 import { ACTIONS, actionBindings, bulkActionsFor, runBulkAction } from '@/features/actions/actions'
 import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
 import { SelectionBar } from '@/features/table/SelectionBar'
-import { toKindId } from '@/lib/k8s'
 import { selFromSummary } from '@/features/actions/navigate'
 import { useProtection, useProtectionOfTargets } from '@/features/actions/protection'
 import { FleetStrip } from './FleetStrip'
@@ -90,9 +90,15 @@ export function ResourcePane(p: ResourcePaneProps) {
   const parsedFilter = useMemo(() => parseFilter(filter, columns), [filter, columns])
   const metricVersion = metricsOn && (sort.id === 'cpu' || sort.id === 'mem' || usesMetrics(parsedFilter)) ? metrics.version : 0
 
+  // Rows wait for their Contexts' kinds: a row's actions follow its kind's capabilities, which
+  // arrive with the kinds (a failed load counts as arrived).
+  const kinds = useCluster((s) => s.kinds)
+  const kindsError = useCluster((s) => s.kindsError)
+  const kindsReady = contexts.every((c) => !!kinds[c] || !!kindsError[c])
+
   // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).
   const rows = useLiveRows(() => {
-    if (!view) return []
+    if (!view || !kindsReady) return []
     const metric = metricsOn
       ? (s: Summary, which: 'cpu' | 'mem') => {
           const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
@@ -101,13 +107,13 @@ export function ResourcePane(p: ResourcePaneProps) {
         }
       : undefined
     return computeRows(view.values(), filter, sort, columns, metric)
-  }, version + metricVersion, [view, filter, sort.id, sort.desc, columns, metricsOn])
+  }, version + metricVersion, [view, kindsReady, filter, sort.id, sort.desc, columns, metricsOn])
 
   // Stable while metrics don't change: a new object would rebuild the table's columns and row model.
   const tableMetrics = useMemo(() => (isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined), [isPodKind, isNodeKind, metrics])
 
   const total = view?.size ?? 0
-  const status: FeedStatus = view?.status ?? 'connecting'
+  const status: FeedStatus = (kindsReady && view?.status) || 'connecting'
   const message = view?.message ?? ''
 
   // Row index by key, built once per row set: moving the cursor is O(1). A selection by name (drill-in
@@ -126,7 +132,7 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   // Keep the selection valid: fill in uid, fall back to a neighbour when the row vanished.
   const { onSelect, autoSelect, focused } = p
-  const synced = !!view?.synced
+  const synced = kindsReady && !!view?.synced
   useEffect(() => {
     if (selectedRow) {
       if (p.selected && !p.selected.uid && selectedRow.ref?.uid) onSelect(selFromSummary(selectedRow))
@@ -181,8 +187,9 @@ export function ResourcePane(p: ResourcePaneProps) {
   )
   const bulk = markedItems.length > 0
   const bulkDefs = useMemo(
-    () => (bulk ? bulkActionsFor(markedItems.map((s) => toKindId(s.ref?.kind ?? { group: '', version: '', kind: '' })), false) : []),
-    [bulk, markedItems],
+    () => (bulk ? bulkActionsFor(markedItems.map(selFromSummary), false) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- kinds: capabilities arrive with them
+    [bulk, markedItems, kinds],
   )
   const hiddenMarked = useMemo(() => {
     if (!bulk) return 0

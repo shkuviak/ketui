@@ -19,6 +19,9 @@ A compact description of one resource: its identity, status, owners and the key 
 A local program (the `flux` CLI, `kubectl`, a script) that the Backend runs on one selected resource. It is defined in the built-in presets or in `commands.yaml`, never sent by the browser, and run without a shell. Its output shows in a dock pane.
 _Avoid_: plugin, action (Actions are KETUI's own built-in operations: delete, scale, restart…).
 
+**Capability**
+Something KETUI can do with objects of a kind: logs, exec, debug, scale, restart, port-forward, node maintenance, run a CronJob, open a URL, decode a Secret. The Backend decides each kind's capabilities (scale follows the kind's `scale` subresource, so custom resources can have it) and sends them with the kind. A Frontend offers an action only when the kind has its capability.
+
 **Generic Summary**
 The Summary used for a kind with no dedicated Summary, such as a custom resource. It is built from the fields every resource shares and from the columns the kind's definition declares.
 

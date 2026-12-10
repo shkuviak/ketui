@@ -4,7 +4,11 @@ import { SummarySchema, type Summary } from '@/gen/ketui/v1/types_pb'
 import { makeRef, type KindId } from '@/lib/k8s'
 import { newTabState } from '@/store/tabs'
 import { useUi } from '@/store/ui'
-import { ACTIONS, actionBindings, actionsFor, runAction } from './actions'
+import { listKinds } from '@/api/mock/kinds'
+import { create as createKind } from '@bufbuild/protobuf'
+import { Capability, KindSchema } from '@/gen/ketui/v1/types_pb'
+import { useCluster } from '@/store/cluster'
+import { ACTIONS, actionBindings, actionsFor, applies, runAction } from './actions'
 
 const K = (group: string, kind: string, version = 'v1'): KindId => ({ group, version, kind })
 const KINDS: KindId[] = [
@@ -31,31 +35,45 @@ function summary(kind: KindId, name = 'x'): Summary {
 
 const tab = newTabState('staging', ['payments'])
 
-beforeEach(() => useUi.setState({ dialog: null, overlay: null }))
+// The Backend's kinds (mock fixtures) carry each kind's capabilities.
+const at = (kind: KindId) => ({ context: 'staging', kind })
+beforeEach(() => {
+  useUi.setState({ dialog: null, overlay: null })
+  useCluster.setState({ kinds: { staging: listKinds() } })
+})
 
 describe('which actions apply', () => {
   it('never binds two actions to one key for the same kind (`s` shell/scale, `u` cordon/suspend)', () => {
     for (const k of KINDS) {
-      const keys = actionsFor(k, false).flatMap((a) => a.keys)
+      const keys = actionsFor(at(k), false).flatMap((a) => a.keys)
       expect(new Set(keys).size, `${k.kind}: ${keys.join(' ')}`).toBe(keys.length)
     }
   })
 
   it('offers Shell on a Pod and Scale on a Deployment under the same key', () => {
-    const on = (k: KindId) => actionsFor(k, false).find((a) => a.keys.includes('s'))?.id
+    const on = (k: KindId) => actionsFor(at(k), false).find((a) => a.keys.includes('s'))?.id
     expect(on(K('', 'Pod'))).toBe('shell')
     expect(on(K('apps', 'Deployment'))).toBe('scale')
   })
 
   it('does not offer Drain, Scale or Suspend on a Pod', () => {
-    const ids = actionsFor(K('', 'Pod'), false).map((a) => a.id)
+    const ids = actionsFor(at(K('', 'Pod')), false).map((a) => a.id)
     expect(ids).not.toContain('drain')
     expect(ids).not.toContain('scale')
     expect(ids).not.toContain('suspend')
   })
 
+  it('follows the capabilities the Backend sends: a custom resource with a scale subresource scales', () => {
+    const rollout = K('argoproj.io', 'Rollout', 'v1alpha1')
+    const kind = createKind(KindSchema, { ...rollout, resource: 'rollouts', namespaced: true, capabilities: [Capability.SCALE] })
+    expect(actionsFor(at(rollout), false).map((a) => a.id)).not.toContain('scale')
+    useCluster.setState({ kinds: { staging: [...listKinds(), kind] } })
+    expect(actionsFor(at(rollout), false).map((a) => a.id)).toContain('scale')
+    expect(actionsFor({ context: 'other', kind: rollout }, false).map((a) => a.id)).not.toContain('scale')
+  })
+
   it('leaves mutating actions out of menus in a read-only Context', () => {
-    expect(actionsFor(K('apps', 'Deployment'), true).every((a) => !a.mutating)).toBe(true)
+    expect(actionsFor(at(K('apps', 'Deployment')), true).every((a) => !a.mutating)).toBe(true)
   })
 })
 
@@ -96,6 +114,6 @@ describe('actionBindings', () => {
   })
 
   it('every action applies to at least one kind', () => {
-    for (const a of ACTIONS) expect(KINDS.some((k) => a.applies(k)), a.id).toBe(true)
+    for (const a of ACTIONS) expect(KINDS.some((k) => applies(a, at(k))), a.id).toBe(true)
   })
 })

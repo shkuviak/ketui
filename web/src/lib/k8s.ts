@@ -62,7 +62,6 @@ export const DEPLOYMENT: KindId = { group: 'apps', version: 'v1', kind: 'Deploym
 
 const workloadKinds = new Set(['apps/Deployment', 'apps/StatefulSet', 'apps/DaemonSet', 'apps/ReplicaSet', 'batch/Job', 'batch/CronJob'])
 
-/** Nodes can be cordoned, uncordoned and drained (user-specs §7.9). */
 export function isNode(k: { group: string; kind: string } | undefined) {
   return !!k && k.group === '' && k.kind === 'Node'
 }
@@ -71,28 +70,11 @@ export function isSecret(k: { group: string; kind: string } | undefined) {
   return !!k && k.group === '' && k.kind === 'Secret'
 }
 
-/** An Ingress or a Gateway API HTTPRoute: `o` opens the URLs it serves (user-specs US-7.13). */
-export function servesUrls(k: { group: string; kind: string } | undefined) {
-  return (!!k && k.group === 'networking.k8s.io' && k.kind === 'Ingress') || (!!k && k.group === 'gateway.networking.k8s.io' && k.kind === 'HTTPRoute')
-}
-
-export function isCronJob(k: { group: string; kind: string } | undefined) {
-  return !!k && k.group === 'batch' && k.kind === 'CronJob'
-}
-
 export function isPod(k: { group: string; kind: string } | undefined) {
   return kindKey(k) === '/Pod'
 }
 export function isWorkload(k: { group: string; kind: string } | undefined) {
   return workloadKinds.has(kindKey(k))
-}
-export function isScalable(k: { group: string; kind: string } | undefined) {
-  const key = kindKey(k)
-  return key === 'apps/Deployment' || key === 'apps/StatefulSet' || key === 'apps/ReplicaSet'
-}
-export function isRestartable(k: { group: string; kind: string } | undefined) {
-  const key = kindKey(k)
-  return key === 'apps/Deployment' || key === 'apps/StatefulSet' || key === 'apps/DaemonSet'
 }
 /** Kinds whose pods have logs (pods themselves and anything that owns pods). */
 export function hasLogs(k: { group: string; kind: string } | undefined) {
