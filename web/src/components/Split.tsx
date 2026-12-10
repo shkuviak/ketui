@@ -12,6 +12,7 @@ export function Split({
   children,
   className,
   min = 0.12,
+  flex,
 }: {
   direction: 'horizontal' | 'vertical'
   sizes?: number[]
@@ -19,12 +20,18 @@ export function Split({
   children: React.ReactNode
   className?: string
   min?: number
+  /**
+   * Per-child CSS `flex` overriding the sizes (e.g. a fixed strip, or `0 0 0px` to hide a child
+   * while keeping it mounted). With any override, the children can't be resized.
+   */
+  flex?: Array<string | undefined>
 }) {
   const items = Children.toArray(children).filter(Boolean)
   const n = items.length
   const normalized = normalize(sizes, n)
   const [live, setLive] = useState<number[] | null>(null)
   const cur = live ?? normalized
+  const fixed = !!flex?.some(Boolean)
   const ref = useRef<HTMLDivElement>(null)
 
   const onDown = useCallback(
@@ -68,10 +75,10 @@ export function Split({
     <div ref={ref} className={cn('flex min-h-0 min-w-0', direction === 'horizontal' ? 'flex-row' : 'flex-col', className)}>
       {items.map((child, i) => (
         <div key={i} className="contents">
-          <div className="relative min-h-0 min-w-0 overflow-hidden" style={{ flex: `${cur[i]} 1 0px` }}>
+          <div className="relative min-h-0 min-w-0 overflow-hidden" style={{ flex: flex?.[i] ?? `${cur[i]} 1 0px` }}>
             {child}
           </div>
-          {i < n - 1 && (
+          {i < n - 1 && !fixed && (
             <div
               role="separator"
               aria-orientation={direction === 'horizontal' ? 'vertical' : 'horizontal'}

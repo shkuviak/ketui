@@ -95,6 +95,8 @@ export interface DockState {
   /** Fraction of the Tab height used by the dock (0.15–0.9). */
   size: number
   maximized: boolean
+  /** Folded to its tab strip: panes stay open (shells, log streams keep running). */
+  minimized: boolean
 }
 
 export interface SortSpec {
@@ -179,7 +181,7 @@ export function newTabState(context: string, namespaces: string[], kind: KindId 
     selection: {},
     filters: {},
     sort: {},
-    dock: { panes: [], active: null, size: 0.45, maximized: false },
+    dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false },
     edit: null,
   }
 }
@@ -259,7 +261,7 @@ export const tabActions = {
   },
   /** Points the Tab at one Context (a fleet Tab stops being one). */
   setContext(id: string, context: string, namespaces: string[]) {
-    patch(id, () => ({ context, fleet: undefined, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
+    patch(id, () => ({ context, fleet: undefined, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false } }))
   },
   /**
    * Sets a Tab's Contexts (US-3.5): two or more make it a fleet Tab, the first being `context`.
@@ -269,7 +271,7 @@ export const tabActions = {
     const fleet = fleetOf(contexts)
     const context = fleet?.[0] ?? contexts[0]
     if (!context) return
-    patch(id, () => ({ context, fleet, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false } }))
+    patch(id, () => ({ context, fleet, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false } }))
   },
   /** Changes the Namespace Scope: a step of the back history of its own (Esc restores the previous scope). */
   setNamespaces(id: string, namespaces: string[]) {
@@ -365,11 +367,11 @@ export const tabActions = {
       const existing = t.dock.panes.find(
         (p) => p.type === pane.type && sameSel(p.target, pane.target) && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
       )
-      if (existing) return { dock: { ...t.dock, size, active: existing.id }, focus: 'dock' }
+      if (existing) return { dock: { ...t.dock, size, active: existing.id, minimized: false }, focus: 'dock' }
       const np: DockPane = { ...pane, id: uid('d') }
       let panes = [...t.dock.panes, np]
       if (opts.replaceSameType) panes = panes.filter((p) => p.type !== pane.type || p.id === np.id)
-      return { dock: { ...t.dock, size, panes, active: np.id }, focus: 'dock' }
+      return { dock: { ...t.dock, size, panes, active: np.id, minimized: false }, focus: 'dock' }
     })
   },
   updateDock(id: string, dockId: string, opts: Partial<DockOpts>, target?: SelRef) {
@@ -383,10 +385,32 @@ export const tabActions = {
       if (idx < 0) return null
       const panes = t.dock.panes.filter((p) => p.id !== dockId)
       const active = t.dock.active === dockId ? (panes[Math.min(idx, panes.length - 1)]?.id ?? null) : t.dock.active
-      return { dock: { ...t.dock, panes, active, maximized: panes.length ? t.dock.maximized : false }, focus: panes.length ? t.focus : 'primary' }
+      return {
+        dock: { ...t.dock, panes, active, maximized: panes.length ? t.dock.maximized : false, minimized: panes.length ? t.dock.minimized : false },
+        focus: panes.length ? t.focus : 'primary',
+      }
     })
   },
   setDock(id: string, p: Partial<DockState>) {
     patch(id, (t) => ({ dock: { ...t.dock, ...p } }))
+  },
+  /** Fold the dock to its tab strip (focus goes back to the Primary Pane), or unfold and focus it. */
+  toggleDockMinimized(id: string, minimized?: boolean) {
+    patch(id, (t) => {
+      if (!t.dock.panes.length) return null
+      const min = minimized ?? !t.dock.minimized
+      if (min === t.dock.minimized) return null
+      return min
+        ? { dock: { ...t.dock, minimized: true, maximized: false }, focus: t.focus === 'dock' ? 'primary' : t.focus }
+        : { dock: { ...t.dock, minimized: false }, focus: 'dock' }
+    })
+  },
+  /** Maximise the dock (unfolding it if minimised), or restore it to its split. */
+  toggleDockMaximized(id: string) {
+    patch(id, (t) => {
+      if (!t.dock.panes.length) return null
+      const max = t.dock.minimized || !t.dock.maximized
+      return { dock: { ...t.dock, minimized: false, maximized: max }, focus: max ? 'dock' : t.focus }
+    })
   },
 }

@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
-import { FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, Play, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, Play, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs'
@@ -109,7 +109,8 @@ function dockTitle(p: DockPane) {
 
 /** Bottom dock holding tool panes (logs, shell, graph, yaml, describe, edit) as mini-tabs. */
 export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
-  const focused = tab.focus === 'dock' && active
+  const minimized = tab.dock.minimized
+  const focused = tab.focus === 'dock' && active && !minimized
   const scope = `dock:${tab.id}`
   const panes = tab.dock.panes
   const current = panes.find((p) => p.id === tab.dock.active) ?? panes[0]
@@ -128,13 +129,17 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
     { keys: ['q'], description: 'Close this dock pane', group: 'Dock', handler: () => current && close(current.id) },
     { keys: [']'], description: 'Next dock pane', group: 'Dock', handler: () => cycle(1) },
     { keys: ['['], description: 'Previous dock pane', group: 'Dock', handler: () => cycle(-1) },
-    { keys: ['z'], description: 'Maximise / restore the dock', group: 'Dock', handler: () => tabActions.setDock(tab.id, { maximized: !tab.dock.maximized }) },
     { keys: ['escape'], description: 'Back to the Primary Pane', group: 'Dock', handler: () => tabActions.focus(tab.id, 'primary') },
   ])
 
   return (
-    <div className={cn('pane-frame flex h-full min-h-0 flex-col bg-bg', focused && 'pane-focused')} onMouseDown={() => tabActions.focus(tab.id, 'dock')}>
-      <div className={cn('flex h-8 shrink-0 items-center gap-1 border-b border-border px-1.5', focused ? 'bg-pane-focus-header' : 'bg-bg-subtle')}>
+    <div
+      className={cn('pane-frame flex h-full min-h-0 flex-col bg-bg', focused && 'pane-focused')}
+      data-testid="dock"
+      data-minimized={minimized || undefined}
+      onMouseDown={() => (minimized ? tabActions.toggleDockMinimized(tab.id, false) : tabActions.focus(tab.id, 'dock'))}
+    >
+      <div className={cn('flex h-8 shrink-0 items-center gap-1 px-1.5', minimized ? 'border-t border-border' : 'border-b border-border', focused ? 'bg-pane-focus-header' : 'bg-bg-subtle', minimized && 'cursor-pointer')}>
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {panes.map((p) => {
             const isCur = p.id === current?.id
@@ -172,18 +177,30 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
             )
           })}
         </div>
-        <Tip content={tab.dock.maximized ? 'Restore (z)' : 'Maximise (z)'}>
-          <button type="button" className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onClick={() => tabActions.setDock(tab.id, { maximized: !tab.dock.maximized })}>
+        <Tip content={minimized ? 'Restore the dock (z)' : 'Minimise (z)'}>
+          <button
+            type="button"
+            aria-label={minimized ? 'Restore the dock' : 'Minimise the dock'}
+            className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => tabActions.toggleDockMinimized(tab.id)}
+          >
+            {minimized ? <ChevronUp /> : <ChevronDown />}
+          </button>
+        </Tip>
+        <Tip content={tab.dock.maximized ? 'Restore (Z)' : 'Maximise (Z)'}>
+          <button type="button" className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onMouseDown={(e) => e.stopPropagation()} onClick={() => tabActions.toggleDockMaximized(tab.id)}>
             {tab.dock.maximized ? <Minimize2 /> : <Maximize2 />}
           </button>
         </Tip>
         <Tip content="Close (q)">
-          <button type="button" className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onClick={() => current && close(current.id)}>
+          <button type="button" onMouseDown={(e) => e.stopPropagation()} className="rounded p-1 text-fg-subtle hover:bg-bg-muted hover:text-fg [&_svg]:size-3.5" onClick={() => current && close(current.id)}>
             <X />
           </button>
         </Tip>
       </div>
-      <div className="relative min-h-0 flex-1">
+      {/* Minimised: the panes stay mounted (hidden) so shells and streams keep running. */}
+      <div className={cn('relative min-h-0 flex-1', minimized && 'hidden')}>
         {panes.map((p) => {
           const C = components[p.type]
           const visible = p.id === current?.id
@@ -191,7 +208,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
             <div key={p.id} className={cn('absolute inset-0', !visible && 'hidden')}>
               <PaneBoundary>
                 <Suspense fallback={<PaneLoading pane={p} />}>
-                  <C tab={tab} pane={p} focused={focused && visible} visible={visible && active} onClose={() => close(p.id)} />
+                  <C tab={tab} pane={p} focused={focused && visible} visible={visible && active && !minimized} onClose={() => close(p.id)} />
                 </Suspense>
               </PaneBoundary>
             </div>

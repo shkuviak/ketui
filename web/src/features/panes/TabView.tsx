@@ -74,7 +74,8 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   }, [layoutKind?.group, layoutKind?.kind, selKinds])
 
   // ---------- keys (Tab scope) ----------
-  const order: PaneId[] = [...leaves(root).map(paneKey), ...(tab.dock.panes.length ? (['dock'] as PaneId[]) : [])]
+  const hasDock = tab.dock.panes.length > 0
+  const order: PaneId[] = [...leaves(root).map(paneKey), ...(hasDock && !tab.dock.minimized ? (['dock'] as PaneId[]) : [])]
   const cycleFocus = (d: number) => {
     const i = Math.max(0, order.indexOf(tab.focus))
     tabActions.focus(tab.id, order[(i + d + order.length) % order.length])
@@ -100,6 +101,8 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     { keys: ['ctrl+l'], description: 'Edit the Layout', group: 'Layout', handler: () => startEdit(tab.id) },
     { keys: ['alt+l'], description: 'Next Layout preset', group: 'Layout', handler: () => cyclePreset(tab.id, 1) },
     { keys: ['alt+shift+l'], description: 'Previous Layout preset', group: 'Layout', hidden: true, handler: () => cyclePreset(tab.id, -1) },
+    hasDock && { keys: ['z'], description: 'Minimise / restore the dock (panes stay open)', group: 'Dock', handler: () => tabActions.toggleDockMinimized(tab.id) },
+    hasDock && { keys: ['Z'], description: 'Maximise / restore the dock', group: 'Dock', handler: () => tabActions.toggleDockMaximized(tab.id) },
   ])
 
   // A Pane that vanished from the Layout (preset switch, revert) gives focus back to the Primary Pane.
@@ -159,17 +162,22 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
     />
   )
 
-  const hasDock = tab.dock.panes.length > 0
   return (
     <div className="flex h-full min-h-0 flex-col">
       {banner}
       <div className="min-h-0 flex-1">
         {!hasDock ? (
           top
-        ) : tab.dock.maximized ? (
-          <Dock tab={tab} active={active} />
         ) : (
-          <Split direction="vertical" sizes={[1 - tab.dock.size, tab.dock.size]} onCommit={(s) => tabActions.setDock(tab.id, { size: s[1] })} className="h-full" min={0.1}>
+          // One tree for split, minimised and maximised: the Dock (and its shells, streams) never remounts.
+          <Split
+            direction="vertical"
+            sizes={[1 - tab.dock.size, tab.dock.size]}
+            onCommit={(s) => tabActions.setDock(tab.id, { size: s[1] })}
+            flex={tab.dock.minimized ? ['1 1 0px', '0 0 2rem'] : tab.dock.maximized ? ['0 0 0px', '1 1 0px'] : undefined}
+            className="h-full"
+            min={0.1}
+          >
             {top}
             <Dock tab={tab} active={active} />
           </Split>

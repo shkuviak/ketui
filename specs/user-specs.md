@@ -330,6 +330,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
 | `Tab` / `Shift+Tab` | Focus next / previous Pane |
+| `z` / `Shift+Z` | Dock (logs, shells, YAML…): minimise to its tab strip, its panes still open and running, and back / maximise over the Tab and back. A click on the minimised strip restores it; opening a pane does too. In the Timeline `z` is its time window. |
 | `↑↓` / `j k` | Move selection |
 | `Enter` | Drill in |
 | `Esc` / `Backspace` | Back / close overlay / clear filter (`Esc` clears the Selection first) |
