@@ -52,7 +52,7 @@ const edgeId = (e: { fromUid: string; toUid: string; relation: string }) => `${e
 type StreamStatus = 'connecting' | 'live' | 'reconnecting'
 
 /** Graph Pane (`g`, US-10.1–10.4). */
-export default function GraphPane(props: DockPaneProps) {
+export default function GraphPane(props: DockPaneProps<'graph'>) {
   return (
     <ReactFlowProvider>
       <GraphInner {...props} />
@@ -60,7 +60,7 @@ export default function GraphPane(props: DockPaneProps) {
   )
 }
 
-function useGraphStream(props: DockPaneProps) {
+function useGraphStream(props: DockPaneProps<'graph'>) {
   const { target } = props.pane
   const namespaces = props.tab.namespaces
   const nsKey = namespaces.join(',')
@@ -103,7 +103,7 @@ function useGraphStream(props: DockPaneProps) {
   return { graph, status, error }
 }
 
-function GraphInner(props: DockPaneProps) {
+function GraphInner(props: DockPaneProps<'graph'>) {
   const { tab, pane, focused, visible } = props
   const rf = useReactFlow()
   const dark = useDark()

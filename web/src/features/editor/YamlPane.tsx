@@ -23,7 +23,7 @@ import { isSecret } from '@/lib/k8s'
 import { decodeDataYaml, type DecodedKey } from './dataDecode'
 
 /** Read-only YAML of one resource (`y`). */
-export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: DockPaneProps) {
+export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: DockPaneProps<'yaml'>) {
   const theme = useMonacoTheme()
   const { target } = pane
   const obj = useAsync(() => api().resources.getObject({ ref: refFromSel(target) }), [target.context, target.uid, target.name, target.namespace])

@@ -58,7 +58,7 @@ export async function startDebug(tabId: string, target: SelRef, o: DebugOptions,
     toast.dismiss(id)
     const pod: SelRef = isNode(target.kind) ? { context: target.context, uid: '', name: res.pod, namespace: res.namespace, kind: POD } : target
     tabActions.openDock(tabId, {
-      type: 'exec',
+      type: 'debug',
       target: pod,
       opts: {
         container: res.container,

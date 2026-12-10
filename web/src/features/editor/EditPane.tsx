@@ -28,7 +28,7 @@ interface Conflict {
 }
 
 /** Edit YAML and apply (`e`, US-7.1). */
-export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps) {
+export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<'edit'>) {
   const theme = useMonacoTheme()
   const { target } = pane
   const protection = useProtection(target.context)

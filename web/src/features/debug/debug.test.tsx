@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { setTransport } from '@/api/client'
 import { createMockTransport } from '@/api/mock'
 import { POD } from '@/lib/k8s'
-import { tabActions, useTabs } from '@/store/tabs'
+import { tabActions, useTabs, type DockPaneOf } from '@/store/tabs'
 import { useUi } from '@/store/ui'
 import App from '@/app/App'
 
@@ -36,7 +36,7 @@ vi.mock('@xterm/xterm', () => ({
 
 const NODE = { group: '', version: 'v1', kind: 'Node' }
 const tab = () => useTabs.getState().tabs[0]
-const execPane = () => tab().dock.panes.find((p) => p.type === 'exec')
+const execPane = () => tab().dock.panes.find((p): p is DockPaneOf<'debug'> => p.type === 'debug')
 
 function key(k: string, opts: KeyboardEventInit = {}) {
   act(() => {

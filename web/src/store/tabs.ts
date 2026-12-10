@@ -48,30 +48,70 @@ export interface LayoutEdit {
 /** One step of a Tab's back history (`store/pages.ts`). */
 export type HistoryEntry = Page
 
-export type DockKind = 'logs' | 'exec' | 'yaml' | 'describe' | 'edit' | 'graph' | 'command'
-
-export interface DockOpts {
-  container?: string
-  command?: string[]
-  /** For workload logs: a single pod name, or undefined for all pods. */
-  pod?: string
-  /** Name typed in the Protected-Context confirmation (exec). */
-  confirm?: string
-  /** Bulk logs: more pods / workloads interleaved with `target` (LogsRequest.refs). */
-  refs?: SelRef[]
-  /** Custom-command output: the runs shown (store/commands), one per resource (US-7.8). */
-  runs?: string[]
-  /** Custom-command output: the command's label. */
-  label?: string
-  /** YAML view of a Secret: open with `data` decoded (US-7.10). */
-  decode?: boolean
-  /** YAML / edit pane: the field docs side panel is open (US-7.12). */
-  docs?: boolean
-  /** Custom-command output: the command's id (a re-run on the same resources reuses the pane). */
-  commandId?: string
-  /** Terminal: a debug container (US-9.3), attached to instead of exec'd into. */
-  debug?: DebugInfo
+/**
+ * The options of each dock pane kind (the dock's registry: store side here, icon / title /
+ * component in `features/dock/dockKinds.tsx`). A pane's `opts` is typed by its `type`.
+ */
+export interface DockOptsByKind {
+  logs: {
+    /** Container; '' = default, '*' = all. */
+    container?: string
+    /** For workload logs: a single pod name, or undefined for all pods. */
+    pod?: string
+    /** Bulk logs: more pods / workloads interleaved with `target` (LogsRequest.refs). */
+    refs?: SelRef[]
+  }
+  exec: {
+    container?: string
+    command?: string[]
+    /** Name typed in the Protected-Context confirmation. */
+    confirm?: string
+  }
+  /** A debug container's terminal (US-9.3): attached to instead of exec'd into. */
+  debug: {
+    container: string
+    debug: DebugInfo
+    /** The pod's name when the Context is Protected (the attach session is checked against it). */
+    confirm?: string
+  }
+  yaml: {
+    /** A Secret: open with `data` decoded (US-7.10). */
+    decode?: boolean
+    /** The field docs side panel is open (US-7.12). */
+    docs?: boolean
+  }
+  describe: Record<string, never>
+  edit: {
+    /** The field docs side panel is open (US-7.12). */
+    docs?: boolean
+  }
+  graph: Record<string, never>
+  /** Custom-command output (US-7.8). */
+  command: {
+    /** The runs shown (store/commands), one per resource. */
+    runs: string[]
+    /** The command's label. */
+    label: string
+    /** The command's id: a re-run on the same resources reuses the pane. */
+    commandId: string
+    /** More resources the command ran on, besides `target`. */
+    refs?: SelRef[]
+  }
 }
+
+export type DockKind = keyof DockOptsByKind
+
+export interface DockPaneOf<K extends DockKind> {
+  id: string
+  type: K
+  target: SelRef
+  opts: DockOptsByKind[K]
+}
+
+/** One pane of the dock; `opts` follows `type`. */
+export type DockPane = { [K in DockKind]: DockPaneOf<K> }[DockKind]
+/** What `openDock` takes: a pane without its id. */
+export type NewDockPane = { [K in DockKind]: Omit<DockPaneOf<K>, 'id'> }[DockKind]
 
 /** A debug session's terminal (US-9.3). */
 export interface DebugInfo {
@@ -80,13 +120,6 @@ export interface DebugInfo {
   of: string
   /** The pod is the Backend's throwaway Node debug pod, deleted when the session ends. */
   throwaway: boolean
-}
-
-export interface DockPane {
-  id: string
-  type: DockKind
-  target: SelRef
-  opts: DockOpts
 }
 
 export interface DockState {
@@ -360,7 +393,7 @@ export const tabActions = {
       return p ? { edit: { ...t.edit, ...p } } : null
     })
   },
-  openDock(id: string, pane: Omit<DockPane, 'id'>, opts: { replaceSameType?: boolean } = {}) {
+  openDock(id: string, pane: NewDockPane, opts: { replaceSameType?: boolean } = {}) {
     patch(id, (t) => {
       // Some panes need room to be legible: grow the dock (never shrink it) when they open.
       const size = Math.max(t.dock.size, DOCK_MIN_SIZE[pane.type] ?? 0)
@@ -368,15 +401,16 @@ export const tabActions = {
         (p) => p.type === pane.type && sameSel(p.target, pane.target) && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
       )
       if (existing) return { dock: { ...t.dock, size, active: existing.id, minimized: false }, focus: 'dock' }
-      const np: DockPane = { ...pane, id: uid('d') }
+      const np = { ...pane, id: uid('d') } as DockPane
       let panes = [...t.dock.panes, np]
       if (opts.replaceSameType) panes = panes.filter((p) => p.type !== pane.type || p.id === np.id)
       return { dock: { ...t.dock, size, panes, active: np.id, minimized: false }, focus: 'dock' }
     })
   },
-  updateDock(id: string, dockId: string, opts: Partial<DockOpts>, target?: SelRef) {
+  /** Changes a pane's options (of its own kind) and / or target. */
+  updateDock<K extends DockKind>(id: string, dockId: string, opts: Partial<DockOptsByKind[K]>, target?: SelRef) {
     patch(id, (t) => ({
-      dock: { ...t.dock, panes: t.dock.panes.map((p) => (p.id === dockId ? { ...p, opts: { ...p.opts, ...opts }, target: target ?? p.target } : p)) },
+      dock: { ...t.dock, panes: t.dock.panes.map((p) => (p.id === dockId ? ({ ...p, opts: { ...p.opts, ...opts }, target: target ?? p.target } as DockPane) : p)) },
     }))
   },
   closeDock(id: string, dockId: string) {

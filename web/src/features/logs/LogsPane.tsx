@@ -28,7 +28,7 @@ import { stripAnsi } from './ansi'
 
 const ROW_H = 18
 
-function useContainerNames(pane: DockPaneProps['pane']) {
+function useContainerNames(pane: DockPaneProps<'logs'>['pane']) {
   const [names, setNames] = useState<string[]>([])
   const { target } = pane
   useEffect(() => {
@@ -63,7 +63,7 @@ const statusTone: Record<LogStatus, { tone: 'ok' | 'warning' | 'error' | 'muted'
   error: { tone: 'error', label: 'error' },
 }
 
-export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdate }: DockPaneProps) {
+export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdate }: DockPaneProps<'logs'>) {
   const scope = dockScope(pane)
   const context = pane.target.context
   const container = pane.opts.container ?? ''

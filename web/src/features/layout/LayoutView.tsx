@@ -1,3 +1,4 @@
+import { dockKindOf } from '@/features/dock/dockKinds'
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { create } from '@bufbuild/protobuf'
 import { WatchRequestSchema, type LayoutNode, type LayoutPane } from '@/gen/ketui/v1/services_pb'
@@ -8,9 +9,8 @@ import { Split } from '@/components/Split'
 import { feedKey, findSummaryInFeeds, useFeedItem, type FeedSpec } from '@/store/feed'
 import { useCluster } from '@/store/cluster'
 import { setPaneStatus } from '@/store/status'
-import { tabActions, type DockKind, type DockOpts, type DockPane, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
+import { tabActions, type DockKind, type DockOptsByKind, type DockPane, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
 import type { FeedStatus } from '@/store/feedReducer'
-import { dockLoaders } from '@/features/dock/loaders'
 import { refFromSel, selFromSummary } from '@/features/actions/navigate'
 import { ResourceTitle, Spinner } from '@/features/editor/common'
 import { ContainersPane } from '@/features/panes/ContainersPane'
@@ -27,10 +27,6 @@ import { fitsView, paneTitle, viewHint } from './views'
 import { EditOverlay } from './EditMode'
 import { LayoutBadge } from './LayoutMenu'
 
-const LogsPane = lazy(dockLoaders.logs)
-const YamlPane = lazy(dockLoaders.yaml)
-const DescribePane = lazy(dockLoaders.describe)
-const GraphPane = lazy(dockLoaders.graph)
 const MetricsView = lazy(() => import('./MetricsView'))
 
 export interface LayoutCtx {
@@ -348,6 +344,8 @@ function LeafFrame({ title, subtitle, focused, paneKeyId, children }: { title: s
 }
 
 const TOOL_TYPE: Record<string, DockKind> = { logs: 'logs', yaml: 'yaml', describe: 'describe', graph: 'graph' }
+/** The options a tool Pane keeps locally (logs container, graph root). */
+type ToolOpts = Partial<DockOptsByKind[DockKind]>
 
 /** logs / yaml / describe / graph / metrics: the dock's components fed by the Pane's input. */
 function ToolLeaf({ pane, paneKeyId, title, input, focused }: { pane: LayoutPane; paneKeyId: string; title: string; input: Input; focused: boolean }) {
@@ -357,28 +355,28 @@ function ToolLeaf({ pane, paneKeyId, title, input, focused }: { pane: LayoutPane
   // Logs wait for the cursor to rest (300ms) so scrolling through pods doesn't open a stream per pod.
   const sel = useDebounced(raw, rawKey, pane.view === 'logs' ? 300 : 0)
   // Graph re-rooting and the logs container menu are local to the Pane, reset when the input changes.
-  const [local, setLocal] = useState<{ key: string; opts: Partial<DockOpts>; target?: SelRef }>({ key: '', opts: {} })
+  const [local, setLocal] = useState<{ key: string; opts: ToolOpts; target?: SelRef }>({ key: '', opts: {} })
   const selKey = sel ? `${sel.context}|${sel.uid}|${sel.name}|${sel.container ?? ''}` : ''
-  const mine = local.key === selKey ? local : { key: selKey, opts: {} as Partial<DockOpts>, target: undefined }
+  const mine = local.key === selKey ? local : { key: selKey, opts: {} as ToolOpts, target: undefined }
   const target = mine.target ?? sel
   const dockPane: DockPane | undefined = useMemo(() => {
     if (!target || pane.view === 'metrics') return undefined
-    const opts: DockOpts = { ...(sel?.container ? { container: sel.container } : {}), ...mine.opts }
+    const opts: ToolOpts = { ...(sel?.container ? { container: sel.container } : {}), ...mine.opts }
     const { container: _c, ...plain } = target
     void _c
-    return { id: `L${tab.id}:${pane.id}`, type: TOOL_TYPE[pane.view], target: plain, opts }
+    return { id: `L${tab.id}:${pane.id}`, type: TOOL_TYPE[pane.view], target: plain, opts } as DockPane
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.id, pane.id, pane.view, target?.context, target?.uid, target?.name, sel?.container, JSON.stringify(mine.opts)])
   const pod = usePodSummary(pane.view === 'metrics' ? sel : undefined)
   const summary = pod ?? (sel && ctxPrimaryMatch(primaryItem, sel)) ?? (pane.view === 'metrics' ? findSummaryInFeeds(sel) : undefined)
-  const onUpdate = useCallback((opts: Partial<DockOpts>, t?: SelRef) => setLocal((l) => ({ key: selKey, opts: { ...(l.key === selKey ? l.opts : {}), ...opts }, target: t ?? (l.key === selKey ? l.target : undefined) })), [selKey])
+  const onUpdate = useCallback((opts: ToolOpts, t?: SelRef) => setLocal((l) => ({ key: selKey, opts: { ...(l.key === selKey ? l.opts : {}), ...opts }, target: t ?? (l.key === selKey ? l.target : undefined) })), [selKey])
 
   const subtitle = target ? <span className="mono min-w-0 truncate text-xs text-fg-subtle">{`${target.kind.kind.toLowerCase()}/${target.name}${sel?.container ? ` · ${sel.container}` : ''}`}</span> : undefined
   let body: ReactNode
   if (!target) body = <Hint>{input.hint ?? (raw ? 'Waiting…' : 'Select a resource')}</Hint>
   else if (pane.view === 'metrics') body = <MetricsView target={target} summary={summary} active={active} />
   else if (dockPane) {
-    const C = { logs: LogsPane, yaml: YamlPane, describe: DescribePane, graph: GraphPane }[pane.view as 'logs' | 'yaml' | 'describe' | 'graph']
+    const C = dockKindOf(dockPane).component
     body = <C tab={tab} pane={dockPane} focused={focused && active} visible={active} onClose={() => {}} onUpdate={onUpdate} focusKey={paneKeyId} />
   }
   return (

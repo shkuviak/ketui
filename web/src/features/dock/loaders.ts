@@ -9,6 +9,7 @@ import type { DockKind } from '@/store/tabs'
 export const dockLoaders = {
   logs: () => import('@/features/logs/LogsPane'),
   exec: () => import('@/features/terminal/TerminalPane'),
+  debug: () => import('@/features/terminal/TerminalPane'),
   graph: () => import('@/features/graph/GraphPane'),
   yaml: () => import('@/features/editor/YamlPane'),
   describe: () => import('@/features/editor/DescribePane'),

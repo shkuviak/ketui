@@ -27,7 +27,7 @@ function endLine(s: ExecStatus | null, reason: string): string {
   return `\r\n\x1b[2m[session ended${parts.length ? ': ' + parts.join(' · ') : ''}]\x1b[0m\r\n`
 }
 
-export default function TerminalPane({ tab, pane, focused, visible, onClose }: DockPaneProps) {
+export default function TerminalPane({ tab, pane, focused, visible, onClose }: DockPaneProps<'exec' | 'debug'>) {
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -39,16 +39,18 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
   const protection = useProtection(pane.target.context)
   const scope = dockScope(pane)
 
+  // A debug pane attaches to its debug container; a shell execs its command.
+  const debug = pane.type === 'debug' ? pane.opts.debug : undefined
+  const command = pane.type === 'exec' ? pane.opts.command : undefined
   const params: ExecParams = {
     context: pane.target.context,
     namespace: pane.target.namespace,
     pod: pane.target.name,
     container: pane.opts.container,
-    command: pane.opts.command,
+    command,
     confirm: pane.opts.confirm,
-    attach: !!pane.opts.debug,
+    attach: !!debug,
   }
-  const debug = pane.opts.debug
   const paramsRef = useRef(params)
   paramsRef.current = params
   const debugRef = useRef(debug)
@@ -235,7 +237,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
 
   const tone = state === 'open' ? 'ok' : state === 'connecting' ? 'progressing' : 'muted'
   const label = state === 'open' ? 'connected' : state === 'connecting' ? 'connecting' : 'session ended'
-  const cmd = debug ? debug.image : pane.opts.command?.length ? pane.opts.command.join(' ') : 'default shell'
+  const cmd = debug ? debug.image : command?.length ? command.join(' ') : 'default shell'
   // A throwaway debug pod is gone once its session ends: there is nothing to reconnect to.
   const canReconnect = state === 'ended' && !debug?.throwaway
 

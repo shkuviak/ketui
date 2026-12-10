@@ -1,66 +1,25 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp, FileCode2, FileText, Maximize2, Minimize2, Network, PencilLine, Play, ScrollText, SquareTerminal, TriangleAlert, X } from 'lucide-react'
+import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react'
+import { ChevronDown, ChevronUp, Maximize2, Minimize2, TriangleAlert, X } from 'lucide-react'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
-import { tabActions, type DockKind, type DockPane, type Tab } from '@/store/tabs'
+import { tabActions, type DockPane, type Tab } from '@/store/tabs'
 import { Tip } from '@/components/ui/tooltip'
-import type { DockPaneProps } from './types'
 import { confirmDiscard } from '@/features/editor/dirty'
 import { ResourceTitle, Spinner, Toolbar } from '@/features/editor/common'
-import { dockLoaders } from './loaders'
+import { dockKindOf } from './dockKinds'
 import { isChunkLoadError, reloadOnce } from '@/app/chunkReload'
-
-const LogsPane = lazy(dockLoaders.logs)
-const TerminalPane = lazy(dockLoaders.exec)
-const GraphPane = lazy(dockLoaders.graph)
-const YamlPane = lazy(dockLoaders.yaml)
-const DescribePane = lazy(dockLoaders.describe)
-const EditPane = lazy(dockLoaders.edit)
-const CommandPane = lazy(dockLoaders.command)
-
-const components: Record<DockKind, React.ComponentType<DockPaneProps>> = {
-  logs: LogsPane,
-  exec: TerminalPane,
-  graph: GraphPane,
-  yaml: YamlPane,
-  describe: DescribePane,
-  edit: EditPane,
-  command: CommandPane,
-}
-
-const icons: Record<DockKind, React.ReactNode> = {
-  logs: <ScrollText />,
-  exec: <SquareTerminal />,
-  graph: <Network />,
-  yaml: <FileCode2 />,
-  describe: <FileText />,
-  edit: <PencilLine />,
-  command: <Play />,
-}
-
-const verbs: Record<DockKind, string> = { logs: 'logs', exec: 'shell', graph: 'graph', yaml: 'yaml', describe: 'describe', edit: 'edit', command: 'run' }
-
-const loadingLabel: Record<DockKind, string> = {
-  logs: 'Opening logs…',
-  exec: 'Opening shell…',
-  graph: 'Loading graph…',
-  yaml: 'Loading editor…',
-  describe: 'Loading…',
-  edit: 'Loading editor…',
-  command: 'Starting…',
-}
 
 /** Shown in the dock pane while its lazy chunk loads (the editor's is large on first use). */
 function PaneLoading({ pane }: { pane: DockPane }) {
   return (
     <div className="flex h-full min-h-0 flex-col" aria-busy="true">
-      {pane.type !== 'logs' && pane.type !== 'exec' && pane.type !== 'command' && (
+      {dockKindOf(pane).titleBar && (
         <Toolbar>
           <ResourceTitle target={pane.target} />
         </Toolbar>
       )}
       <div className="min-h-0 flex-1">
-        <Spinner label={loadingLabel[pane.type]} />
+        <Spinner label={dockKindOf(pane).loading} />
       </div>
     </div>
   )
@@ -94,17 +53,6 @@ export class PaneBoundary extends Component<{ children: ReactNode }, { error: Er
       </div>
     )
   }
-}
-
-function dockTitle(p: DockPane) {
-  if (p.opts.debug) return p.opts.debug.of
-  if (p.type === 'command') {
-    const n = p.opts.runs?.length ?? 1
-    return `${p.opts.label ? `${p.opts.label} · ` : ''}${p.target.name}${n > 1 ? ` +${n - 1}` : ''}`
-  }
-  const extra = p.type === 'logs' && p.opts.container ? ` · ${p.opts.container === '*' ? 'all' : p.opts.container}` : p.type === 'logs' && p.opts.pod ? ` · ${p.opts.pod}` : ''
-  const more = p.type === 'logs' && p.opts.refs?.length ? ` +${p.opts.refs.length}` : ''
-  return `${p.target.name}${more}${extra}`
 }
 
 /** Bottom dock holding tool panes (logs, shell, graph, yaml, describe, edit) as mini-tabs. */
@@ -160,9 +108,9 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
                   tabActions.setDock(tab.id, { active: p.id })
                 }}
               >
-                <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{icons[p.type]}</span>
-                <span className="text-fg-subtle">{p.opts.debug ? 'debug' : verbs[p.type]}</span>
-                <span className="mono max-w-56 truncate">{dockTitle(p)}</span>
+                <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{dockKindOf(p).icon}</span>
+                <span className="text-fg-subtle">{dockKindOf(p).verb}</span>
+                <span className="mono max-w-56 truncate">{dockKindOf(p).title(p)}</span>
                 <button
                   type="button"
                   tabIndex={-1}
@@ -202,7 +150,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
       {/* Minimised: the panes stay mounted (hidden) so shells and streams keep running. */}
       <div className={cn('relative min-h-0 flex-1', minimized && 'hidden')}>
         {panes.map((p) => {
-          const C = components[p.type]
+          const C = dockKindOf(p).component
           const visible = p.id === current?.id
           return (
             <div key={p.id} className={cn('absolute inset-0', !visible && 'hidden')}>

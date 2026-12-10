@@ -7,7 +7,7 @@ import { isPod, kubectlRef, toKindId } from '@/lib/k8s'
 import { Capability, can, type KindInContext } from '@/store/capabilities'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
-import { sameSel, tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
+import { sameSel, tabActions, type NewDockPane, type SelRef, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { findSummaryInFeeds } from '@/store/feed'
 import { refFromSel, selFromRef, selFromSummary } from './navigate'
@@ -135,8 +135,8 @@ export function actionBindings(tab: Tab, row: Summary | undefined, o: { readOnly
   ]
 }
 
-function openDock(tab: Tab, type: DockKind, target: SelRef, opts: DockOpts = {}) {
-  tabActions.openDock(tab.id, { type, target, opts })
+function openDock(tab: Tab, pane: NewDockPane) {
+  tabActions.openDock(tab.id, pane)
 }
 
 /**
@@ -158,12 +158,12 @@ function dispatch(id: ActionId, tab: Tab, summary: Summary, target: SelRef) {
       void openServedUrl(target)
       return
     case 'decode':
-      openDock(tab, 'yaml', target, { decode: true })
+      openDock(tab, { type: 'yaml', target, opts: { decode: true } })
       return
     case 'yaml':
     case 'describe':
     case 'edit':
-      openDock(tab, id, target)
+      openDock(tab, { type: id, target, opts: {} })
       return
     case 'graph': {
       const existing = tab.dock.panes.find((p) => p.type === 'graph')
@@ -175,7 +175,7 @@ function dispatch(id: ActionId, tab: Tab, summary: Summary, target: SelRef) {
       return
     }
     case 'logs':
-      if (isPod(target.kind)) openDock(tab, 'logs', target, { container: '' })
+      if (isPod(target.kind)) openDock(tab, { type: 'logs', target, opts: { container: '' } })
       else void openWorkloadLogs(tab.id, target)
       return
     case 'shell':
@@ -437,7 +437,7 @@ export function runBulkAction(id: ActionId, tab: Tab, marked: Summary[]) {
       }
       if (no.length) toast(`Skipped ${plural(no.length, 'resource')} without logs`, { description: no.map(label).join(', ') })
       const [first, ...rest] = yes.map(selFromSummary)
-      openDock(tab, 'logs', first, rest.length ? { container: '', refs: rest } : { container: '' })
+      openDock(tab, { type: 'logs', target: first, opts: rest.length ? { container: '', refs: rest } : { container: '' } })
       return
     }
     case 'copy-name': {

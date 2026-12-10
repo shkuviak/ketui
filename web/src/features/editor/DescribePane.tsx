@@ -34,7 +34,7 @@ function DescribeLine({ line }: { line: string }) {
 }
 
 /** kubectl-describe-like view (`d`). */
-export default function DescribePane({ pane, focused }: DockPaneProps) {
+export default function DescribePane({ pane, focused }: DockPaneProps<'describe'>) {
   const { target } = pane
   const res = useAsync(() => api().resources.describe({ ref: refFromSel(target) }), [target.context, target.uid, target.name, target.namespace])
   const scroller = useRef<HTMLDivElement>(null)

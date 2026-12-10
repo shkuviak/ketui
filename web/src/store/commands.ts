@@ -246,7 +246,7 @@ export function forgetRuns(ids: string[]) {
 /** Run ids shown by dock panes, in every Tab. */
 function dockRunIds(): Set<string> {
   const ids = new Set<string>()
-  for (const t of useTabs.getState().tabs) for (const p of t.dock.panes) for (const r of p.opts.runs ?? []) ids.add(r)
+  for (const t of useTabs.getState().tabs) for (const p of t.dock.panes) if (p.type === 'command') for (const r of p.opts.runs) ids.add(r)
   return ids
 }
 

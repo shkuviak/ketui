@@ -42,7 +42,7 @@ function overall(runs: CommandRun[]): RunState {
 }
 
 /** Output of a custom command (US-7.8): one section per resource, live while it runs. */
-export default function CommandPane({ tab, pane, focused }: DockPaneProps) {
+export default function CommandPane({ tab, pane, focused }: DockPaneProps<'command'>) {
   const ids = pane.opts.runs ?? []
   const runs = useCommandRuns(useShallow((s) => ids.map((id) => s.runs[id]).filter((r): r is CommandRun => !!r)))
   const cmd = useCommands((s) => s.commands.find((c) => c.id === pane.opts.commandId))
