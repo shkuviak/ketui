@@ -3,6 +3,7 @@ import { fuzzyScore } from '@/lib/fuzzy'
 import { healthName, healthRank, matchLabelSelector, parseQuantity } from '@/lib/k8s'
 import { parseTime, tsToMs } from '@/lib/time'
 import type { SortSpec } from '@/store/tabs'
+import { matchesTerms, parseFilter } from './filter'
 
 /** Is the filter a label selector (`app=api`, `tier!=db`) rather than a fuzzy name? */
 export function isLabelFilter(f: string): boolean {
@@ -86,7 +87,7 @@ function byPlace(a: Summary, b: Summary): number {
   )
 }
 
-/** Filters and sorts a feed's items (see `byPlace` for ties). */
+/** Filters (name, labels and `column:value` terms, see filter.ts) and sorts a feed's items (see `byPlace` for ties). */
 export function computeRows(
   items: Iterable<Summary>,
   filter: string,
@@ -95,7 +96,9 @@ export function computeRows(
   metric?: (s: Summary, which: 'cpu' | 'mem') => number,
 ): Summary[] {
   const out: Summary[] = []
-  for (const s of items) if (matchesFilter(s, filter)) out.push(s)
+  const pf = parseFilter(filter, columns)
+  const now = Date.now()
+  for (const s of items) if (matchesFilter(s, pf.text) && matchesTerms(s, pf, { columns, metric, now })) out.push(s)
   const id = sort?.id ?? 'name'
   const dir = sort?.desc ? -1 : 1
   if (id === 'name' || id === 'namespace') {

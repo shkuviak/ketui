@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { MetricsView } from '@/store/metrics'
 import type { SortSpec } from '@/store/tabs'
 import { isLabelFilter } from './rows'
+import { parseFilter } from './filter'
 import { Sparkline } from './Sparkline'
 import { columnKeyOf } from './columns'
 
@@ -260,6 +261,8 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   const showMetrics = !!p.metrics && p.metrics.view.status === 'available'
   const isEvent = p.kind === 'Event'
 
+  // Only the free text of the filter highlights names (not `column:value` terms).
+  const nameQuery = useMemo(() => parseFilter(p.filter).text, [p.filter])
   const all = useMemo(() => {
     const cols: TableCol[] = []
     const add = (spec: Omit<ColSpec, 'id'>, def: ColumnDef<Summary> & { id: string; meta: ColMeta }) => cols.push({ spec: { ...spec, id: def.id }, def })
@@ -277,7 +280,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
               <span className="flex min-w-0 items-center gap-2">
                 <HealthDot health={healthName(s.health)} pulse />
                 <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
-                  <Highlight text={s.ref?.name ?? ''} query={p.filter} />
+                  <Highlight text={s.ref?.name ?? ''} query={nameQuery} />
                 </span>
                 {outOfScope && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
               </span>
@@ -385,7 +388,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
     return cols.filter((c) => always(c) || order.has(columnKeyOf(c.spec.id))).sort((a, b) => rank(a) - rank(b))
     // Age and metric cells refresh themselves (AgeCell, MetricsCtx): neither the clock nor the
     // metrics version may be a dependency here.
-  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.showContext, p.filter, showMetrics, scopeSet, p.visible])
+  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.showContext, nameQuery, showMetrics, scopeSet, p.visible])
 
   const marked = p.marked ?? NO_MARKS
   const marking = marked.size > 0

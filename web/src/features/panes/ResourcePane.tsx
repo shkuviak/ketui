@@ -11,6 +11,7 @@ import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
+import { parseFilter, usesMetrics } from '@/features/table/filter'
 import { ACTIONS, actionBindings, bulkActionsFor, runBulkAction } from '@/features/actions/actions'
 import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
 import { SelectionBar } from '@/features/table/SelectionBar'
@@ -86,7 +87,8 @@ export function ResourcePane(p: ResourcePaneProps) {
   const fleet = contexts.length > 1
   const metrics = useMetrics(contexts, isNodeKind ? [] : p.namespaces, isNodeKind, (isPodKind || isNodeKind) && p.active)
   const metricsOn = metrics.status === 'available'
-  const metricVersion = metricsOn && (sort.id === 'cpu' || sort.id === 'mem') ? metrics.version : 0
+  const parsedFilter = useMemo(() => parseFilter(filter, columns), [filter, columns])
+  const metricVersion = metricsOn && (sort.id === 'cpu' || sort.id === 'mem' || usesMetrics(parsedFilter)) ? metrics.version : 0
 
   // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).
   const rows = useLiveRows(() => {
@@ -226,7 +228,7 @@ export function ResourcePane(p: ResourcePaneProps) {
     },
     {
       keys: ['/'],
-      description: 'Filter (fuzzy name or label=value)',
+      description: 'Filter (fuzzy name, label=value, column:value)',
       group: 'Pane',
       handler: () => {
         filterRef.current?.focus()
@@ -324,7 +326,12 @@ export function ResourcePane(p: ResourcePaneProps) {
   } else if (rows.length === 0) {
     body = (
       <EmptyState title={filter ? `No ${kindLabel} match “${filter}”` : p.emptyText}>
-        {filter ? <span>Esc clears the filter{isLabelFilter(filter) ? ' (label selector)' : ''}.</span> : null}
+        {filter ? (
+          <span>
+            {parsedFilter.unknown.length ? `No column named ${parsedFilter.unknown.map((u) => `“${u}”`).join(', ')}. ` : ''}
+            Esc clears the filter{isLabelFilter(parsedFilter.text) ? ' (label selector)' : ''}.
+          </span>
+        ) : null}
       </EmptyState>
     )
   } else {

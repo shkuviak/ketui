@@ -92,6 +92,12 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.3** Selection chains: if I focus the Pods Linked Pane and select a pod, the Events pane switches to that pod's events. Moving focus back to the Primary Pane goes back to the deployment's events.
 **US-5.4** `Tab` / `Shift+Tab` move focus between Panes. `Enter` on a row in a Linked Pane **drills in**: that resource becomes the Primary Pane's kind, with the row selected. `Esc` / `Backspace` goes back up the drill-in history.
 **US-5.5** `/` filters the focused Pane as I type, by fuzzy name match, or `label=value` for label selectors. `Esc` clears the filter.
+
+**US-5.5b** The filter also takes **column filters**, `column:value`, separated by spaces and combined with each other and with the name or label part (all must match): `status:crash restarts:>3 api`.
+- `column` is a column's header or key, case-insensitive, or a unique prefix of one (`st:`); `ns:` and `ctx:` stand for Namespace and Context.
+- `value` matches as a substring; `=value` exactly; `>`, `<`, `>=`, `<=` compare numbers, ages (`age:>2d`, `age:<1h30m`) and quantities (`cpu:>200m`, `mem:>1Gi`, with live metrics).
+- `!` negates: `status:!Running`.
+- An unknown column matches nothing, and the empty table says which name is unknown. Only the name part highlights matches in the Name column.
 **US-5.6** Clicking a column header sorts by it. `Shift+O` opens a sort picker.
 **US-5.7** The Primary Pane's header shows where `Esc` / `Backspace` leads: a back trail before its title, e.g. `‹ Pods api-7f9c… › Deployments api › Pods`. Each step names the page and the resource that was selected there; the most recent is closest to the title. Clicking a step goes straight back to it (`‹` goes back one), older steps collapse into `…`, and hovering shows the whole trail. Drill-in, `:kind`, a Namespace Scope change, the Problems and Timeline views and the port-forward list all add to the trail; nothing shows on a fresh Tab. Going back to a step restores everything it showed, Namespace Scope included; a step whose scope differs from the page after it names it, e.g. `Pods · payments`.
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
