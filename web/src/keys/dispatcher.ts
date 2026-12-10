@@ -75,7 +75,9 @@ export function normalizeCombo(combo: string): string {
 
 /** Turns a keyboard event into the canonical combo string. */
 export function eventCombo(e: KeyEventLike): string {
-  let key = e.key
+  // The Tab key by its physical code: with Shift, GTK sends the ISO_Left_Tab keysym, which
+  // WebKitGTK (the Linux desktop app) may not report as "Tab".
+  let key = e.code === 'Tab' ? 'Tab' : e.key
   const named = key.length > 1
   // Alt combos produce special characters on macOS (Alt+T = †): use the physical key.
   if ((e.altKey || e.ctrlKey || e.metaKey) && e.code) {

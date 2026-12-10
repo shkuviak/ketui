@@ -22,6 +22,10 @@ describe('combo normalisation', () => {
     expect(eventCombo(ev('†', { altKey: true, code: 'KeyT' }))).toBe('alt+t')
     expect(eventCombo(ev('¡', { altKey: true, code: 'Digit1' }))).toBe('alt+1')
   })
+  it('Shift+Tab is shift+tab whatever name the platform gives it (GTK: ISO_Left_Tab)', () => {
+    for (const key of ['Tab', 'ISO_Left_Tab', 'Unidentified']) expect(eventCombo(ev(key, { shiftKey: true, code: 'Tab' }))).toBe('shift+tab')
+    expect(eventCombo(ev('Unidentified', { code: 'Tab' }))).toBe('tab')
+  })
 })
 
 describe('KeyDispatcher scoping', () => {
