@@ -11,7 +11,7 @@ import (
 const (
 	idxOwnerUID    = "owner-uid"
 	idxNodeName    = "node-name"
-	idxVolume      = "volume" // values: "<Kind>/<ns>/<name>" for mounted ConfigMaps, Secrets, PVCs
+	idxVolume      = "volume" // values: "<Kind>/<ns>/<name>" for the ConfigMaps, Secrets, PVCs a pod uses (volumes, env, imagePullSecrets)
 	idxInvolvedUID = "involved-uid"
 )
 
@@ -91,8 +91,10 @@ func volumeKey(kind, ns, name string) string { return kind + "/" + ns + "/" + na
 
 type volRef struct{ kind, name string }
 
-// volumeRefsFromSpec reads the ConfigMaps, Secrets and PVCs mounted by a pod spec
-// (unstructured), projected volumes included.
+// volumeRefsFromSpec reads the ConfigMaps, Secrets and PVCs a pod spec (unstructured) uses:
+// mounted as volumes (projected ones included), read by its containers' environment
+// (envFrom configMapRef/secretRef, env valueFrom configMapKeyRef/secretKeyRef; init and
+// ephemeral containers too), and its imagePullSecrets.
 func volumeRefsFromSpec(spec map[string]any) []volRef {
 	if spec == nil {
 		return nil
@@ -140,6 +142,51 @@ func volumeRefsFromSpec(spec map[string]any) []volRef {
 					add("Secret", m, "name")
 				}
 			}
+		}
+	}
+	for _, field := range []string{"initContainers", "containers", "ephemeralContainers"} {
+		cs, _ := spec[field].([]any)
+		for _, c := range cs {
+			cm, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			froms, _ := cm["envFrom"].([]any)
+			for _, f := range froms {
+				fm, ok := f.(map[string]any)
+				if !ok {
+					continue
+				}
+				if m, ok := fm["configMapRef"].(map[string]any); ok {
+					add("ConfigMap", m, "name")
+				}
+				if m, ok := fm["secretRef"].(map[string]any); ok {
+					add("Secret", m, "name")
+				}
+			}
+			envs, _ := cm["env"].([]any)
+			for _, e := range envs {
+				em, ok := e.(map[string]any)
+				if !ok {
+					continue
+				}
+				vf, ok := em["valueFrom"].(map[string]any)
+				if !ok {
+					continue
+				}
+				if m, ok := vf["configMapKeyRef"].(map[string]any); ok {
+					add("ConfigMap", m, "name")
+				}
+				if m, ok := vf["secretKeyRef"].(map[string]any); ok {
+					add("Secret", m, "name")
+				}
+			}
+		}
+	}
+	pulls, _ := spec["imagePullSecrets"].([]any)
+	for _, p := range pulls {
+		if m, ok := p.(map[string]any); ok {
+			add("Secret", m, "name")
 		}
 	}
 	return out

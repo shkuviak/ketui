@@ -32,12 +32,27 @@ func relationFixture() []runtime.Object {
 		vol("c", corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "data"}}),
 		vol("d", corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "absent"}}}),
 	}
+	// Uses ConfigMaps and Secrets through its environment and imagePullSecrets, not volumes.
+	p4 := runningPod(om("ns", "env-user", "p4"), "n9")
+	p4.Spec.InitContainers = []corev1.Container{{Name: "init", Image: "busybox", EnvFrom: []corev1.EnvFromSource{
+		{ConfigMapRef: &corev1.ConfigMapEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "init-cm"}}},
+	}}}
+	p4.Spec.Containers[0].EnvFrom = []corev1.EnvFromSource{
+		{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "env-sec"}}},
+	}
+	p4.Spec.Containers[0].Env = []corev1.EnvVar{
+		{Name: "LEVEL", ValueFrom: &corev1.EnvVarSource{ConfigMapKeyRef: &corev1.ConfigMapKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "env-cm"}, Key: "level"}}},
+		{Name: "TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "env-sec"}, Key: "token"}}},
+	}
+	p4.Spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: "pull"}}
 	cj := cronJob(om("ns", "cj", "cj1"))
 	j := job(ownedBy(om("ns", "cj-1", "j1"), "batch/v1", "CronJob", "cj", "cj1"))
 	pj := runningPod(ownedBy(om("ns", "cj-1-x", "pj"), "batch/v1", "Job", "cj-1", "j1"), "n2")
 	cmOwned := configMap(ownedBy(om("ns", "w-cfg", "cmw"), "example.com/v1", "Widget", "w", "w1"))
 	return []runtime.Object{
-		web, rs, p1, p2, p3, cj, j, pj,
+		web, rs, p1, p2, p3, p4, cj, j, pj,
+		configMap(om("ns", "init-cm", "cmi")), configMap(om("ns", "env-cm", "cme")),
+		secret(om("ns", "env-sec", "sece")), secret(om("ns", "pull", "secp")),
 		service(om("ns", "web-svc", "s1"), map[string]string{"app": "web"}),
 		service(om("ns", "other-svc", "s2"), map[string]string{"app": "other"}),
 		service(om("ns", "headless", "s3"), nil),
@@ -120,6 +135,13 @@ func TestRelations(t *testing.T) {
 		{gvrPods, "ns", "other", relPVCs, []string{"c1"}},
 		{gvrDeployments, "ns", "web", relConfigMaps, []string{"cm1"}},
 		{gvrPVCs, "ns", "data", relPV, []string{"pv1"}}, // PersistentVolumes are a lazy kind
+		// envFrom / env valueFrom / imagePullSecrets count as uses, both ways
+		{gvrSecrets, "ns", "env-sec", relPods, []string{"p4"}},
+		{gvrSecrets, "ns", "pull", relPods, []string{"p4"}},
+		{gvrConfigMaps, "ns", "env-cm", relPods, []string{"p4"}},
+		{gvrConfigMaps, "ns", "init-cm", relPods, []string{"p4"}},
+		{gvrPods, "ns", "env-user", relSecrets, []string{"sece", "secp"}},
+		{gvrPods, "ns", "env-user", relConfigMaps, []string{"cme", "cmi"}},
 	}
 	for _, c := range cases {
 		got := evalWait(t, cs, c.gvr, c.ns, c.name, c.rel)

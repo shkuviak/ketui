@@ -225,7 +225,7 @@ The contract is `internal/kube/contract.go`.
 - **Denied lists**: a non-core informer whose list/watch is FORBIDDEN or NOT_FOUND marks its GVR denied for 10 minutes; a denied metadata candidate is stopped at once.
 - **Indexes** on every informer:
   - `owner-uid`
-  - for pods: `node-name`, plus `volume:<kind>/<ns>/<name>` for every mounted ConfigMap, Secret or PVC
+  - for pods: `node-name`, plus `volume:<kind>/<ns>/<name>` for every ConfigMap, Secret or PVC the pod uses: mounted (projected sources included), read by a container's environment (`envFrom` `configMapRef`/`secretRef`, `env.valueFrom` `configMapKeyRef`/`secretKeyRef`; init and ephemeral containers too), or listed in `imagePullSecrets`
   - for events: `involved-uid`
 - Summaries are computed when an object changes and kept in a map by uid, so a Watch never re-summarises.
 
@@ -266,7 +266,7 @@ Health rules:
 | `pods` | workloads: pods whose owner chain reaches the object (Deployment → RS → Pod, CronJob → Job → Pod)<br>Service: pods in the same namespace matching the selector<br>Node: `node-name` index<br>ConfigMap, Secret, PVC: `volume:` index |
 | `node` | a Pod's node |
 | `services` | services whose selector matches a Pod |
-| `configmaps`, `secrets`, `pvcs` | mounted by a Pod, or by a workload's pod template |
+| `configmaps`, `secrets`, `pvcs` | used by a Pod, or by a workload's pod template: mounted, read by a container's environment (`envFrom`, `env.valueFrom`), or an `imagePullSecrets` entry (§ indexes above) |
 | `pv` | a PVC's `spec.volumeName` |
 
 A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from` object or any candidate changes. It sends ADDED and DELETED events as members join or leave the set.
