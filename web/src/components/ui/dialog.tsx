@@ -41,8 +41,11 @@ export function Dialog({
             }
           }}
           className={cn(
-            'fixed left-1/2 z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-bg-elevated shadow-pop animate-pop-in outline-none',
-            top ? 'top-[12vh]' : 'top-1/2 -translate-y-1/2',
+            // Centered by layout (inset + auto margins), not translate(-50%): an odd width or
+            // height would put the dialog on a half pixel, which WebKitGTK (the Linux desktop
+            // app) renders blurry.
+            'fixed inset-x-0 z-50 mx-auto w-[min(560px,calc(100vw-32px))] overflow-hidden rounded-xl border border-border bg-bg-elevated shadow-pop animate-pop-in outline-none',
+            top ? 'top-[12vh]' : 'inset-y-0 my-auto h-fit',
             className,
           )}
         >

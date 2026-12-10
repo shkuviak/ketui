@@ -412,7 +412,7 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
           <button
             type="button"
             onClick={resume}
-            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-bg-elevated px-3 py-1 text-xs text-fg-muted shadow-pop animate-pop-in hover:text-fg"
+            className="absolute inset-x-0 bottom-3 mx-auto flex w-fit items-center gap-2 rounded-full border border-border bg-bg-elevated px-3 py-1 text-xs text-fg-muted shadow-pop animate-pop-in hover:text-fg"
           >
             <span className="size-1.5 rounded-full bg-warning" />
             Paused
