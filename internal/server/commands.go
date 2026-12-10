@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -177,9 +176,8 @@ func (s *Server) runCommand(ctx context.Context, cmd *config.Command, path strin
 	if home, err := os.UserHomeDir(); err == nil {
 		c.Dir = home
 	}
-	// Own process group, so SIGTERM reaches what the program started too.
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	c.Cancel = func() error { return signalGroup(c.Process, syscall.SIGTERM) }
+	// Own process group, so cancelling also stops what the program started.
+	inOwnGroup(c)
 	c.WaitDelay = commandKillDelay
 
 	chunks := make(chan cmdChunk, 16)
@@ -284,14 +282,4 @@ func (w *chunkWriter) flush() {
 		w.out <- cmdChunk{text: strings.ToValidUTF8(string(w.carry), "\uFFFD"), stderr: w.stderr}
 		w.carry = nil
 	}
-}
-
-func signalGroup(p *os.Process, sig syscall.Signal) error {
-	if p == nil {
-		return nil
-	}
-	if err := syscall.Kill(-p.Pid, sig); err != nil {
-		return p.Signal(sig)
-	}
-	return nil
 }

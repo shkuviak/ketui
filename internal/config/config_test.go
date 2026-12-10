@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -71,7 +72,7 @@ func TestSetProtectionPersists(t *testing.T) {
 		t.Fatal("not persisted")
 	}
 	fi, _ := os.Stat(filepath.Join(dir, ConfigFile))
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("perm %v", fi.Mode().Perm())
 	}
 }

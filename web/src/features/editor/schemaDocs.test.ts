@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explain, explainPath, summary, yamlPathAt } from './fieldDocs'
+import { explain, explainPath, summary, yamlPathAt } from './schemaDocs'
 
 // Shaped like the Backend's conversion of the real OpenAPI v3 document (schema.go).
 const SCHEMA = {

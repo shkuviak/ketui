@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -27,8 +28,17 @@ sleep "${SLEEP:-0}"
 exit "${CODE:-0}"
 `
 
+// skipWithoutSh skips tests whose fake programs are shell scripts.
+func skipWithoutSh(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake programs are #!/bin/sh scripts")
+	}
+}
+
 func commandsHarness(t *testing.T, extra string) (*harness, ketuiv1connect.CommandServiceClient) {
 	t.Helper()
+	skipWithoutSh(t)
 	dir := t.TempDir()
 	prog := filepath.Join(dir, "fake-cli")
 	if err := os.WriteFile(prog, []byte(fakeProgram), 0o755); err != nil {
@@ -252,6 +262,7 @@ func TestWatchCommands(t *testing.T) {
 // Without --kubeconfig, a command gets a temporary kubeconfig holding only its Context, removed
 // when it ends.
 func TestRunCommandGetsOneContextKubeconfig(t *testing.T) {
+	skipWithoutSh(t)
 	dir := t.TempDir()
 	prog := filepath.Join(dir, "show-kubeconfig")
 	script := "#!/bin/sh\necho \"$KUBECONFIG\"\ncat \"$KUBECONFIG\"\necho \"arg=$1\"\n"

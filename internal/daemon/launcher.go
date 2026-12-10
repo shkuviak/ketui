@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"time"
 
@@ -67,7 +66,7 @@ func NewLauncher(dir string, spawnArgs []string, noOpen bool) *Launcher {
 		Hello:    HelloSocket,
 		Alive:    processAlive,
 		Held:     func() bool { return LockHeld(dir) },
-		Signal:   func(pid int, sig syscall.Signal) error { return syscall.Kill(pid, sig) },
+		Signal:   signalPID,
 		Spawn:    func() error { return SpawnDetached(spawnArgs) },
 		Open:     OpenBrowser,
 	}
@@ -223,7 +222,8 @@ func HelloSocket(ctx context.Context, socket string) (*ketuiv1.HelloResponse, er
 	return res.Msg, nil
 }
 
-// SpawnDetached starts this executable with args in a new session, with stdio sent to
+// SpawnDetached starts this executable with args in a new session (Unix) or a new process group
+// without a console window (Windows), with stdio sent to
 // ~/.cache/ketui/backend.log.
 func SpawnDetached(args []string) error {
 	exe, err := os.Executable()
@@ -245,25 +245,11 @@ func SpawnDetached(args []string) error {
 	defer devnull.Close()
 	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = detachedAttr()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	return cmd.Process.Release()
-}
-
-// OpenBrowser opens a URL with xdg-open (Linux) or open (macOS).
-func OpenBrowser(u string) error {
-	name := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		name = "open"
-	}
-	cmd := exec.Command(name, u)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
 }
 
 func firstNonEmpty(a, b string) string {

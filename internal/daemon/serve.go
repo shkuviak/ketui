@@ -111,7 +111,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		tcpLn.Close()
 		return err
 	}
-	if err := os.Chmod(sockPath, 0o600); err != nil {
+	if err := restrictSocket(sockPath); err != nil {
 		tcpLn.Close()
 		sockLn.Close()
 		return err

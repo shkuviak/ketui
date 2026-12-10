@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -318,10 +319,10 @@ func TestServeLifecycle(t *testing.T) {
 	if err != nil || onDisk == nil || onDisk.PID != os.Getpid() || onDisk.Token != info.Token || len(info.Token) != 64 {
 		t.Fatalf("backend.json %+v %v", onDisk, err)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, InfoFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, InfoFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("backend.json mode %v", fi.Mode().Perm())
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, SocketFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, SocketFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("socket mode %v", fi.Mode().Perm())
 	}
 	// Second Backend: locked out.

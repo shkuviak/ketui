@@ -60,7 +60,9 @@ func TestDiscoveryMergesPerFile(t *testing.T) {
 	s := ResolveSources(Options{KubeconfigDir: dir})
 	files := s.Files()
 	for i, f := range files {
-		files[i] = strings.TrimPrefix(f, dir+"/")
+		if rel, err := filepath.Rel(dir, f); err == nil {
+			files[i] = filepath.ToSlash(rel)
+		}
 	}
 	if want := []string{"config", "broken.yaml", "k3s.yaml", "zz-dup.yaml", "configs/kind.yml"}; !slices.Equal(files, want) {
 		t.Fatalf("files %v, want %v", files, want)
