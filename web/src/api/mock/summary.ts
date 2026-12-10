@@ -21,8 +21,14 @@ export function podStatus(o: Obj): string {
   for (const c of main) if (c.state === "terminated:OOMKilled") return "OOMKilled";
   if (p.phase === "Pending") return p.node ? "ContainerCreating" : "Pending";
   if (p.phase === "Succeeded") return "Completed";
-  if (p.phase === "Failed") return "Error";
+  if (p.phase === "Failed") return "Failed";
   return p.phase;
+}
+
+/** A pod's status and health (contract cases: testdata/contract/pod-status.json). */
+export function podState(o: Obj): { status: string; health: Health } {
+  const status = podStatus(o);
+  return { status, health: podHealth(o, status) };
 }
 
 function podHealth(o: Obj, status: string): Health {
@@ -68,8 +74,7 @@ function build(w: World, o: Obj): Summary {
     case "Pod": {
       const p = o.pod!;
       const main = p.containers.filter((c) => !c.init);
-      status = podStatus(o);
-      health = podHealth(o, status);
+      ({ status, health } = podState(o));
       const restarts = main.reduce((n, c) => n + c.restarts, 0);
       Object.assign(fields, {
         ready: `${main.filter((c) => c.ready).length}/${main.length}`,

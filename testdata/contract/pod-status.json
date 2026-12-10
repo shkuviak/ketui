@@ -1,0 +1,16 @@
+[
+  { "name": "running and ready", "phase": "Running", "node": "n1", "containers": [{ "state": "running", "ready": true }], "want": { "status": "Running", "health": "OK" } },
+  { "name": "running, not ready", "phase": "Running", "node": "n1", "containers": [{ "state": "running", "ready": false }], "want": { "status": "Running", "health": "PROGRESSING" } },
+  { "name": "one of two not ready", "phase": "Running", "node": "n1", "containers": [{ "state": "running", "ready": true }, { "state": "running", "ready": false }], "want": { "status": "Running", "health": "PROGRESSING" } },
+  { "name": "crash loop", "phase": "Running", "node": "n1", "containers": [{ "state": "waiting:CrashLoopBackOff", "ready": false, "restarts": 3 }], "want": { "status": "CrashLoopBackOff", "health": "ERROR" } },
+  { "name": "image pull back-off", "phase": "Pending", "node": "n1", "containers": [{ "state": "waiting:ImagePullBackOff", "ready": false }], "want": { "status": "ImagePullBackOff", "health": "ERROR" } },
+  { "name": "image pull error", "phase": "Pending", "node": "n1", "containers": [{ "state": "waiting:ErrImagePull", "ready": false }], "want": { "status": "ErrImagePull", "health": "ERROR" } },
+  { "name": "OOM killed", "phase": "Running", "node": "n1", "containers": [{ "state": "terminated:OOMKilled", "ready": false, "restarts": 1 }], "want": { "status": "OOMKilled", "health": "ERROR" } },
+  { "name": "creating containers", "phase": "Pending", "node": "n1", "containers": [{ "state": "waiting:ContainerCreating", "ready": false }], "want": { "status": "ContainerCreating", "health": "PROGRESSING" } },
+  { "name": "not scheduled", "phase": "Pending", "node": "", "containers": [], "want": { "status": "Pending", "health": "PROGRESSING" } },
+  { "name": "completed", "phase": "Succeeded", "node": "n1", "containers": [{ "state": "terminated:Completed", "ready": false }], "want": { "status": "Completed", "health": "OK" } },
+  { "name": "failed", "phase": "Failed", "node": "n1", "containers": [{ "state": "terminated:Error", "ready": false }], "want": { "status": "Failed", "health": "ERROR" } },
+  { "name": "many restarts", "phase": "Running", "node": "n1", "containers": [{ "state": "running", "ready": true, "restarts": 6 }], "want": { "status": "Running", "health": "WARNING" } },
+  { "name": "five restarts is fine", "phase": "Running", "node": "n1", "containers": [{ "state": "running", "ready": true, "restarts": 5 }], "want": { "status": "Running", "health": "OK" } },
+  { "name": "terminating", "phase": "Running", "node": "n1", "deleting": true, "containers": [{ "state": "running", "ready": true }], "want": { "status": "Terminating", "health": "PROGRESSING" } }
+]

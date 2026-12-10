@@ -669,4 +669,6 @@ web/src/
 - **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, the exec WebSocket framing (against a fake executor), and port-forward resolution, reconnects, failure and stop (against a fake `PFDialer`).
 - **daemon**: launcher reuse/restart logic against a fake Backend.
 - **web**: vitest plus Testing Library against the mock transport, covering the keyboard dispatcher, Pane store reducer, and Command Bar ranking.
+- **Contract cases** (`testdata/contract/`): JSON cases that both the Backend (`internal/kube/contract_cases_test.go`) and the mock transport (`web/src/api/mock/contract.test.ts`) must pass: pod status and health, and each kind's capabilities. The web tests run against the mock, so a rule changed in the Backend fails here until the mock follows it.
+- **Service list** (`web/src/api/services.ts`): every Backend service the web calls, by name. `client.ts` builds one client per entry, and the mock must implement every entry (`MockServices`), so a new service fails to compile until the mock has it.
 - **Real clusters are READ-ONLY during development.** No mutating call may be made against a real kubeconfig Context. Mutations are tested only with fakes.

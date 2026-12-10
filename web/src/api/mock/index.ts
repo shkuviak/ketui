@@ -1,18 +1,14 @@
 // In-browser mock Backend: a Connect router transport over fake clusters (VITE_MOCK=1).
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError, createRouterTransport, type Transport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport, type ServiceImpl, type Transport } from "@connectrpc/connect";
+import { SERVICES, type ServiceName } from "../services";
+
 import {
   ConnectionState,
   ContextInfoSchema,
-  ContextService,
   ListContextsResponseSchema,
-  LogService,
-  MetricsService,
-  ResourceService,
-  StateService,
   StreamStatus_Code,
-  SystemService,
   WatchEvent_Type,
   WatchEventSchema,
   type ContextInfo,
@@ -27,16 +23,10 @@ import { buildGraph, related } from "./relations";
 import { searchWorld } from "./search";
 import { watchProblems } from "./problems";
 import { portForwardService } from "./portforward";
-import { PortForwardService } from "../../gen/ketui/v1/portforward_pb";
-import { CommandService } from "../../gen/ketui/v1/commands_pb";
 import { commandService } from "./commands";
-import { NodeService } from "../../gen/ketui/v1/nodes_pb";
 import { nodeService } from "./nodes";
-import { CronJobService } from "../../gen/ketui/v1/cronjobs_pb";
 import { cronJobService } from "./cronjobs";
-import { DebugService } from "../../gen/ketui/v1/debug_pb";
 import { debugService } from "./debug";
-import { URLService } from "../../gen/ketui/v1/urls_pb";
 import { urlService } from "./urls";
 import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
@@ -44,6 +34,9 @@ import { refOf, summarize } from "./summary";
 import { Channel, guard, hashString, isBackendDown, latency, rng, setBackendDown, sleep } from "./util";
 import { ApplyError, applyYaml, describe, jsonSchema, toYaml } from "./yaml";
 import type { Change, Obj, World } from "./world";
+
+/** The mock's implementation of every Backend service. */
+type MockServices = { [K in ServiceName]: Partial<ServiceImpl<(typeof SERVICES)[K]>> };
 
 // ---------- contexts ----------
 
@@ -255,15 +248,15 @@ function loadState(): string {
 // ---------- the transport ----------
 
 export function createMockTransport(): Transport {
-  return createRouterTransport(({ service }) => {
-    service(SystemService, {
+  // One implementation per Backend service (api/services.ts): a missing one fails to compile.
+  const impls: MockServices = {
+    system: {
       async hello() {
         await latency();
         return { backendVersion: "mock", compatible: true, protocol: 1 };
       },
-    });
-
-    service(ContextService, {
+    },
+    contexts: {
       async listContexts(_req, ctx) {
         await latency(ctx.signal);
         return contextList();
@@ -291,9 +284,8 @@ export function createMockTransport(): Transport {
         requireAuth(c);
         return { namespaces: world(c).namespaces() };
       },
-    });
-
-    service(ResourceService, {
+    },
+    resources: {
       async listKinds(req, ctx) {
         await latency(ctx.signal);
         getCtx(req.context);
@@ -530,9 +522,8 @@ export function createMockTransport(): Transport {
         w.restart(o);
         return {};
       },
-    });
-
-    service(LogService, {
+    },
+    logs: {
       async *logs(req, ctx) {
         guard();
         const c = getCtx(req.ref?.context ?? "");
@@ -616,9 +607,8 @@ export function createMockTransport(): Transport {
           if (!active.length && gens.length && !owners.length) return;
         }
       },
-    });
-
-    service(MetricsService, {
+    },
+    metrics: {
       async *watchMetrics(req, ctx) {
         guard();
         const c = getCtx(req.context);
@@ -646,54 +636,32 @@ export function createMockTransport(): Transport {
           yield { samples: objs().map((o) => sample(w, o, t)) };
         }
       },
-    });
-
-    service(
-      PortForwardService,
-      portForwardService({
+    },
+    portForwards: portForwardService({
         ctx: getCtx,
         world: (name) => world(getCtx(name)),
         findRef,
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
-    );
-
-    service(
-      NodeService,
-      nodeService({
+    nodes: nodeService({
         world: (name) => world(getCtx(name)),
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
-    );
-
-    service(
-      CronJobService,
-      cronJobService({
+    cronJobs: cronJobService({
         world: (name) => world(getCtx(name)),
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
-    );
-
-    service(
-      DebugService,
-      debugService({
+    debug: debugService({
         world: (name) => world(getCtx(name)),
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
-    );
-
-    service(URLService, urlService({ world: (name) => world(getCtx(name)) }));
-
-    service(
-      CommandService,
-      commandService({
+    urls: urlService({ world: (name) => world(getCtx(name)) }),
+    commands: commandService({
         world: (name) => world(getCtx(name)),
         findRef,
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
-    );
-
-    service(StateService, {
+    state: {
       async getState(_req, ctx) {
         await latency(ctx.signal);
         return { uiStateJson: loadState() };
@@ -729,7 +697,10 @@ export function createMockTransport(): Transport {
         guard();
         return { layout: deleteLayoutPreset(req.kind, req.name) };
       },
-    });
+    },
+  };
+  return createRouterTransport(({ service }) => {
+    for (const name of Object.keys(SERVICES) as ServiceName[]) service(SERVICES[name], impls[name] as Parameters<typeof service>[1]);
   });
 }
 

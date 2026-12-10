@@ -1,0 +1,18 @@
+{
+  "/Pod": ["LOGS", "EXEC", "DEBUG", "PORT_FORWARD"],
+  "/Node": ["DEBUG", "NODE_MAINTENANCE"],
+  "/Secret": ["DECODE"],
+  "/Service": ["PORT_FORWARD"],
+  "/ConfigMap": [],
+  "/Namespace": [],
+  "/PersistentVolumeClaim": [],
+  "/PersistentVolume": [],
+  "/Event": [],
+  "apps/Deployment": ["LOGS", "RESTART", "PORT_FORWARD", "SCALE"],
+  "apps/StatefulSet": ["LOGS", "RESTART", "PORT_FORWARD", "SCALE"],
+  "apps/DaemonSet": ["LOGS", "RESTART", "PORT_FORWARD"],
+  "apps/ReplicaSet": ["LOGS", "PORT_FORWARD", "SCALE"],
+  "batch/Job": ["LOGS"],
+  "batch/CronJob": ["LOGS", "CRONJOB"],
+  "networking.k8s.io/Ingress": ["OPEN_URL"]
+}
