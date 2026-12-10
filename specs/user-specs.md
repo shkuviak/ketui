@@ -321,7 +321,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | Key | Action |
 |---|---|
 | `Ctrl+K` / `:` | Command Bar |
-| `?` | Help overlay |
+| `?` | Help overlay: the shortcuts for the current focus; its footer shows the KETUI version (and the Backend's when it differs) |
 | `!` | Problems view (again: back) (§15) |
 | `Shift+T` | Timeline view (again: back) (§18) |
 | `Shift+H` / `Alt+H` | Page history: search and reopen a page (US-5.9) |

@@ -4,6 +4,9 @@ import { Combo } from '@/components/ui/kbd'
 import { keys, useKeysVersion } from '@/keys/keys'
 import { ui, useUi } from '@/store/ui'
 import { fuzzyScore } from '@/lib/fuzzy'
+import { versionLabel } from '@/lib/version'
+import { useCluster } from '@/store/cluster'
+import { isMock } from '@/api/client'
 
 const GROUP_ORDER = ['Global', 'Tabs', 'Tab', 'Edit layout', 'Columns', 'Layout', 'Navigation', 'Pane', 'Selection', 'Actions', 'Dock', 'Logs', 'Terminal', 'Graph', 'Editor', 'YAML', 'Describe', 'Edit', 'General']
 
@@ -12,6 +15,7 @@ export function HelpOverlay() {
   const open = useUi((s) => s.overlay?.type === 'help')
   useKeysVersion()
   const [q, setQ] = useState('')
+  const backendVersion = useCluster((s) => s.backendVersion)
   // Snapshot of the scopes active underneath the overlay.
   const entries = open ? keys.helpEntries('overlay:help') : []
   const groups = useMemo(() => {
@@ -51,6 +55,9 @@ export function HelpOverlay() {
             </div>
           </div>
         ))}
+      </div>
+      <div className="flex items-center border-t border-border px-4 py-2 text-xs text-fg-subtle" data-testid="help-version">
+        <span className="mono select-text">{versionLabel(__APP_VERSION__, backendVersion, isMock)}</span>
       </div>
     </Dialog>
   )
