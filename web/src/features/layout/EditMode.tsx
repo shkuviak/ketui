@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { scopeOf } from '@/store/scope'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Command } from 'cmdk'
@@ -558,7 +559,8 @@ function SourcePicker({ tab, pane, edit, scope, onClose }: { tab: Tab; pane: Lay
 
 function ColumnPicker({ tab, pane, edit, eff, scope, onClose }: { tab: Tab; pane: LayoutPane; edit: LayoutEdit; eff: EffectiveLayout | undefined; scope: string; onClose: () => void }) {
   const relations = useCluster((s) => s.relations)
-  const kinds = useCluster((s) => s.kinds[tab.context])
+  // Layout columns come from the home Context's kinds.
+  const kinds = useCluster((s) => s.kinds[scopeOf(tab).home])
   const kindId = staticKind(edit.root, pane.id, eff?.layoutKind.kind ? eff.layoutKind : tab.primary.kind, relations)
   const kind: Kind | undefined = kindId ? kinds?.find((k) => sameKind(k, kindId)) : undefined
   const available = useMemo(() => availableColumns(kind, { mixedKinds: !kind }), [kind])

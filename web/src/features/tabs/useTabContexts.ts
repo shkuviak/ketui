@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
+import { scopeOf } from '@/store/scope'
 import { ConnectionState, type ContextInfo } from '@/gen/ketui/v1/services_pb'
 import { useCluster } from '@/store/cluster'
-import { tabContextLabel, tabContexts, type Tab } from '@/store/tabs'
+import type { Tab } from '@/store/tabs'
 
 /** What the chrome (tab bar, status bar, banners) shows about a Tab's Context(s). */
 export interface TabContextsInfo {
   /** `prod-eu`, or `prod-eu +2` for a fleet Tab. */
   label: string
-  contexts: string[]
+  contexts: readonly string[]
   /** Any member is Protected. */
   protected: boolean
   /** Every member is read-only. */
@@ -25,12 +26,13 @@ const RANK: Partial<Record<ConnectionState, number>> = {
 }
 
 export function tabContextsInfo(tab: Pick<Tab, 'context' | 'fleet'>, all: readonly ContextInfo[]): TabContextsInfo {
-  const contexts = tabContexts(tab)
+  const scope = scopeOf(tab)
+  const contexts = scope.contexts
   const infos = contexts.map((n) => all.find((c) => c.name === n)).filter((c): c is ContextInfo => !!c)
   const worst = Math.max(0, ...infos.map((c) => RANK[c.state] ?? 0))
   const troubled = worst ? infos.filter((c) => (RANK[c.state] ?? 0) === worst) : []
   return {
-    label: tabContextLabel(tab),
+    label: scope.label,
     contexts,
     protected: infos.some((c) => c.protected),
     readOnly: infos.length > 0 && infos.length === contexts.length && infos.every((c) => c.readOnly),

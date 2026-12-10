@@ -1,4 +1,5 @@
 import { ShieldAlert } from 'lucide-react'
+import { useTabScope, useScopeKinds } from '@/store/useScope'
 import { cn } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { usePaneStatus } from '@/store/status'
@@ -30,12 +31,11 @@ function Sep() {
   return <span className="h-3 w-px bg-border-strong/70" />
 }
 
-const EMPTY_KINDS: import('@/gen/ketui/v1/types_pb').Kind[] = []
-
 export function StatusBar() {
   const tab = useActiveTab()
   const info = useTabContexts(tab)
-  const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
+  const kinds = useScopeKinds(tab)
+  const scope = useTabScope(tab)
   const st = usePaneStatus((s) => (tab ? s[tab.id] : undefined))
   const commands = useCommands((s) => s.commands)
   const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
@@ -59,7 +59,7 @@ export function StatusBar() {
       )}
     >
       {prot && <span className="absolute bottom-0 left-0 h-6 w-[3px] bg-protected" />}
-      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')} title={tab.fleet ? `Fleet: ${tab.fleet.join(', ')}` : undefined}>
+      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')} title={scope.title}>
         {prot && <ShieldAlert className="size-3.5" />}
         {info.label}
         {info.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs">read-only</span>}

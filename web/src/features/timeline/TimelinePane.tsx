@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { scopeOf } from '@/store/scope'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarClock, KeyRound, Lock, SearchX } from 'lucide-react'
 import { EVENT } from '@/lib/k8s'
@@ -7,7 +8,7 @@ import { clamp, cn } from '@/lib/utils'
 import { useAgeClock } from '@/lib/clock'
 import { setPaneStatus } from '@/store/status'
 import { feedsKey, findSummaryInFeeds, useFeeds } from '@/store/feed'
-import { tabActions, tabContexts, type Tab } from '@/store/tabs'
+import { tabActions, type Tab } from '@/store/tabs'
 import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
@@ -43,7 +44,7 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
   const filterRef = useRef<HTMLInputElement>(null)
   const scope = `pane:${tab.id}:primary`
   const filter = tab.primary.filter ?? ''
-  const fleet = tabContexts(tab).length > 1
+  const fleet = scopeOf(tab).fleet
 
   const version = view?.version ?? 0
   const lanes = useMemo(

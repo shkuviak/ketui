@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { scopeOf } from '@/store/scope'
 import { CheckCircle2, KeyRound, Lock, SearchX } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
@@ -31,7 +32,7 @@ function scopeText(namespaces: string[]): string {
  * so the Linked Panes follow that resource's Layout; Enter jumps to the resource.
  */
 export function ProblemsPane(p: { tab: Tab; focused: boolean; active: boolean }) {
-  return p.tab.fleet ? <FleetProblems tab={p.tab} focused={p.focused} /> : <ContextProblems {...p} />
+  return scopeOf(p.tab).fleet ? <FleetProblems tab={p.tab} focused={p.focused} /> : <ContextProblems {...p} />
 }
 
 /**
@@ -48,7 +49,7 @@ function FleetProblems({ tab, focused }: { tab: Tab; focused: boolean }) {
       <EmptyState title="Problems are shown per Context">
         <span>A fleet Tab shows resources of several Contexts; open one Context’s Problems in a Tab of its own.</span>
         <span className="mt-3 flex flex-wrap justify-center gap-2">
-          {(tab.fleet ?? []).map((c) => (
+          {scopeOf(tab).contexts.map((c) => (
             <button key={c} type="button" className="mono rounded border border-border px-2 py-0.5 text-xs hover:bg-bg-muted" onClick={() => openProblems(newTab(c))}>
               {c}
             </button>

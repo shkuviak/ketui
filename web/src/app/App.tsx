@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { scopeOf } from '@/store/scope'
 import { appKeyBindings } from './appCommands'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installKeyListener, LEVEL, useKeys, useScope } from '@/keys/keys'
 import { startBackendMonitor, useCluster } from '@/store/cluster'
 import { applyLoadedTheme, loadState, startStateSaver } from '@/store/persist'
-import { newTabState, tabActions, tabContextLabel, useTabs } from '@/store/tabs'
+import { newTabState, tabActions, useTabs } from '@/store/tabs'
 import { resolvedDark, useUi } from '@/store/ui'
 import { TabBar, Logo } from '@/features/tabs/TabBar'
 import { StatusBar } from '@/features/statusbar/StatusBar'
@@ -42,7 +43,7 @@ function useThemeClass() {
 function useDocumentTitle() {
   const context = useTabs((s) => {
     const t = s.tabs.find((x) => x.id === s.activeId)
-    return t ? tabContextLabel(t) : undefined
+    return t ? scopeOf(t).label : undefined
   })
   useEffect(() => {
     document.title = context ? `KETUI - ${context}` : 'KETUI'

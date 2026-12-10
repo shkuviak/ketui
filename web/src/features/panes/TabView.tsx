@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { useTabScope } from '@/store/useScope'
 import { create } from '@bufbuild/protobuf'
 import { KeyRound, PlugZap, WifiOff } from 'lucide-react'
 import { ConnectionState, WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
@@ -8,7 +9,7 @@ import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
-import { tabActions, tabContexts, type PaneId, type Tab } from '@/store/tabs'
+import { tabActions, type PaneId, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { Split } from '@/components/Split'
 import { Button } from '@/components/ui/button'
@@ -25,17 +26,18 @@ const NO_FEEDS: FeedSpec[] = []
 const noRequest = () => create(WatchRequestSchema, {})
 
 export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
-  const kinds = useCluster((s) => s.kinds[tab.context])
+  const scope = useTabScope(tab)
+  // Columns and the Layout come from the home Context's kinds.
+  const kinds = useCluster((s) => s.kinds[scope.home])
   const layouts = useCluster((s) => s.layouts)
-  const ctx = useCluster((s) => s.contexts.find((c) => c.name === tab.context))
+  const ctx = useCluster((s) => s.contexts.find((c) => c.name === scope.home))
   const contextsLoaded = useCluster((s) => s.contextsLoaded)
   const info = useTabContexts(tab)
 
   // Every member of a fleet: rows' actions follow their own Context's kinds.
-  const contextList = tabContexts(tab).join('\n')
   useEffect(() => {
-    for (const c of contextList.split('\n')) void loadKinds(c)
-  }, [contextList])
+    for (const c of scope.contexts) void loadKinds(c)
+  }, [scope])
 
   // A Primary view (Problems, Timeline, Port-forwards) replaces the Primary Pane's table (primaryViews.tsx).
   const view = primaryViewOf(tab.primary.kind)
@@ -120,7 +122,7 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
           <div className="mx-auto mb-3 flex size-9 items-center justify-center rounded-full bg-error/10 text-error">
             <PlugZap className="size-4" />
           </div>
-          <div className="text-sm font-semibold">Context “{tab.context}” no longer exists</div>
+          <div className="text-sm font-semibold">Context “{scope.home}” no longer exists</div>
           <div className="mt-1 text-xs text-fg-muted">It was removed from your kubeconfig. Pick another Context for this Tab.</div>
           <Button className="mt-4" variant="accent" onClick={() => ui.open({ type: 'context', mode: 'switch' })}>
             Choose another Context

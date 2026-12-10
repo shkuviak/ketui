@@ -1,6 +1,7 @@
 import { api } from '@/api/client'
+import { fleetOf } from './scope'
 import type { KindId } from '@/lib/k8s'
-import { fleetOf, newTabState, useTabs, type Tab } from './tabs'
+import { newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
 import type { JsonValue } from '@bufbuild/protobuf'
 import { treeFromJson, treeToJson } from '@/features/layout/tree'

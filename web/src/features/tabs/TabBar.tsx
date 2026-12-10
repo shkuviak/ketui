@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { scopeOf } from '@/store/scope'
 import { Monitor, Moon, Plus, ShieldAlert, Sun, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
@@ -66,7 +67,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         />
       ) : (
         <>
-          <span className={cn('mono truncate font-medium', prot && 'text-protected')} title={t.fleet ? t.fleet.join(', ') : undefined}>
+          <span className={cn('mono truncate font-medium', prot && 'text-protected')} title={scopeOf(t).title}>
             {t.name || label}
           </span>
           <span className="truncate text-fg-subtle">{t.name ? `${label} · ${scopeText(t)}` : scopeText(t)}</span>

@@ -1,8 +1,9 @@
 import { create } from '@bufbuild/protobuf'
+import { scopeOf } from '@/store/scope'
 import { WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { kindKey, toKindRef, type KindId } from '@/lib/k8s'
 import { feedKey, type FeedSpec } from '@/store/feed'
-import { tabContexts, type Tab } from '@/store/tabs'
+import { type Tab } from '@/store/tabs'
 
 /**
  * The watches of a Tab's Primary Pane: its kind in its Namespace Scope, once per Context. A fleet
@@ -11,7 +12,7 @@ import { tabContexts, type Tab } from '@/store/tabs'
  */
 export function primaryFeedSpecs(tab: Pick<Tab, 'context' | 'fleet' | 'namespaces' | 'overrides'>, kind: KindId): FeedSpec[] {
   const namespaces = tab.overrides.primary?.namespaces ?? tab.namespaces
-  const contexts = tabContexts(tab)
+  const contexts = scopeOf(tab).contexts
   const asked: KindId = contexts.length > 1 ? { group: kind.group, kind: kind.kind } : kind
   return contexts.map((context) => ({
     context,

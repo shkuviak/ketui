@@ -1,3 +1,4 @@
+import { fleetOf } from './scope'
 import { create } from 'zustand'
 import { uid } from '@/lib/utils'
 import { POD, sameKind, type KindId } from '@/lib/k8s'
@@ -183,22 +184,6 @@ export const useTabs = create<TabsState>(() => ({ tabs: [], activeId: null, hydr
 
 /** Minimum dock height fraction when a pane of this type opens. */
 export const DOCK_MIN_SIZE: Partial<Record<DockKind, number>> = { graph: 0.62 }
-
-/** Every Context a Tab shows: the fleet members, or its one Context. */
-export function tabContexts(tab: Pick<Tab, 'context' | 'fleet'>): string[] {
-  return tab.fleet ?? [tab.context]
-}
-
-/** A Tab's Context for labels: `prod-eu`, or `prod-eu +2` for a fleet Tab. */
-export function tabContextLabel(tab: Pick<Tab, 'context' | 'fleet'>): string {
-  return tab.fleet ? `${tab.fleet[0]} +${tab.fleet.length - 1}` : tab.context
-}
-
-/** Normalises a member list: unique, non-empty; a single Context is not a fleet. */
-export function fleetOf(contexts: readonly string[]): string[] | undefined {
-  const list = [...new Set(contexts.filter(Boolean))]
-  return list.length > 1 ? list : undefined
-}
 
 export function newTabState(context: string, namespaces: string[], kind: KindId = POD): Tab {
   return {

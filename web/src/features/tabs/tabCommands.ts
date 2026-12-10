@@ -1,6 +1,7 @@
 import { isDockPaneDirty } from '@/features/editor/dirty'
+import { fleetOf } from '@/store/scope'
 import { useCluster } from '@/store/cluster'
-import { fleetOf, newTabState, tabActions, useTabs } from '@/store/tabs'
+import { newTabState, tabActions, useTabs } from '@/store/tabs'
 
 export function defaultNamespacesFor(context: string): string[] {
   const c = useCluster.getState().contexts.find((x) => x.name === context)

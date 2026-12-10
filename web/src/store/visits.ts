@@ -1,8 +1,9 @@
 import { create } from 'zustand'
+import { scopeOf } from './scope'
 import { kindKey, kindLabel, type KindId } from '@/lib/k8s'
 import { fuzzyScore } from '@/lib/fuzzy'
 import { primaryViewOf } from '@/features/panes/primaryViews'
-import { newTabState, sameSel, tabActions, tabContexts, useTabs, type SelRef, type Tab } from './tabs'
+import { newTabState, sameSel, tabActions, useTabs, type SelRef, type Tab } from './tabs'
 
 /**
  * Page history (US-5.9): every page shown in a Primary Pane, across Tabs, most recent first.
@@ -32,7 +33,7 @@ interface VisitsState {
 export const useVisits = create<VisitsState>(() => ({ visits: [] }))
 
 export function visitKey(v: Pick<Visit, 'context' | 'fleet' | 'kind' | 'namespaces'>): string {
-  return `${tabContexts(v).join('+')}|${kindKey(v.kind)}|${[...v.namespaces].sort().join(',')}`
+  return `${scopeOf(v).key}|${kindKey(v.kind)}|${[...v.namespaces].sort().join(',')}`
 }
 
 /** "Pods", "Problems", "Port-forwards"… */
@@ -100,7 +101,7 @@ export function startVisitRecorder(): () => void {
 
 /** Search text of a visit: page, Context, namespaces, filter and cursor row. */
 function haystacks(v: Visit): string[] {
-  const out = [pageLabel(v), v.kind.kind, ...tabContexts(v), v.namespaces.length ? v.namespaces.join(' ') : 'all namespaces']
+  const out = [pageLabel(v), v.kind.kind, ...scopeOf(v).contexts, v.namespaces.length ? v.namespaces.join(' ') : 'all namespaces']
   if (v.filter) out.push(v.filter)
   if (v.selected) out.push(v.selected.name, `${v.selected.namespace}/${v.selected.name}`)
   return out
@@ -133,7 +134,7 @@ export function searchVisits(visits: Visit[], query: string): Visit[] {
  */
 export function openVisit(tabId: string, v: Visit, opts: { newTab?: boolean } = {}) {
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || opts.newTab || tabContexts(tab).join('+') !== tabContexts(v).join('+')) {
+  if (!tab || opts.newTab || scopeOf(tab).key !== scopeOf(v).key) {
     const t = newTabState(v.context, v.namespaces, v.kind)
     t.fleet = v.fleet
     t.primary.filter = v.filter

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { scopeOf, fleetOf } from '@/store/scope'
 import { create } from '@bufbuild/protobuf'
 import { ConnectionState, ContextInfoSchema } from '@/gen/ketui/v1/services_pb'
 import { SummarySchema, type Summary } from '@/gen/ketui/v1/types_pb'
@@ -6,7 +7,7 @@ import { summaryKey } from '@/lib/k8s'
 import { makeFeedView, mergedStatus, type MemberState, type WatchFeed } from '@/store/feed'
 import { initialFeedState, type FeedState, type FeedStatus } from '@/store/feedReducer'
 import { parseState, serializeState } from '@/store/persist'
-import { fleetOf, newTabState, sameSel, tabContextLabel, tabContexts } from '@/store/tabs'
+import { newTabState, sameSel } from '@/store/tabs'
 import { visitKey } from '@/store/visits'
 import { protectionOfTargets, bulkPhrase } from '@/features/actions/protection'
 import { tabContextsInfo } from '@/features/tabs/useTabContexts'
@@ -28,8 +29,8 @@ describe('fleet model (US-3.5)', () => {
     expect(fleetOf(['a', 'a', ''])).toBeUndefined()
     expect(fleetOf(['b', 'a', 'b'])).toEqual(['b', 'a'])
     const t = newTabState('a', [])
-    expect(tabContexts(t)).toEqual(['a'])
-    expect(tabContextLabel({ context: 'a', fleet: ['a', 'b', 'c'] })).toBe('a +2')
+    expect(scopeOf(t).contexts).toEqual(['a'])
+    expect(scopeOf({ context: 'a', fleet: ['a', 'b', 'c'] }).label).toBe('a +2')
   })
 
   it('the same name in two Contexts is two resources', () => {

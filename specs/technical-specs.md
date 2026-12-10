@@ -527,18 +527,19 @@ web/src/
 - **Identity.** A resource reference names its own Context: `SelRef.context`, like `Summary.ref.context`.
   - `resourceKey(ref)` (`lib/k8s.ts`) is `<context>|<uid>` (`<context>|<ns>/<name>` without a uid). Feeds, table rows, the Selection, lookups and dialog keys all use it. `sameSel` compares the Context first.
   - Actions, dialogs (`DialogState` carries no Context), dock panes and Linked Panes take their Context from their target, never from the Tab.
-  - `tab.context` is the Tab's *home* Context: kinds, namespace list, Command Bar kinds, Problems, and the protect commands.
+  - `tab.context` is the Tab's *home* Context (a fleet's first member): kinds' columns, the Layout, the single-Context Problems view and badge, and the protect commands. Callers read it through the Tab scope (below), never directly.
 - **Back history** (`store/pages.ts`, US-5.4, US-5.7). A **page** is `{kind, namespaces, override, filter, selected}`: the Primary Pane's kind (or Primary view), the Tab's Namespace Scope, the Primary Pane's override, its filter and selected resource. `go(tab, page)` pushes the current page (capped at 50) and shows the new one: selections, Pane filters, edit mode and focus start over, Linked Panes' overrides stay. `back(tab, n)` shows the n-th page back. `setPrimaryKind`, `drillIn`, `restore` and `setNamespaces` (a scope change, which also drops Linked Panes' overrides) all go through it. History is runtime only.
 - **Feeds.** A table Pane reads a `FeedView` (`store/feed.ts`) built by `useFeeds(specs: FeedSpec[])`, where a `FeedSpec` is `{key, make, context}`.
   - One spec gives that feed.
   - Several specs (one per fleet member) give their union. Rows never collide, because items are keyed by `summaryKey`. `members` holds each Context's `{status, message, synced, count}` for the member strip.
   - `synced` means every member is synced or has settled into a failure state, so one failing member can't block the table. `mergedStatus` is the members' own status when they agree; otherwise it is `syncing` while any member loads, else `synced`.
   - Each feed is still shared through the cache (`acquireFeed`).
-  - `primaryFeedSpecs(tab, kind)` (`features/panes/primaryFeeds.ts`) is the one rule that maps a Tab to its Primary Pane watches: one per `tabContexts(tab)`. For a fleet it sends the kind without a version, so each Context resolves its preferred version.
+  - `primaryFeedSpecs(tab, kind)` (`features/panes/primaryFeeds.ts`) is the one rule that maps a Tab to its Primary Pane watches: one per `scopeOf(tab).contexts`. For a fleet it sends the kind without a version, so each Context resolves its preferred version.
   - Relation Panes build a single spec in their source's Context.
 - **Dock pane kinds** (`DockOptsByKind` in `store/tabs.ts`, `DOCK_KINDS` in `features/dock/dockKinds.tsx`). Each kind (`logs`, `exec`, `debug`, `yaml`, `describe`, `edit`, `graph`, `command`) has its own options type, so `DockPane.opts` follows `type` and opening a pane with another kind's options is a type error. The registry gives each kind its icon, verb, title, loading label and component; `DOCK_MIN_SIZE` gives the dock height some kinds need. Layout tool Panes render the same components.
 - **Metrics.** `useMetrics(contexts, …)` opens one shared stream per Context. Lookups use `series(context, namespace, name)`.
-- **Fleet Tab** (user-specs US-3.5): `Tab.fleet?: string[]` holds the members, `context` first, at least two (`fleetOf` normalises the list). `tabContexts(tab)` gives the members, or `[context]` for a normal Tab.
+- **Fleet Tab** (user-specs US-3.5): `Tab.fleet?: string[]` holds the members, `context` first, at least two (`fleetOf` normalises the list).
+  - **Tab scope** (`store/scope.ts`, hooks in `store/useScope.ts`): `scopeOf(tab)` answers what callers ask about a Tab's Contexts, the same way for one Context and a fleet: `contexts` (home first), `home`, `fleet`, `label` (`a +2`), `title` (`Fleet: a, b`) and `key` (`a+b`, the identity used by page history). `scopeKinds` / `useScopeKinds` and `scopeNamespaces` / `useScopeNamespaces` give every member's kinds and namespaces, so the Command Bar, the namespace picker and the status bar offer the same lists.
   - `tabActions.setContexts` turns a Tab into a fleet Tab or back, and resets it like a Context switch.
   - `useTabContexts(tab)` (`features/tabs`) derives what the tab bar, status bar and banners show:
     - the label `a +2`;

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTabScope, useScopeNamespaces, reloadScopeNamespaces } from '@/store/useScope'
+import { scopeOf } from '@/store/scope'
 import { Command } from 'cmdk'
 import { ArrowDown, ArrowUp, Check, ExternalLink, ShieldAlert } from 'lucide-react'
 import { openUrl } from '@/lib/openUrl'
@@ -6,12 +8,11 @@ import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { Dialog, DialogFooter } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-import { loadNamespaces, useCluster } from '@/store/cluster'
-import { tabActions, tabContexts, useActiveTab, useTabs } from '@/store/tabs'
+import { useCluster } from '@/store/cluster'
+import { tabActions, useActiveTab, useTabs } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { newTab, setTabContexts } from '@/features/tabs/tabCommands'
 
-const NONE: string[] = []
 
 const listCls =
   'max-h-[min(420px,60vh)] overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-fg-subtle [&_[cmdk-group-heading]]:uppercase'
@@ -25,20 +26,15 @@ const inputCls = 'h-11 w-full border-b border-border bg-transparent px-3.5 text-
 export function NamespacePicker() {
   const open = useUi((s) => s.overlay?.type === 'namespaces')
   const tab = useActiveTab()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const members = useMemo(() => (tab ? tabContexts(tab) : NONE), [tab?.context, tab?.fleet])
-  const byCtx = useCluster((s) => s.namespaces)
-  const all = useMemo(() => {
-    const lists = members.map((c) => byCtx[c]).filter((l): l is string[] => !!l)
-    return lists.length ? [...new Set(lists.flat())].sort() : undefined
-  }, [members, byCtx])
+  const scope = useTabScope(tab)
+  const all = useScopeNamespaces(tab)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState('')
 
   useEffect(() => {
     if (open && tab) {
-      for (const c of tabContexts(tab)) void loadNamespaces(c, true)
+      reloadScopeNamespaces(scope)
       setPicked(new Set(tab.namespaces))
       setQuery('')
       setCursor(tab.namespaces[0] ?? '__all')
@@ -76,7 +72,7 @@ export function NamespacePicker() {
         }}
         label="Namespaces"
       >
-        <Command.Input data-autofocus value={query} onValueChange={setQuery} placeholder={`Namespaces of ${members.join(', ')}…`} className={inputCls} />
+        <Command.Input data-autofocus value={query} onValueChange={setQuery} placeholder={`Namespaces of ${scope.contexts.join(', ')}…`} className={inputCls} />
         <Command.List className={listCls}>
           <Command.Empty className="py-6 text-center text-sm text-fg-muted">No namespace matches</Command.Empty>
           <Command.Item value="__all" keywords={['all', '*']} onSelect={() => apply([])} className={itemCls}>
@@ -156,7 +152,7 @@ export function ContextPicker() {
   useEffect(() => {
     if (open) {
       setCursor(contexts.some((c) => c.name === current) ? current : (contexts[0]?.name ?? ''))
-      setMarked(mode === 'switch' && tab?.fleet ? tab.fleet : [])
+      setMarked(mode === 'switch' && tab && scopeOf(tab).fleet ? [...scopeOf(tab).contexts] : [])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -194,7 +190,7 @@ export function ContextPicker() {
             </Command.Item>
           )}
           {sorted.map((c) => {
-            const open = tabs.filter((t) => tabContexts(t).includes(c.name)).length
+            const open = tabs.filter((t) => scopeOf(t).contexts.includes(c.name)).length
             const on = marked.includes(c.name)
             return (
               <Command.Item

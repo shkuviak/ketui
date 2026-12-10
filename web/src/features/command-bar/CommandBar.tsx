@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTabScope, useScopeKinds, useScopeNamespaces } from '@/store/useScope'
+import { scopeOf } from '@/store/scope'
 import { Command } from 'cmdk'
 import { Box, Command as CommandIcon, CornerDownLeft, Globe, LayoutPanelLeft, Layers, Server, ShieldAlert, TerminalSquare } from 'lucide-react'
 import { toast } from 'sonner'
@@ -9,7 +11,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { findSummaryInFeeds } from '@/store/feed'
 import { loadNamespaces, useCluster } from '@/store/cluster'
-import { activeTab, tabActions, tabContextLabel, tabContexts, useActiveTab, type Tab } from '@/store/tabs'
+import { activeTab, tabActions, useActiveTab, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { kindLabel, summaryKey, toKindId } from '@/lib/k8s'
 import { cn } from '@/lib/utils'
@@ -51,7 +53,7 @@ const SEARCH_LIMIT = 50
  */
 function useResourceSearch(tab: Tab | undefined, open: boolean, query: string): Summary[] {
   const [results, setResults] = useState<Summary[]>([])
-  const contextsKey = tab ? tabContexts(tab).join('\n') : ''
+  const contextsKey = tab ? scopeOf(tab).contexts.join('\n') : ''
   const namespaces = tab?.namespaces
   useEffect(() => {
     if (!open || !contextsKey || !query) {
@@ -78,7 +80,6 @@ function useResourceSearch(tab: Tab | undefined, open: boolean, query: string): 
   return results
 }
 
-const EMPTY_KINDS: import('@/gen/ketui/v1/types_pb').Kind[] = []
 
 function runOnSelection(id: ActionId) {
   const tab = activeTab()
@@ -107,10 +108,12 @@ export function CommandBar() {
   const tab = useActiveTab()
   const [query, setQuery] = useState('')
   const [recents, setRecents] = useState<Recents>(loadRecents)
-  const kinds = useCluster((s) => (tab ? (s.kinds[tab.context] ?? EMPTY_KINDS) : EMPTY_KINDS))
+  // Every member's kinds and namespaces (a fleet Tab): the scope decides, not the first member.
+  const scope = useTabScope(tab)
+  const kinds = useScopeKinds(tab)
   const contexts = useCluster((s) => s.contexts)
   const commands = useCommands((s) => s.commands)
-  const namespaces = useCluster((s) => (tab ? s.namespaces[tab.context] : undefined))
+  const namespaces = useScopeNamespaces(tab)
 
   // Keyed on the overlay object, not just `open`: an item can close the bar and reopen it with a
   // new `initial` in the same tick (e.g. "Save as new preset…" → `layout save-as `), and that
@@ -127,7 +130,7 @@ export function CommandBar() {
         el.focus()
         el.setSelectionRange(el.value.length, el.value.length)
       })
-      if (tab) void loadNamespaces(tab.context)
+      if (tab) for (const c of scope.contexts) void loadNamespaces(c)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commandOverlay])
@@ -139,7 +142,7 @@ export function CommandBar() {
   const items = useMemo<PaletteItem[]>(() => {
     if (!open || !tab) return []
     const out: PaletteItem[] = []
-    const ctx = tab.context
+    const ctx = scope.key
     // Kinds
     for (const k of kinds) {
       if (!k.verbs.includes('list')) continue
@@ -222,20 +225,20 @@ export function CommandBar() {
     // Layout menu (user-specs §16.4)
     out.push(...layoutPaletteItems(tab, parsed.type === 'layout' ? parsed.arg : null))
     // Resources (only when searching, to keep the empty state calm)
-    const members = tabContexts(tab)
+    const members = scopeOf(tab).contexts
     for (const s of found) {
       if (!s.ref || !members.includes(s.ref.context)) continue
       out.push({
         id: `res:${summaryKey(s)}`,
         group: 'Resources',
         title: s.ref.name,
-        subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}${tab.fleet ? ` · ${s.ref.context}` : ''}`,
+        subtitle: `${s.ref.kind?.kind}${s.ref.namespace ? ` · ${s.ref.namespace}` : ''}${scope.fleet ? ` · ${s.ref.context}` : ''}`,
         keywords: [`${s.ref.namespace}/${s.ref.name}`],
         run: () => selectInTab(tab.id, selFromSummary(s)),
       })
     }
     return out
-  }, [open, tab, kinds, contexts, namespaces, parsed, query, found, commands])
+  }, [open, tab, scope, kinds, contexts, namespaces, parsed, query, found, commands])
 
   const ranked = useMemo(() => {
     const q = query.trim().replace(/^:/, '')
@@ -303,7 +306,7 @@ export function CommandBar() {
             placeholder="Kinds, resources, commands, contexts…  (try “deploy payments”, “ctx prod”)"
             className="h-11 flex-1 bg-transparent text-[13.5px] text-fg outline-none placeholder:text-fg-subtle"
           />
-          {tab && <span className="mono shrink-0 rounded bg-bg-muted px-1.5 py-0.5 text-2xs text-fg-muted">{tabContextLabel(tab)}</span>}
+          {tab && <span className="mono shrink-0 rounded bg-bg-muted px-1.5 py-0.5 text-2xs text-fg-muted">{scopeOf(tab).label}</span>}
         </div>
         <Command.List className="min-h-0 flex-1 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-fg-subtle [&_[cmdk-group-heading]]:uppercase">
           <Command.Empty className="px-3 py-8 text-center text-sm text-fg-muted">No matches</Command.Empty>

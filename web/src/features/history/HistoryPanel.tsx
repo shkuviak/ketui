@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { scopeOf } from '@/store/scope'
 import { Command } from 'cmdk'
 import { Dialog as D } from 'radix-ui'
 import { CornerDownLeft, History, Layers, X } from 'lucide-react'
@@ -6,7 +7,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { LEVEL, useScope } from '@/keys/keys'
 import { formatAge } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { tabContextLabel, tabContexts, useActiveTab } from '@/store/tabs'
+import { useActiveTab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { openVisit, pageLabel, searchVisits, useVisits, visitActions, visitKey, visitOf, type Visit } from '@/store/visits'
 import { primaryViewOf } from '@/features/panes/primaryViews'
@@ -31,7 +32,7 @@ function Row({ v, current, otherContext, now }: { v: Visit; current: boolean; ot
         )}
       </div>
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">
-        {otherContext && <span className="mono shrink-0 rounded bg-bg-muted px-1 text-2xs text-fg-muted" title={v.fleet?.join(', ')}>{tabContextLabel(v)}</span>}
+        {otherContext && <span className="mono shrink-0 rounded bg-bg-muted px-1 text-2xs text-fg-muted" title={scopeOf(v).title}>{scopeOf(v).label}</span>}
         <span className="mono min-w-0 truncate">{v.namespaces.length ? v.namespaces.join(', ') : 'all namespaces'}</span>
         {v.filter && (
           <span className="mono min-w-0 shrink truncate rounded border border-border px-1 text-2xs text-fg-muted" title="Filter">
@@ -150,7 +151,7 @@ export function HistoryPanel() {
                     <span className="flex w-4 justify-center self-start pt-0.5">
                       <PageIcon v={v} />
                     </span>
-                    <Row v={v} current={key === currentKey} otherContext={!!tab && tabContexts(v).join('+') !== tabContexts(tab).join('+')} now={now} />
+                    <Row v={v} current={key === currentKey} otherContext={!!tab && scopeOf(v).key !== scopeOf(tab).key} now={now} />
                     <CornerDownLeft className={cn('hidden group-data-[selected=true]:block')} />
                   </Command.Item>
                 )
