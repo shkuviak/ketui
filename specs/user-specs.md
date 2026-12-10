@@ -321,6 +321,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | Key | Action |
 |---|---|
 | `Ctrl+K` / `:` | Command Bar |
+| `Alt+J` / `Alt+P` | Investigation journal / pin the selected resource in it (§19) |
 | `?` | Help overlay: the shortcuts for the current focus; its footer shows the KETUI version (and the Backend's when it differs) |
 | `!` | Problems view (again: back) (§15) |
 | `Shift+T` | Timeline view (again: back) (§18) |
@@ -477,3 +478,25 @@ The question during an incident: **what happened, and in what order?** The Timel
 **US-18.6** With no events in the window, the view says so calmly, and reminds that the API server only keeps about an hour of events. Forbidden, expired credentials and unreachable clusters are shown as in any Pane (§13).
 
 Later: keep events in the Backend beyond the API server's retention, mark rollouts on the axis, export the window for a post-mortem.
+
+## 19. Investigation journal
+
+While I investigate an incident or a support ticket, KETUI keeps a journal of what I look at and what I do, so the writeup is mostly done when I finish.
+
+**US-19.1** `:inv start <title>` (or the start box of the journal panel) starts an **Investigation**. A first word like `SUP-1234` is kept as its ticket. One runs at a time: starting another stops the running one. `:inv stop` (or Stop in the panel) ends it. While it runs, the status bar shows its ticket or title and how many entries it has; a click opens the journal.
+
+**US-19.2** While it runs, KETUI records, with the time and the Context:
+- the pages the active Tab shows (kind, Namespace Scope, Context; not filters or row moves);
+- the actions I take: delete, scale, restart, cordon, CronJob run and suspend, port-forward, debug container, and bulk actions with their per-resource results. Each comes with its kubectl equivalent; failures are recorded too;
+- custom commands and drains, with their command line and the end of their output;
+- applied YAML edits, with their diff.
+
+**US-19.3** `Alt+P` (or `:inv pin`) pins the selected resource as evidence, with its status, columns and labels. In the journal panel, or with `:inv note <text>`, I add notes: findings, hypotheses, what I ruled out.
+
+**US-19.4** `Alt+J` (or `:inv`) opens the journal panel: the entries, oldest first, each one opening on its command and detail; a note box (`Enter` adds, `Shift+Enter` for a new line); Pin selected, Copy Markdown, Download, Stop. Past investigations are picked from a list, and can be deleted. An entry can be removed.
+
+**US-19.5** Export (Copy Markdown, Download, `:inv copy`) writes Markdown for the writeup or the ticket: title, ticket, start, end, duration and Contexts; Summary, Root cause and Fix sections to fill in; the timeline; the actions taken with their command lines; the evidence (pins, notes, outputs, diffs).
+
+**US-19.6** Investigations are saved with the UI state (the last 30, up to 1000 entries each, long outputs keep their end), and a running one keeps running across restarts.
+
+Later: pin log lines, events and Timeline ranges; record shell commands typed outside KETUI; send the writeup to a ticket or a chat thread.

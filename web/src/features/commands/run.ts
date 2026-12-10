@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import type { Command } from '@/gen/ketui/v1/commands_pb'
 import { bulkConfirmName, writableTargets } from '@/features/actions/protection'
 import { typingRequired } from '@/features/actions/confirmation'
+import { recordRun } from '@/features/journal/record'
 import { BULK_CONCURRENCY, runBulk, type BulkResult } from '@/features/actions/bulk'
 import { showBulkToast } from '@/features/actions/bulkToast'
 import { commandApplies, limiter, startRun, type CommandRun } from '@/store/commands'
@@ -142,6 +143,7 @@ export function showInDock(tabId: string, cmd: RunMeta, targets: SelRef[], ids: 
 }
 
 export async function reportRuns(cmd: RunMeta, runs: Array<{ t: SelRef; run: { done: Promise<CommandRun> } }>) {
+  for (const { run } of runs) void run.done.then(recordRun)
   if (runs.length === 1) {
     const r = await runs[0].run.done
     if (r.state === 'cancelled') return

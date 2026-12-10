@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { recordEdit } from '@/features/journal/record'
 import Editor, { DiffEditor } from '@monaco-editor/react'
 import { parseDocument } from 'yaml'
 import { AlertTriangle, BookOpen, Check, CircleX, GitCompare, Loader2, RotateCw, Save, ShieldAlert, X } from 'lucide-react'
@@ -150,15 +151,17 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
         return
       }
       setBaseRv(res.resourceVersion)
+      recordEdit(target, original, text)
       setOriginal(text)
       setView('edit')
       toast.success(`Applied ${target.kind.kind.toLowerCase()}/${target.name}`, { description: res.resourceVersion ? `resourceVersion ${res.resourceVersion}` : undefined })
     } catch (e) {
       toast.error(`Apply failed`, { description: errorMessage(e) })
+      recordEdit(target, original, text, errorMessage(e))
     } finally {
       setApplying(false)
     }
-  }, [applying, loadState.loading, conflict, syntaxErrors, schemaIssues, armed, tab.id, target, text, baseRv])
+  }, [applying, loadState.loading, conflict, syntaxErrors, schemaIssues, armed, tab.id, target, text, baseRv, original])
 
   const applyRef = useRef(apply)
   applyRef.current = apply

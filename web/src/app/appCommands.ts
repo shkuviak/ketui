@@ -1,4 +1,5 @@
 import type { BindingSpec } from '@/keys/keys'
+import { copyMarkdown, downloadMarkdown, openJournal, pinSelection } from '@/features/journal/commands'
 import type { KeyEventLike } from '@/keys/dispatcher'
 import { tabActions, useTabs } from '@/store/tabs'
 import { ui } from '@/store/ui'
@@ -47,6 +48,25 @@ const BASE: AppCommand[] = [
     keywords: ['history', 'recent pages', 'visited'],
     run: () => ui.open({ type: 'history' }),
   },
+  {
+    id: 'journal',
+    label: 'Investigation journal: notes, pins and what was done',
+    keys: ['alt+j'],
+    inputKeys: ['alt+j'],
+    aliases: ['inv', 'journal', 'investigation'],
+    keywords: ['investigation', 'journal', 'incident', 'writeup', 'notes'],
+    run: openJournal,
+  },
+  {
+    id: 'journal-pin',
+    label: 'Pin the selected resource in the investigation',
+    keys: ['alt+p'],
+    inputKeys: ['alt+p'],
+    keywords: ['pin', 'evidence', 'investigation'],
+    run: pinSelection,
+  },
+  { id: 'journal-copy', label: 'Copy the investigation as Markdown', keywords: ['investigation export markdown copy', 'writeup', 'report'], run: () => void copyMarkdown() },
+  { id: 'journal-download', label: 'Download the investigation as Markdown', keywords: ['investigation export markdown download', 'writeup', 'report'], run: () => downloadMarkdown() },
   { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
   { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], inputKeys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },

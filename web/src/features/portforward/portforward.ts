@@ -1,4 +1,5 @@
 import { openPrimaryView } from '@/features/panes/primaryNav'
+import { recordAction } from '@/features/journal/record'
 import { toast } from 'sonner'
 import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
@@ -87,9 +88,11 @@ export async function startPortForward(
       description: `→ ${pf.pod}:${pf.remotePort}`,
       action: { label: 'Open', onClick: () => openUrl(pf) },
     })
+    recordAction(target, `Port-forwarded {} on ${pf.address} (→ ${pf.pod}:${pf.remotePort})`, `port-forward {} ${localPort || ''}:${'port' in remote ? remote.port : remote.name}`)
     return pf
   } catch (e) {
     toast.error(`Port-forward to ${target.name} failed`, { description: errorMessage(e) })
+    recordAction(target, 'Port-forwarded {}', `port-forward {} ${localPort || ''}:${'port' in remote ? remote.port : remote.name}`, errorMessage(e))
     return null
   }
 }

@@ -9,6 +9,8 @@ export type Overlay =
   | { type: 'command'; initial?: string }
   | { type: 'help' }
   | { type: 'history' }
+  /** Alt+J: the investigation journal (US-19). */
+  | { type: 'journal' }
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }
   /** `.`: the custom commands for the cursor row or the Selection (US-7.8). */

@@ -28,6 +28,9 @@ A resource that is unhealthy right now (a crashing pod, an unavailable workload,
 **Timeline**
 The events of a Tab's Namespace Scope on a time axis, one lane per resource, over the last hour (what the API server keeps). It answers "what happened, and in what order?", where the Problems view answers "what is broken right now?".
 
+**Investigation**
+A named record of an incident or support investigation, optionally tied to a ticket id. While it runs, KETUI journals the pages shown, the actions, commands and edits made (with their command lines), next to the notes and pinned evidence; it exports as Markdown for the writeup. At most one runs at a time.
+
 **Port-forward**
 A local port on `127.0.0.1` that leads to a port of a pod, started on a Pod, a Service or a workload. The Backend owns it: it outlives browser tabs, ends with the Backend, and through a Service or workload it moves to another ready pod when its pod goes away.
 

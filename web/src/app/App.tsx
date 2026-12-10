@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { JournalPanel } from '@/features/journal/JournalPanel'
 import { appKeyBindings } from './appCommands'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -16,6 +17,8 @@ import { ContextPicker, NamespacePicker, SortPicker } from '@/features/pickers/P
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { HistoryPanel } from '@/features/history/HistoryPanel'
 import { startVisitRecorder, visitActions } from '@/store/visits'
+import { journal } from '@/store/investigations'
+import { startJournalRecorder } from '@/features/journal/recorder'
 import { startRunsGc } from '@/store/commands'
 import { RunMenu } from '@/features/commands/RunMenu'
 import { Kbd } from '@/components/ui/kbd'
@@ -73,6 +76,7 @@ function useBoot() {
   useEffect(() => {
     if (hydrated || loaded === undefined) return
     if (loaded?.visits.length) visitActions.hydrate(loaded.visits)
+    if (loaded?.investigations.length) journal.hydrate(loaded.investigations, loaded.activeInvestigation)
     if (loaded && loaded.tabs.length) {
       tabActions.hydrate(loaded.tabs, loaded.activeId)
       return
@@ -88,10 +92,12 @@ function useBoot() {
     if (!hydrated) return
     prefetchHeavyPanes()
     const stopRecorder = startVisitRecorder()
+    const stopJournal = startJournalRecorder()
     const stopSaver = startStateSaver()
     const stopRunsGc = startRunsGc()
     return () => {
       stopRecorder()
+      stopJournal()
       stopSaver()
       stopRunsGc()
     }
@@ -168,6 +174,7 @@ export default function App() {
       <RunMenu />
       <HelpOverlay />
       <HistoryPanel />
+      <JournalPanel />
       <Dialogs />
       <BackendOverlay />
       <Toaster

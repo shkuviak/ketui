@@ -1,4 +1,5 @@
 import { ShieldAlert } from 'lucide-react'
+import { JournalBadge } from '@/features/journal/JournalBadge'
 import { cn } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { usePaneStatus } from '@/store/status'
@@ -78,6 +79,7 @@ export function StatusBar() {
       )}
       <ProblemsBadge tab={tab} />
       <PortForwardsBadge tab={tab} />
+      <JournalBadge />
       {marked > 0 && (
         <>
           <Sep />

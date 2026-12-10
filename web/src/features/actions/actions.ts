@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { recordAction, recordBulk } from '@/features/journal/record'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
@@ -237,9 +238,11 @@ export async function doCordon(target: SelRef, cordon: boolean, confirmName: str
     const description = !res.changed ? `It already was ${cordon ? 'unschedulable' : 'schedulable'}.` : cordon ? 'No new pods are scheduled on it.' : 'Pods can be scheduled on it again.'
     // Undo needs no new confirmation in a Protected Context: it reuses the name just typed.
     toast.success(what, { description, action: res.changed ? { label: 'Undo', onClick: () => void doCordon(target, !cordon, confirmName) } : undefined })
+    recordAction(target, `${cordon ? 'Cordoned' : 'Uncordoned'} {}`, `${cordon ? 'cordon' : 'uncordon'} {}`)
     return true
   } catch (e) {
     toast.error(`${cordon ? 'Cordon' : 'Uncordon'} ${target.name} failed`, { description: errorMessage(e) })
+    recordAction(target, `${cordon ? 'Cordoned' : 'Uncordoned'} {}`, `${cordon ? 'cordon' : 'uncordon'} {}`, errorMessage(e))
     return false
   }
 }
@@ -258,9 +261,11 @@ export async function requestTrigger(tabId: string, target: SelRef) {
       description: `From cronjob/${target.name}.`,
       action: { label: 'Logs', onClick: () => tabActions.openDock(tabId, { type: 'logs', target: job, opts: { container: '' } }) },
     })
+    recordAction(target, `Ran {} now (job/${job.name})`, `create job ${job.name} --from={}`)
     return true
   } catch (e) {
     toast.error(`Run ${target.name} failed`, { description: errorMessage(e) })
+    recordAction(target, 'Ran {} now', 'create job --from={}', errorMessage(e))
     return false
   }
 }
@@ -280,9 +285,11 @@ export async function doSuspend(target: SelRef, suspend: boolean, confirmName: s
       description,
       action: res.changed ? { label: 'Undo', onClick: () => void doSuspend(target, !suspend, confirmName) } : undefined,
     })
+    recordAction(target, `${suspend ? 'Suspended' : 'Resumed'} {}`, `patch {} -p '{"spec":{"suspend":${suspend}}}'`)
     return true
   } catch (e) {
     toast.error(`${suspend ? 'Suspend' : 'Resume'} ${target.name} failed`, { description: errorMessage(e) })
+    recordAction(target, `${suspend ? 'Suspended' : 'Resumed'} {}`, `patch {} -p '{"spec":{"suspend":${suspend}}}'`, errorMessage(e))
     return false
   }
 }
@@ -295,9 +302,11 @@ export async function doDelete(target: SelRef, confirmName: string) {
   try {
     await api().resources.delete({ ref: refFromSel(target), confirmName })
     toast.success(`Deleted ${label(target)}`, { description: target.namespace ? `in ${target.namespace}` : undefined })
+    recordAction(target, 'Deleted {}', 'delete {}')
     return true
   } catch (e) {
     toast.error(`Delete ${label(target)} failed`, { description: errorMessage(e) })
+    recordAction(target, 'Deleted {}', 'delete {}', errorMessage(e))
     return false
   }
 }
@@ -306,9 +315,11 @@ export async function doScale(target: SelRef, replicas: number, confirmName: str
   try {
     await api().resources.scale({ ref: refFromSel(target), replicas, confirmName })
     toast.success(`Scaled ${label(target)} to ${replicas}`)
+    recordAction(target, `Scaled {} to ${replicas}`, `scale {} --replicas=${replicas}`)
     return true
   } catch (e) {
     toast.error(`Scale ${label(target)} failed`, { description: errorMessage(e) })
+    recordAction(target, `Scaled {} to ${replicas}`, `scale {} --replicas=${replicas}`, errorMessage(e))
     return false
   }
 }
@@ -317,9 +328,11 @@ export async function doRestart(target: SelRef, confirmName: string) {
   try {
     await api().resources.restart({ ref: refFromSel(target), confirmName })
     toast.success(`Restarting ${label(target)}`, { description: 'Progress shows in the row status.' })
+    recordAction(target, 'Restarted {}', 'rollout restart {}')
     return true
   } catch (e) {
     toast.error(`Restart ${label(target)} failed`, { description: errorMessage(e) })
+    recordAction(target, 'Restarted {}', 'rollout restart {}', errorMessage(e))
     return false
   }
 }
@@ -428,6 +441,13 @@ export function runBulkAction(id: ActionId, tab: Tab, marked: Summary[]) {
   }
 }
 
+const BULK_KUBECTL: Record<BulkMutation, (replicas: number) => string> = {
+  delete: () => 'delete {}',
+  restart: () => 'rollout restart {}',
+  scale: (n) => `scale {} --replicas=${n}`,
+  cordon: () => 'cordon {}',
+  uncordon: () => 'uncordon {}',
+}
 const DONE: Record<BulkMutation, string> = { delete: 'Deleted', restart: 'Restarted', scale: 'Scaled', cordon: 'Cordoned', uncordon: 'Uncordoned' }
 
 /**
@@ -457,5 +477,6 @@ export async function executeBulk(
   const not = action === 'restart' ? 'restartable' : action === 'scale' ? 'scalable' : 'Nodes'
   const extra = opts.skipped ? `${plural(opts.skipped, 'resource')} skipped (not ${not}).` : undefined
   showBulkToast(DONE[action], results, { extra, suffix: action === 'scale' ? ` to ${plural(opts.replicas ?? 0, 'replica')}` : '' })
+  recordBulk(DONE[action], results, BULK_KUBECTL[action](opts.replicas ?? 0))
   return results
 }

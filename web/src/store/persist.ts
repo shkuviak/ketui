@@ -1,4 +1,5 @@
 import { api } from '@/api/client'
+import { useInvestigations, type Entry, type Investigation } from './investigations'
 import type { KindId } from '@/lib/k8s'
 import { fleetOf, newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
@@ -43,9 +44,12 @@ export interface UiStateV2 {
   theme?: Theme
   /** Page history, most recent first (US-5.9). Optional: older saves have none. */
   visits?: Visit[]
+  /** Investigation journals, most recent first, and the running one's id (US-19). */
+  investigations?: Investigation[]
+  activeInvestigation?: string
 }
 
-export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme, visits: Visit[] = []): string {
+export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme, visits: Visit[] = [], journals: { list: Investigation[]; active: string | null } = { list: [], active: null }): string {
   const s: UiStateV2 = {
     v: 2,
     activeTab: activeId ?? '',
@@ -65,6 +69,10 @@ export function serializeState(tabs: Tab[], activeId: string | null, theme: Them
     }),
     theme,
     ...(visits.length ? { visits } : {}),
+  }
+  if (journals.list.length) {
+    s.investigations = journals.list
+    if (journals.active) s.activeInvestigation = journals.active
   }
   return JSON.stringify(s)
 }
@@ -117,6 +125,20 @@ function parseSel(v: unknown, context: string): Visit['selected'] {
 }
 
 /** Keeps the well-formed saved visits. */
+/** Investigations from a save: entries without a time or text are dropped. */
+export function parseInvestigations(v: unknown): Investigation[] {
+  if (!Array.isArray(v)) return []
+  const out: Investigation[] = []
+  for (const x of v) {
+    if (!x || typeof x !== 'object') continue
+    const i = x as Partial<Investigation>
+    if (typeof i.id !== 'string' || typeof i.title !== 'string' || typeof i.startedAt !== 'number' || !Array.isArray(i.entries)) continue
+    const entries = i.entries.filter((e): e is Entry => !!e && typeof e === 'object' && typeof e.at === 'number' && typeof e.text === 'string' && typeof e.kind === 'string' && typeof e.id === 'string')
+    out.push({ id: i.id, title: i.title, ...(typeof i.ticket === 'string' ? { ticket: i.ticket } : {}), startedAt: i.startedAt, ...(typeof i.endedAt === 'number' ? { endedAt: i.endedAt } : {}), entries })
+  }
+  return out
+}
+
 export function parseVisits(v: unknown): Visit[] {
   if (!Array.isArray(v)) return []
   const out: Visit[] = []
@@ -139,7 +161,7 @@ export function parseVisits(v: unknown): Visit[] {
 }
 
 /** Parses ui_state_json (v2, or v1 migrated); returns null for empty/unknown/corrupt input. */
-export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[] } | null {
+export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[]; investigations: Investigation[]; activeInvestigation: string | null } | null {
   if (!json) return null
   let raw: unknown
   try {
@@ -173,7 +195,7 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
     tabs.push(tab)
   }
   const theme = s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : undefined
-  return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits) }
+  return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits), investigations: parseInvestigations(s.investigations), activeInvestigation: typeof s.activeInvestigation === 'string' ? s.activeInvestigation : null }
 }
 
 export async function loadState(): Promise<ReturnType<typeof parseState>> {
@@ -192,7 +214,7 @@ export function startStateSaver(): () => void {
   const flush = () => {
     const s = useTabs.getState()
     if (!s.hydrated) return
-    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits)
+    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits, useInvestigations.getState())
     if (json === last) return
     last = json
     api()
@@ -207,6 +229,7 @@ export function startStateSaver(): () => void {
   }
   const u1 = useTabs.subscribe(schedule)
   const u3 = useVisits.subscribe(schedule)
+  const u4 = useInvestigations.subscribe(schedule)
   const u2 = useUi.subscribe((s, p) => {
     if (s.theme !== p.theme) schedule()
   })
@@ -219,6 +242,7 @@ export function startStateSaver(): () => void {
     u1()
     u2()
     u3()
+    u4()
     window.removeEventListener('pagehide', onHide)
     clearTimeout(timer)
   }

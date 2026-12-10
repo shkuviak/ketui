@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { recordAction } from '@/features/journal/record'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { refFromSel } from '@/features/actions/navigate'
@@ -56,6 +57,7 @@ export async function startDebug(tabId: string, target: SelRef, o: DebugOptions,
       confirmName,
     })
     toast.dismiss(id)
+    recordAction(target, `Started a debug container on {} (${image}${res.throwaway ? `, pod ${res.pod}` : ''})`, isNode(target.kind) ? `debug {} -it --image=${image}` : `debug {} -it --image=${image}${o.targetContainer ? ` --target=${o.targetContainer}` : ''}`)
     const pod: SelRef = isNode(target.kind) ? { context: target.context, uid: '', name: res.pod, namespace: res.namespace, kind: POD } : target
     tabActions.openDock(tabId, {
       type: 'exec',
@@ -70,6 +72,7 @@ export async function startDebug(tabId: string, target: SelRef, o: DebugOptions,
     return true
   } catch (e) {
     toast.error(`Debug ${of} failed`, { id, description: errorMessage(e) })
+    recordAction(target, 'Started a debug container on {}', `debug {} -it --image=${image}`, errorMessage(e))
     return false
   }
 }
