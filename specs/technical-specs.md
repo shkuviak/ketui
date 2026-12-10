@@ -488,6 +488,14 @@ The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; it
 - The Frontend (`features/debug`): action `debug` (`b`, pods and nodes, mutating) opens the `debug` dialog: image (free text plus presets, the last one kept in `localStorage` `ketui.debugImage`), the target container (Pod), the namespace and the privileged toggle (Node), and the type-the-name confirmation. `startDebug` shows a loading toast, calls `Debug`, then opens an `exec` dock pane on the returned pod and container with `opts.debug = {image, of, throwaway}`. `TerminalPane` then skips `CheckExec`, connects with `attach=1`, prints kubectl's "If you don't see a command prompt, try pressing Enter.", and disables Reconnect for a throwaway pod (it is gone). The attach's `confirm` is the returned pod's name when a name was typed.
 - The mock (`web/src/api/mock/debug.ts`) checks the target the same way and answers after 600 ms; images starting with `bad/` fail with `ErrImagePull`. The mock shell (`mockExec.ts`) serves the attach session.
 
+### 7.6 Served URLs (`URLService`, `proto/ketui/v1/urls.proto`, `internal/server/urls.go`)
+
+`ListURLs(ref)` lists the URLs an Ingress or an HTTPRoute serves (rules: user-specs US-7.13). It is asked when `o` is pressed, not kept in the Summary: an HTTPRoute's URLs depend on its parent Gateways, and a Summary is built from one object (it would not change when a Gateway does).
+
+- Read-only: one GET of the resource, plus one per parent Gateway, in the HTTPRoute's API version. A Gateway that can't be read is skipped; when none can, `reason` says so.
+- No gateway-api Go dependency: the few fields used are decoded from the unstructured object.
+- The Frontend opens one URL right away, or the URL picker for several, through `lib/openUrl.ts` (`window.open`; the desktop shell hands external links to the system browser).
+
 ## 8. Frontend (`web/`)
 
 ### 8.1 Stack

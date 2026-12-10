@@ -171,6 +171,13 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 - A field that the kind doesn't have is flagged ("`replicaz` is not a field of spec"). The matching `kubectl explain` line can be copied.
 - The docs come from the cluster's own OpenAPI schema (the one used for validation), so custom resources with a structural schema get docs too. Whether the panel is open is remembered with the pane.
 
+**US-7.13 Open a served URL**: `o` on an Ingress or an HTTPRoute (Gateway API) opens the URL it serves in my browser. In the desktop app, that's the system browser. It's also in the Command Bar as "Open URL".
+- With several URLs (several hosts, paths or listeners), a picker opens. Typing filters the list, and `↵` opens the chosen one.
+- Wildcard hosts (`*.example.com`) can't be opened and are left out. A regex path (`/api(/|$)(.*)`) opens `/`.
+- With nothing to open, a toast says why.
+- **Ingress**: each rule host and path gives one URL. It is `https` when a TLS entry covers the host (a TLS entry without hosts covers all of them), else `http`. A rule without a host, or a lone default backend, is reached through the load balancer's address.
+- **HTTPRoute**: the scheme and port come from the listeners of its parent Gateways (`sectionName` and `port` pick listeners; only HTTP and HTTPS ones count; a port other than 80/443 shows in the URL). Each route hostname a listener accepts (exactly, or under the listener's `*.` wildcard) gives one URL per path match. A route without hostnames is reached through the listener's hostname, or through the Gateway's address when the listener has none. A Gateway KETUI can't read (missing or not allowed) gives no URL.
+
 **US-7.9 Node maintenance**: KETUI cordons, uncordons and drains Nodes itself, using the same code as `kubectl drain`. No `kubectl` binary is needed.
 - `u` cordons a schedulable Node and uncordons a cordoned one, with no dialog (the toast offers **Undo**). The Node's status shows `SchedulingDisabled`.
 - `Shift+D` opens the drain dialog. A drain:
@@ -344,6 +351,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `u` / `Shift+D` | Cordon or uncordon / drain the selected Node(s) (US-7.9) |
 | `t` / `u` | Run now / suspend or resume the selected CronJob (US-7.11) |
 | `b` | Debug container on the selected Pod or Node (US-9.3) |
+| `o` | Open the URL the selected Ingress or HTTPRoute serves (US-7.13) |
 | `Shift+K` in a YAML or edit pane | Field docs for the field under the cursor, like `kubectl explain` (US-7.12) |
 | `x` | Secret: view decoded; in its YAML view, switch decoded / base64 (US-7.10) |
 | `Ctrl+D` | Delete (in the port-forward list: stop) |

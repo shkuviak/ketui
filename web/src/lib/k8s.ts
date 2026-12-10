@@ -71,6 +71,11 @@ export function isSecret(k: { group: string; kind: string } | undefined) {
   return !!k && k.group === '' && k.kind === 'Secret'
 }
 
+/** An Ingress or a Gateway API HTTPRoute: `o` opens the URLs it serves (user-specs US-7.13). */
+export function servesUrls(k: { group: string; kind: string } | undefined) {
+  return (!!k && k.group === 'networking.k8s.io' && k.kind === 'Ingress') || (!!k && k.group === 'gateway.networking.k8s.io' && k.kind === 'HTTPRoute')
+}
+
 export function isCronJob(k: { group: string; kind: string } | undefined) {
   return !!k && k.group === 'batch' && k.kind === 'CronJob'
 }

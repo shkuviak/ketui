@@ -1,8 +1,9 @@
 import { toast } from 'sonner'
+import { openUrl } from '@/lib/openUrl'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, toKindId, type KindId } from '@/lib/k8s'
+import { hasLogs, isCronJob, isNode, isSecret, isPod, isRestartable, isScalable, kubectlRef, toKindId, servesUrls, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
 import { sameSel, tabActions, type DockKind, type DockOpts, type SelRef, type Tab } from '@/store/tabs'
@@ -38,6 +39,7 @@ export type ActionId =
   | 'graph'
   | 'copy-name'
   | 'copy-ref'
+  | 'open-url'
 
 export interface ActionDef {
   id: ActionId
@@ -71,6 +73,8 @@ export const ACTIONS: ActionDef[] = [
   // CronJobs (user-specs US-7.11): `u` suspends a running CronJob and resumes a suspended one.
   { id: 'trigger', keys: ['t'], label: 'Run now (create a Job)', mutating: true, applies: isCronJob },
   { id: 'suspend', keys: ['u'], label: 'Suspend / resume', mutating: true, applies: isCronJob },
+  // Ingresses and HTTPRoutes (user-specs US-7.13): open the URL it serves; several URLs: pick one.
+  { id: 'open-url', keys: ['o'], label: 'Open URL', mutating: false, applies: servesUrls },
   { id: 'delete', keys: ['ctrl+d'], label: 'Delete', mutating: true, applies: all },
   { id: 'graph', keys: ['g'], label: 'Toggle Graph', mutating: false, applies: all },
   { id: 'copy-name', keys: ['c'], label: 'Copy name', mutating: false, applies: all },
@@ -143,6 +147,9 @@ export function runAction(id: ActionId, tab: Tab, summary: Summary): boolean {
 
 function dispatch(id: ActionId, tab: Tab, summary: Summary, target: SelRef) {
   switch (id) {
+    case 'open-url':
+      void openServedUrl(target)
+      return
     case 'decode':
       openDock(tab, 'yaml', target, { decode: true })
       return
@@ -241,6 +248,21 @@ export async function doCordon(target: SelRef, cordon: boolean, confirmName: str
   } catch (e) {
     toast.error(`${cordon ? 'Cordon' : 'Uncordon'} ${target.name} failed`, { description: errorMessage(e) })
     return false
+  }
+}
+
+/**
+ * `o` on an Ingress or an HTTPRoute (US-7.13): the Backend works out the URLs it serves (an
+ * HTTPRoute's depend on its Gateways); one opens right away, several open a picker.
+ */
+export async function openServedUrl(target: SelRef) {
+  try {
+    const { urls, reason } = await api().urls.listURLs({ ref: refFromSel(target) })
+    if (urls.length === 1) openUrl(urls[0])
+    else if (urls.length > 1) ui.open({ type: 'urls', title: `${target.name}: open URL`, urls })
+    else toast.warning(`No URL to open for ${target.name}`, { description: reason })
+  } catch (e) {
+    toast.error(`Cannot list the URLs of ${target.name}`, { description: errorMessage(e) })
   }
 }
 

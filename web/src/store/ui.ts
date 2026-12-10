@@ -14,6 +14,8 @@ export type Overlay =
   /** `.`: the custom commands for the cursor row or the Selection (US-7.8). */
   | { type: 'run-menu'; tabId: string; targets: SelRef[] }
   | { type: 'sort'; columns: Array<{ id: string; title: string }>; current?: SortSpec; onPick: (s: SortSpec) => void }
+  /** `o` on an Ingress serving several URLs: pick the one to open (US-7.13). */
+  | { type: 'urls'; title: string; urls: string[] }
 
 /**
  * Mutating-action dialogs and pickers (features/dialogs). They carry no Context: each target

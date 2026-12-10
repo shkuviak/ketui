@@ -14,7 +14,7 @@ import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { KindBadge } from '@/features/problems/ProblemsTable'
 import { useTabs } from '@/store/tabs'
-import { copyAddress, openUrl, portsLabel, STATE_LABEL, stopPortForwards } from './portforward'
+import { copyAddress, openPortForward, portsLabel, STATE_LABEL, stopPortForwards } from './portforward'
 import { usePortForwards } from './store'
 import { BackTrail } from '@/features/panes/BackTrail'
 
@@ -110,7 +110,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
       description: 'Open the URL (new browser tab)',
       group: 'Port-forwards',
       handler: () => {
-        if (selected) openUrl(selected)
+        if (selected) openPortForward(selected)
       },
     },
     {
@@ -240,7 +240,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
                 if (e.ctrlKey || e.metaKey) dispatchSelection(selKey, { type: 'toggle', id: pf.id })
                 setSelId(pf.id)
               }}
-              onDoubleClick={() => openUrl(pf)}
+              onDoubleClick={() => openPortForward(pf)}
             >
               {sel && <span className={cn('absolute top-0 bottom-0 left-0 w-[2px]', focused ? 'bg-accent' : 'bg-fg-subtle/50')} />}
               <span role="gridcell" className="flex items-center">

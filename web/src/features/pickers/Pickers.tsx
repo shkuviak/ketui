@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Command } from 'cmdk'
-import { ArrowDown, ArrowUp, Check, ShieldAlert } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ExternalLink, ShieldAlert } from 'lucide-react'
+import { openUrl } from '@/lib/openUrl'
 import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { Dialog, DialogFooter } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
@@ -242,6 +243,36 @@ export function ContextPicker() {
         >
           <span className="text-xs text-fg-subtle">{marked.length ? `${marked.length} marked` : ''}</span>
         </DialogFooter>
+      </Command>
+    </Dialog>
+  )
+}
+
+/** `o` on an Ingress with several URLs: pick one; `↵` opens it in the browser. */
+export function UrlPicker() {
+  const overlay = useUi((s) => s.overlay)
+  if (overlay?.type !== 'urls') return null
+  return (
+    <Dialog open onOpenChange={(o) => !o && ui.close()} scope="overlay:urls" top label={overlay.title} className="w-[min(560px,calc(100vw-32px))]">
+      <Command loop label="URLs">
+        <Command.Input data-autofocus placeholder={overlay.title} className={inputCls} />
+        <Command.List className={listCls}>
+          <Command.Empty className="py-6 text-center text-sm text-fg-muted">No URL matches</Command.Empty>
+          {overlay.urls.map((u) => (
+            <Command.Item
+              key={u}
+              value={u}
+              onSelect={() => {
+                ui.close()
+                openUrl(u)
+              }}
+              className={itemCls}
+            >
+              <ExternalLink className="size-3.5 shrink-0 text-fg-subtle" />
+              <span className="mono truncate">{u}</span>
+            </Command.Item>
+          ))}
+        </Command.List>
       </Command>
     </Dialog>
   )

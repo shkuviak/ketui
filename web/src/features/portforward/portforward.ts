@@ -1,4 +1,5 @@
 import { openPrimaryView } from '@/features/panes/primaryNav'
+import { openUrl } from '@/lib/openUrl'
 import { toast } from 'sonner'
 import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
@@ -85,7 +86,7 @@ export async function startPortForward(
     })
     toast.success(`Forwarding ${pf.address}`, {
       description: `→ ${pf.pod}:${pf.remotePort}`,
-      action: { label: 'Open', onClick: () => openUrl(pf) },
+      action: { label: 'Open', onClick: () => openPortForward(pf) },
     })
     return pf
   } catch (e) {
@@ -103,8 +104,8 @@ export async function stopPortForwards(pfs: PortForward[]): Promise<void> {
   else toast.success(pfs.length === 1 ? `Stopped ${pfs[0].address}` : `Stopped ${ok} port-forwards`)
 }
 
-export function openUrl(pf: PortForward) {
-  window.open(pf.url, '_blank', 'noopener')
+export function openPortForward(pf: PortForward) {
+  openUrl(pf.url)
 }
 
 export function copyAddress(pfs: PortForward[]) {

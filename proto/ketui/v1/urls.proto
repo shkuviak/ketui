@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "ketui/v1/types.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= URLs =================
+//
+// The URLs a resource serves, for `o` (user-specs US-7.13). See specs/technical-specs.md §7.6.
+
+service URLService {
+  // Lists the URLs a networking.k8s.io Ingress or a gateway.networking.k8s.io HTTPRoute serves,
+  // in spec order, without duplicates. Read-only: it reads the resource (and an HTTPRoute's
+  // parent Gateways) from the API. Other kinds → InvalidArgument.
+  rpc ListURLs(ListURLsRequest) returns (ListURLsResponse);
+}
+
+message ListURLsRequest {
+  ResourceRef ref = 1; // an Ingress or an HTTPRoute
+}
+
+message ListURLsResponse {
+  repeated string urls = 1;
+  // Why `urls` is empty, for the user (e.g. "only wildcard hosts").
+  string reason = 2;
+}

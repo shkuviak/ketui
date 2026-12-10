@@ -125,6 +125,7 @@ func (s *Server) buildAPI() http.Handler {
 	mux.Handle(ketuiv1connect.NewNodeServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewCronJobServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewDebugServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewURLServiceHandler(s, opts...))
 	mux.HandleFunc("/ws/exec", s.handleExec)
 	mux.HandleFunc("/ws/rpc", s.handleRPC)
 	return mux

@@ -21,6 +21,8 @@ const KINDS: KindId[] = [
   K('', 'Service'),
   K('', 'PersistentVolumeClaim'),
   K('cert-manager.io', 'Certificate'),
+  K('networking.k8s.io', 'Ingress'),
+  K('gateway.networking.k8s.io', 'HTTPRoute'),
 ]
 
 function summary(kind: KindId, name = 'x'): Summary {

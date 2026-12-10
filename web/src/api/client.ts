@@ -12,6 +12,7 @@ import { CommandService } from '@/gen/ketui/v1/commands_pb'
 import { NodeService } from '@/gen/ketui/v1/nodes_pb'
 import { CronJobService } from '@/gen/ketui/v1/cronjobs_pb'
 import { DebugService } from '@/gen/ketui/v1/debug_pb'
+import { URLService } from '@/gen/ketui/v1/urls_pb'
 
 export const isMock = import.meta.env.VITE_MOCK === '1'
 
@@ -27,6 +28,7 @@ export interface Api {
   nodes: Client<typeof NodeService>
   cronJobs: Client<typeof CronJobService>
   debug: Client<typeof DebugService>
+  urls: Client<typeof URLService>
 }
 
 let current: Api | null = null
@@ -44,6 +46,7 @@ export function setTransport(t: Transport) {
     nodes: createClient(NodeService, t),
     cronJobs: createClient(CronJobService, t),
     debug: createClient(DebugService, t),
+    urls: createClient(URLService, t),
   }
 }
 

@@ -12,7 +12,7 @@ import { StatusBar } from '@/features/statusbar/StatusBar'
 import { TabView } from '@/features/panes/TabView'
 import { CommandBar } from '@/features/command-bar/CommandBar'
 import { Dialogs } from '@/features/dialogs/Dialogs'
-import { ContextPicker, NamespacePicker, SortPicker } from '@/features/pickers/Pickers'
+import { ContextPicker, NamespacePicker, SortPicker, UrlPicker } from '@/features/pickers/Pickers'
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { HistoryPanel } from '@/features/history/HistoryPanel'
 import { startVisitRecorder, visitActions } from '@/store/visits'
@@ -165,6 +165,7 @@ export default function App() {
       <NamespacePicker />
       <ContextPicker />
       <SortPicker />
+      <UrlPicker />
       <RunMenu />
       <HelpOverlay />
       <HistoryPanel />
