@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BindingSpec } from '@/keys/keys'
 import { monaco } from './monaco'
-import { nextScroll, type ScrollMove } from './scroll'
+import { cursorLineOnEnter, nextScroll, type ScrollMove } from './scroll'
 
 /**
  * Editor focus mode for Monaco panes (YAML view, edit).
@@ -47,6 +47,16 @@ export function useEditorFocusMode(onLeave?: () => void) {
   const enter = useCallback(() => {
     const ed = editorRef.current
     if (!ed) return false
+    // After scrolling with the pane keys, start where the view is, not at an off-screen cursor.
+    const ranges = ed.getVisibleRanges()
+    const pos = ed.getPosition()
+    if (ranges.length && pos) {
+      const first = ranges[0].startLineNumber
+      const last = ranges[ranges.length - 1].endLineNumber
+      const fullyVisible = ed.getTopForLineNumber(first) >= ed.getScrollTop()
+      const line = cursorLineOnEnter(pos.lineNumber, first, last, fullyVisible)
+      if (line !== pos.lineNumber) ed.setPosition({ lineNumber: line, column: 1 })
+    }
     ed.focus()
     return true
   }, [])

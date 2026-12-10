@@ -11,6 +11,15 @@ export interface ScrollState {
   lineHeight: number
 }
 
+/**
+ * The line the cursor takes when the editor is entered (Enter / i) after scrolling with the pane
+ * keys: it stays if it is in view, else it goes to the first fully visible line.
+ */
+export function cursorLineOnEnter(cursor: number, firstVisible: number, lastVisible: number, firstFullyVisible = true): number {
+  const first = firstFullyVisible ? firstVisible : Math.min(firstVisible + 1, lastVisible)
+  return cursor >= first && cursor <= lastVisible ? cursor : first
+}
+
 /** Where a scroll key takes the view: a line, a page (one line of overlap), or an end. */
 export function nextScroll(s: ScrollState, move: ScrollMove): { top: number; left: number } {
   const max = Math.max(0, s.height - s.view)

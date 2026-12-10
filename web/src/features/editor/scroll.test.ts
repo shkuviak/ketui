@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { nextScroll, type ScrollState } from './scroll'
+import { cursorLineOnEnter, nextScroll, type ScrollState } from './scroll'
+
+describe('cursorLineOnEnter (Enter after scrolling with the pane keys)', () => {
+  it('moves an off-screen cursor to the first visible line', () => {
+    expect(cursorLineOnEnter(1, 34, 50)).toBe(34)
+    expect(cursorLineOnEnter(80, 34, 50)).toBe(34)
+  })
+  it('keeps a cursor that is in view', () => {
+    expect(cursorLineOnEnter(40, 34, 50)).toBe(40)
+  })
+  it('skips a half-hidden top line', () => {
+    expect(cursorLineOnEnter(1, 34, 50, false)).toBe(35)
+    expect(cursorLineOnEnter(34, 34, 50, false)).toBe(35)
+  })
+})
 
 // 100 lines of 20px in a 200px view: max scroll 1800.
 const at = (top: number, left = 0): ScrollState => ({ top, left, height: 2000, view: 200, lineHeight: 20 })
