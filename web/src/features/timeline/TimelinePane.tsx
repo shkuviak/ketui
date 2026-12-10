@@ -15,7 +15,7 @@ import { useSelectionList } from '@/features/panes/useSelectionList'
 import { primaryFeedSpecs } from '@/features/panes/primaryFeeds'
 import { KindBadge } from '@/features/problems/ProblemsTable'
 import { actionBindings } from '@/features/actions/actions'
-import { useProtection } from '@/features/actions/protection'
+import { useActionTargets } from '@/features/actions/targets'
 import { DEFAULT_WINDOW, WINDOWS, buildLanes, clockTime, laneSel, position, ticks, windowLabel, type Lane, type TimelineEvent } from './timeline'
 
 export const LANE_HEIGHT = 26
@@ -86,14 +86,14 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
 
   useScope(scope, LEVEL.pane, focused && active)
   // Resource actions on the selected lane, once a watch has its Summary (the Linked Panes usually do).
-  const protection = useProtection(selected?.context ?? tab.context)
   const laneSummary = selected ? findSummaryInFeeds(laneSel(selected)) : undefined
+  const acts = useActionTargets(laneSummary)
   const bindings: BindingSpec[] = [
     ...list.bindings,
     { keys: ['w'], description: 'Warnings only (toggle)', group: 'Pane', handler: () => setWarningsOnly((v) => !v) },
     { keys: ['z'], description: 'Time window: 1h → 30m → 15m', group: 'Pane', handler: cycleWindow },
     // `w` and `z` are the view's own; no action uses them.
-    ...actionBindings(tab, laneSummary, { readOnly: protection.readOnly }),
+    ...actionBindings(tab, acts),
   ]
   useKeys(scope, bindings)
 

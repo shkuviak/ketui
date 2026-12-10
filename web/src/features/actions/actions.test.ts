@@ -9,6 +9,10 @@ import { create as createKind } from '@bufbuild/protobuf'
 import { Capability, KindSchema } from '@/gen/ketui/v1/types_pb'
 import { useCluster } from '@/store/cluster'
 import { ACTIONS, actionBindings, actionsFor, applies, runAction } from './actions'
+import { actionTargets } from './targets'
+
+const WRITABLE = () => ({ protected: false, readOnly: false })
+const READ_ONLY = () => ({ protected: true, readOnly: true })
 
 const K = (group: string, kind: string, version = 'v1'): KindId => ({ group, version, kind })
 const KINDS: KindId[] = [
@@ -92,7 +96,7 @@ describe('runAction', () => {
 
 describe('actionBindings', () => {
   it('binds the actions of the cursor row; mutating ones stay bound but hidden when read-only', () => {
-    const b = actionBindings(tab, summary(K('apps', 'Deployment')), { readOnly: true })
+    const b = actionBindings(tab, actionTargets(summary(K('apps', 'Deployment')), [], READ_ONLY))
     const scale = b.find((x) => x.keys.includes('s'))!
     expect(scale.description).toBe('Scale')
     expect(scale.hidden).toBe(true)
@@ -102,7 +106,7 @@ describe('actionBindings', () => {
 
   it('with marked rows, bulk actions take their keys and the cursor row keeps the others', () => {
     const marked = [summary(K('apps', 'Deployment'), 'a'), summary(K('apps', 'Deployment'), 'b')]
-    const b = actionBindings(tab, marked[0], { readOnly: false, marked })
+    const b = actionBindings(tab, actionTargets(marked[0], marked, WRITABLE))
     const del = b.filter((x) => x.keys.includes('ctrl+d'))
     expect(del).toHaveLength(1)
     expect(del[0].description).toBe('Delete (2 selected)')
@@ -110,7 +114,7 @@ describe('actionBindings', () => {
   })
 
   it('binds nothing without a row', () => {
-    expect(actionBindings(tab, undefined, { readOnly: false })).toEqual([])
+    expect(actionBindings(tab, actionTargets(undefined, [], WRITABLE))).toEqual([])
   })
 
   it('every action applies to at least one kind', () => {

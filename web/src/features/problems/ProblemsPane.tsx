@@ -8,6 +8,7 @@ import { setPaneStatus } from '@/store/status'
 import { tabActions, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { actionBindings } from '@/features/actions/actions'
+import { useActionTargets } from '@/features/actions/targets'
 import { useProtection } from '@/features/actions/protection'
 import { selFromSummary } from '@/features/actions/navigate'
 import { commandsFor, useCommands } from '@/store/commands'
@@ -92,6 +93,8 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
   const kind = selected?.summary?.ref?.kind
   const allCommands = useCommands((s) => s.commands)
   const runnable = commandsFor(allCommands, kind ? toKindId(kind) : undefined, protection.readOnly)
+  // A Problem's row comes from its own Context: its protection decides the actions.
+  const acts = useActionTargets(selected?.summary)
   const bindings: BindingSpec[] = [
     ...list.bindings,
     {
@@ -103,7 +106,7 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
         ui.open({ type: 'sort', columns: cols, current: sort, onPick: (s) => tabActions.setSort(tab.id, sortKey, s) })
       },
     },
-    ...actionBindings(tab, selected?.summary, { readOnly: protection.readOnly }),
+    ...actionBindings(tab, acts),
     {
       keys: ['.'],
       description: 'Run a command…',

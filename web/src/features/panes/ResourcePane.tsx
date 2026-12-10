@@ -13,11 +13,11 @@ import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
 import { parseFilter, usesMetrics } from '@/features/table/filter'
-import { ACTIONS, actionBindings, bulkActionsFor, runBulkAction } from '@/features/actions/actions'
+import { actionBindings, runBulkAction } from '@/features/actions/actions'
 import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
 import { SelectionBar } from '@/features/table/SelectionBar'
 import { selFromSummary } from '@/features/actions/navigate'
-import { useProtection, useProtectionOfTargets } from '@/features/actions/protection'
+import { useActionTargets } from '@/features/actions/targets'
 import { FleetStrip } from './FleetStrip'
 import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
@@ -127,8 +127,6 @@ export function ResourcePane(p: ResourcePaneProps) {
   }, [rows, indexOf, p.selected])
   if (selIdx >= 0) lastIdx.current = selIdx
   const selectedRow = selIdx >= 0 ? rows[selIdx] : undefined
-  // Rows name their Context (several in a fleet Tab): the cursor row's decides its actions.
-  const rowProtection = useProtection(selectedRow?.ref?.context ?? tab.context)
 
   // Keep the selection valid: fill in uid, fall back to a neighbour when the row vanished.
   const { onSelect, autoSelect, focused } = p
@@ -185,12 +183,9 @@ export function ResourcePane(p: ResourcePaneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [marked, view, version],
   )
-  const bulk = markedItems.length > 0
-  const bulkDefs = useMemo(
-    () => (bulk ? bulkActionsFor(markedItems.map(selFromSummary), false) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- kinds: capabilities arrive with them
-    [bulk, markedItems, kinds],
-  )
+  // What actions and commands run on: the cursor row and the Selection, with their protection.
+  const acts = useActionTargets(selectedRow, markedItems)
+  const bulk = acts.bulk
   const hiddenMarked = useMemo(() => {
     if (!bulk) return 0
     let shown = 0
@@ -207,14 +202,12 @@ export function ResourcePane(p: ResourcePaneProps) {
   }
   // Custom commands (US-7.8): `.` opens the run menu for the Selection, else the cursor row.
   const allCommands = useCommands((s) => s.commands)
-  const runTargets = useMemo(() => (bulk ? markedItems.map(selFromSummary) : selectedRow ? [selFromSummary(selectedRow)] : []), [bulk, markedItems, selectedRow])
+  const runTargets = acts.targets
   // Mutations stay offered while one target is writable; read-only ones are skipped when run.
-  const targetsReadOnly = useProtectionOfTargets(runTargets).readOnly
-  const bulkReadOnly = useProtectionOfTargets(useMemo(() => markedItems.map(selFromSummary), [markedItems])).readOnly
   const runnable = commandsForAny(
     allCommands,
     runTargets.map((t) => t.kind),
-    targetsReadOnly,
+    acts.targetsReadOnly,
   )
 
   const onSort = (s: SortSpec) => p.onSort?.(s)
@@ -290,7 +283,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         ui.open({ type: 'sort', columns: cols, current: sort, onPick: onSort })
       },
     },
-    ...actionBindings(tab, selectedRow, { readOnly: rowProtection.readOnly, marked: markedItems, markedReadOnly: bulkReadOnly }),
+    ...actionBindings(tab, acts),
     {
       keys: ['.'],
       description: bulk ? `Run a command (${markedItems.length} selected)…` : 'Run a command…',
@@ -400,8 +393,8 @@ export function ResourcePane(p: ResourcePaneProps) {
         <SelectionBar
           count={markedItems.length}
           hidden={hiddenMarked}
-          actions={bulkDefs}
-          readOnly={bulkReadOnly}
+          actions={acts.bulkActions}
+          readOnly={acts.markedReadOnly}
           onAction={(id) => runBulkAction(id, tab, markedItems)}
           onClear={() => dispatchSelection(selKey, { type: 'clear' })}
         />
@@ -448,5 +441,3 @@ export function StatusIcon({ status }: { status: FeedStatus }) {
   return null
 }
 
-// Re-exported for the help overlay / status bar hints.
-export { ACTIONS }
