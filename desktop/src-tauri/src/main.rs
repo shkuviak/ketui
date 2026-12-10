@@ -100,6 +100,24 @@ fn start(app: AppHandle, shared: Arc<Shared>) {
     });
 }
 
+/// Lets the page call window.open without a user gesture, e.g. `o` opening an Ingress URL once
+/// the Backend has answered (after an await, the keypress no longer counts). WebKitGTK blocks such
+/// popups by default, and silently. Nothing opens in the app: on_new_window hands every popup to
+/// the system browser.
+#[cfg(target_os = "linux")]
+fn allow_popups(window: &tauri::WebviewWindow) {
+    use webkit2gtk::{SettingsExt, WebViewExt};
+    let _ = window.with_webview(|webview| {
+        if let Some(settings) = WebViewExt::settings(&webview.inner()) {
+            settings.set_javascript_can_open_windows_automatically(true);
+        }
+    });
+}
+
+/// WebView2 (Windows) doesn't block them. macOS (WKWebView) does: not handled yet.
+#[cfg(not(target_os = "linux"))]
+fn allow_popups(_window: &tauri::WebviewWindow) {}
+
 fn main() {
     let shared = Arc::new(Shared::default());
     tauri::Builder::default()
@@ -110,7 +128,7 @@ fn main() {
             let handle = app.handle().clone();
             let (nav_app, nav_shared) = (handle.clone(), shared.clone());
             let popup_app = handle.clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("KETUI")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(800.0, 500.0)
@@ -133,6 +151,7 @@ fn main() {
                     let _ = window.set_title(&title);
                 })
                 .build()?;
+            allow_popups(&window);
             start(handle, shared.clone());
             Ok(())
         })

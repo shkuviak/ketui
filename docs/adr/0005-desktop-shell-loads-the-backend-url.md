@@ -16,6 +16,7 @@ The options were:
 `desktop/` is a Tauri v2 app. The `ketui` binary is bundled as a sidecar (`externalBin`). On start, the window shows a local splash page, and a background thread runs `ketui --no-open`: the same launcher as the CLI, which reuses a compatible Backend or starts one, then prints the URL. The window then navigates to that URL.
 
 - The window may show only the splash page and the Backend's origin. Other links, and `window.open` (port-forward links), open in the system browser.
+  On Linux, the webview may call `window.open` without a user gesture: `o` opens an Ingress URL only once the Backend has answered, and WebKitGTK would silently block it. macOS (WKWebView) still blocks such popups.
 - The Backend's page is a remote origin with no Tauri IPC. Only the splash page can call the app's two commands (status, retry).
 - Apps started from the Dock, Finder or a desktop launcher do not get the user's shell profile. On macOS and Linux, the app reads the environment of `$SHELL -ilc env` and passes it to the launcher, so the Backend finds `kubectl`, `flux`, exec credential plugins and `KUBECONFIG`.
 - The window title follows the document title (the active Context).
