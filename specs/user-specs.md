@@ -328,6 +328,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Enter` | Drill in |
 | `Esc` / `Backspace` | Back / close overlay / clear filter (`Esc` clears the Selection first) |
 | `Enter` / `i` in a YAML or edit pane | Focus the editor; inside it every key goes to the editor, and `Esc` leaves it without leaving the pane (a second `Esc` goes back to the Primary Pane). An open find/suggest widget takes the first `Esc`. The pane toolbar shows which mode you are in. |
+| `↑` `↓` / `j` `k`, `PgUp` `PgDn` / `Space`, `Home` `End` / `g` `G`, `←` `→` / `h` `l` in a YAML or edit pane | Scroll the file without entering the editor (by line, by page, to either end, sideways). |
 | `Space` / `Shift+↑↓` / `Ctrl+A` | Mark row / extend range / mark all filtered rows (§7.6) |
 | `/` | Filter the Pane |
 | `y d e l s r g c` | Actions (see §7) |

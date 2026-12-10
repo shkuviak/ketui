@@ -6,7 +6,7 @@ import { editorOptions, type monaco } from './monaco'
 import { FieldDocs, useCursorPath } from './FieldDocs'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useAsync, useMonacoTheme } from './hooks'
-import { useEditorFocusMode } from './focusMode'
+import { editorScrollBindings, useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
 import { useFlash, useLiveObject, useReloadOnChange } from './live'
 import { LiveBadge } from './common'
@@ -71,6 +71,7 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
   const cursorPath = useCursorPath(editor, docsOpen)
   useKeys(scope, [
     { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'YAML', handler: () => focusMode.enter() },
+    ...editorScrollBindings(focusMode.editorRef, 'YAML'),
     { keys: ['R'], description: 'Refresh YAML', group: 'YAML', handler: () => obj.reload() },
     { keys: ['e'], description: 'Edit this resource', group: 'YAML', handler: edit },
     { keys: ['K'], description: 'Field docs for the field under the cursor (kubectl explain)', group: 'YAML', handler: toggleDocs },

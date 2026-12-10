@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { editorOptions, monaco, setModelSchema, clearModelSchema } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useMonacoTheme } from './hooks'
-import { useEditorFocusMode } from './focusMode'
+import { editorScrollBindings, useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
 import { FieldDocs, useCursorPath } from './FieldDocs'
 import { mergeEdits } from './merge'
@@ -220,6 +220,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps)
   useScope(scope, LEVEL.panel, focused)
   useKeys(scope, [
     { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'Edit', handler: () => focusMode.enter() },
+    ...editorScrollBindings(focusMode.editorRef, 'Edit'),
     { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inInput: true, handler: () => void applyRef.current() },
     { keys: ['D'], description: 'Toggle diff view', group: 'Edit', handler: toggleDiff },
     { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: reload },

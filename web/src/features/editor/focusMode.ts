@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BindingSpec } from '@/keys/keys'
 import { monaco } from './monaco'
+import { nextScroll, type ScrollMove } from './scroll'
 
 /**
  * Editor focus mode for Monaco panes (YAML view, edit).
@@ -63,4 +65,36 @@ function widgetOpen(ed: monaco.editor.ICodeEditor): boolean {
   return !!root.querySelector(
     '.suggest-widget.visible, .find-widget.visible, .rename-box, .parameter-hints-widget.visible, .monaco-hover:not(.hidden)[aria-hidden="false"], .zone-widget',
   )
+}
+
+/**
+ * Keys that scroll a Monaco pane while the pane is focused but the editor isn't, so a YAML
+ * view reads without entering the editor. Inside the editor, Monaco has the keys.
+ */
+export function editorScrollBindings(editorRef: { current: monaco.editor.ICodeEditor | null }, group: string): BindingSpec[] {
+  const scroll = (move: ScrollMove) => () => {
+    const ed = editorRef.current
+    if (!ed) return false
+    const next = nextScroll(
+      {
+        top: ed.getScrollTop(),
+        left: ed.getScrollLeft(),
+        height: ed.getScrollHeight(),
+        view: ed.getLayoutInfo().height,
+        lineHeight: ed.getOption(monaco.editor.EditorOption.lineHeight),
+      },
+      move,
+    )
+    ed.setScrollPosition({ scrollTop: next.top, scrollLeft: next.left })
+  }
+  return [
+    { keys: ['j', 'arrowdown'], description: 'Scroll down', group, handler: scroll('line-down') },
+    { keys: ['k', 'arrowup'], description: 'Scroll up', group, handler: scroll('line-up') },
+    { keys: ['pagedown', 'space'], description: 'Page down', group, handler: scroll('page-down') },
+    { keys: ['pageup'], description: 'Page up', group, handler: scroll('page-up') },
+    { keys: ['home', 'g'], description: 'Scroll to the top', group, handler: scroll('top') },
+    { keys: ['end', 'G'], description: 'Scroll to the bottom', group, handler: scroll('bottom') },
+    { keys: ['arrowleft', 'h'], description: 'Scroll left', group, handler: scroll('left') },
+    { keys: ['arrowright', 'l'], description: 'Scroll right', group, handler: scroll('right') },
+  ]
 }
