@@ -1,0 +1,12 @@
+# Build context of desktop/Dockerfile: sources only. Dependencies and outputs are rebuilt inside.
+.git
+.claude
+.idea
+.task
+bin
+dist
+**/node_modules
+web/dist/*
+!web/dist/.gitkeep
+desktop/src-tauri/target
+desktop/src-tauri/binaries/ketui-*

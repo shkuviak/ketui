@@ -67,6 +67,12 @@ task desktop:dev                 # run from source
 task desktop:build               # installers in desktop/src-tauri/target/release/bundle
 ```
 
+Linux packages without installing any toolchain, only Docker (`.deb`, `.rpm` and AppImage in `dist/desktop/`):
+
+```sh
+task desktop:docker VERSION=1.2.3
+```
+
 The app bundles `ketui` and shares the running backend with the CLI. Arguments are passed on (`ketui-desktop --kubeconfig FILE`). `KETUI_URL=http://localhost:5173` points the window at `task dev`'s Vite server. See [ADR 0005](docs/adr/0005-desktop-shell-loads-the-backend-url.md).
 
 **Try it without a cluster**, using the built-in mock with fake clusters, failures and live churn:

@@ -90,6 +90,11 @@ tasks:
     cmds:
       - pnpm tauri build {{.CLI_ARGS}}
 
+  desktop:docker:
+    desc: Build the Linux desktop packages (.deb, .rpm, AppImage) in Docker into dist/desktop; needs only Docker
+    cmds:
+      - docker build -f desktop/Dockerfile --build-arg KETUI_VERSION={{.VERSION}} --target artifacts --output dist/desktop .
+
   mock:
     desc: Frontend only, against the in-browser mock backend (no cluster needed)
     deps: [install]
