@@ -14,9 +14,9 @@ var knownCapabilities = map[schema.GroupKind][]ketuiv1.Capability{
 	{Kind: "Secret"}:  {ketuiv1.Capability_CAPABILITY_DECODE},
 	{Kind: "Service"}: {ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
 
-	{Group: "apps", Kind: "Deployment"}:  {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
-	{Group: "apps", Kind: "StatefulSet"}: {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
-	{Group: "apps", Kind: "DaemonSet"}:   {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
+	{Group: "apps", Kind: "Deployment"}:  {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_ROLLBACK, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
+	{Group: "apps", Kind: "StatefulSet"}: {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_ROLLBACK, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
+	{Group: "apps", Kind: "DaemonSet"}:   {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_RESTART, ketuiv1.Capability_CAPABILITY_ROLLBACK, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
 	{Group: "apps", Kind: "ReplicaSet"}:  {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_PORT_FORWARD},
 	{Group: "batch", Kind: "Job"}:        {ketuiv1.Capability_CAPABILITY_LOGS},
 	{Group: "batch", Kind: "CronJob"}:    {ketuiv1.Capability_CAPABILITY_LOGS, ketuiv1.Capability_CAPABILITY_CRONJOB},

@@ -573,11 +573,37 @@ export class World {
     const now = new Date();
     o.wl.template.labels = { ...o.wl.template.labels };
     o.annotations["kubectl.kubernetes.io/restartedAt"] = now.toISOString().replace(/\.\d+Z$/, "Z");
+    this.rollout(o, now);
+  }
+
+  /** A workload's rollout revisions, newest first (`kubectl rollout history`). */
+  revisions(o: Obj): Array<{ revision: number; name: string; created: Date; template: Template; replicas: number; current: boolean }> {
+    if (!o.wl) return [];
+    if (o.kind !== "Deployment") return [{ revision: o.wl.revision, name: `${o.name}-${o.wl.revision}`, created: o.created, template: o.wl.template, replicas: o.wl.replicas, current: true }];
+    const rses = this.ownedBy(o.uid).filter((x) => x.kind === "ReplicaSet" && x.wl);
+    const newest = Math.max(...rses.map((x) => x.wl!.revision));
+    return rses
+      .map((rs) => ({ revision: rs.wl!.revision, name: rs.name, created: rs.created, template: rs.wl!.template, replicas: rs.wl!.replicas, current: rs.wl!.revision === newest }))
+      .sort((a, b) => b.revision - a.revision);
+  }
+
+  /** Rolls a workload back to a revision's pod template (`kubectl rollout undo`): a new rollout. */
+  rollback(o: Obj, template: Template): void {
+    if (!o.wl) return;
+    const labels = { ...template.labels };
+    delete labels["pod-template-hash"];
+    o.wl.template = { ...template, labels };
+    this.rollout(o, new Date());
+  }
+
+  private rollout(o: Obj, now: Date): void {
+    if (!o.wl) return;
     o.wl.rolling = true;
     this.touch(o);
     if (o.kind === "Deployment") {
       const rses = this.ownedBy(o.uid).filter((x) => x.kind === "ReplicaSet");
       const revision = Math.max(...rses.map((x) => x.wl?.revision ?? 0)) + 1;
+      o.annotations["deployment.kubernetes.io/revision"] = String(revision);
       const rs = this.newReplicaSet(o, revision, 0, now);
       this.event(o, "Normal", "ScalingReplicaSet", `Scaled up replica set ${rs.name} to 1`);
       const step = () => {

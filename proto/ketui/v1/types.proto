@@ -36,6 +36,7 @@ enum Capability {
   CAPABILITY_CRONJOB = 8;          // run now, suspend, resume
   CAPABILITY_OPEN_URL = 9;         // Ingress, HTTPRoute
   CAPABILITY_DECODE = 10;          // Secret data shown decoded
+  CAPABILITY_ROLLBACK = 11;        // rollout history and undo: Deployments, StatefulSets, DaemonSets
 }
 
 message Column {

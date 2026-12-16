@@ -112,8 +112,8 @@ class Builder {
     dep.wl = { replicas: o.replicas, selector: { app: name }, template: tpl, revision: 3, rolling: !!o.rollout };
     w.add(dep);
     const rsCreated = new Date(created.getTime() + 3600_000 * 24 * Math.max(0, (o.ageDays ?? 12) - 2));
-    const oldRs = w.newReplicaSet(dep, 2, 0, new Date(created.getTime() + 3600_000));
-    void oldRs;
+    // Revision 2 ran the previous image: something to roll back to (rollout history).
+    w.newReplicaSet(dep, 2, 0, new Date(created.getTime() + 3600_000), { containers: tpl.containers.map((c, i) => (i === 0 ? { ...c, image: previousTag(c.image) } : c)) });
     const rs = w.newReplicaSet(dep, 3, o.rollout ? o.replicas - o.rollout.pods : o.replicas, rsCreated);
     for (let i = 0; i < rs.wl!.replicas; i++) {
       const p = w.newPod(rs, `${rs.name}-${suffix(w.r, 5)}`, ns, rs.wl!.template, { initial: true, ordinal: i, created: new Date(rsCreated.getTime() + w.r() * (Date.now() - rsCreated.getTime()) * (o.quiet ? 0.1 : 0.9)) });
@@ -493,4 +493,12 @@ export function buildWorld(context: string): World {
   // Prime owner status signatures.
   for (const o of w.objs.values()) if (o.wl) o.statusSig = JSON.stringify(w.workloadStatus(o));
   return w;
+}
+
+/** The tag before an image's (`api:1.4.2` → `api:1.4.1`), for a Deployment's older revision. */
+function previousTag(image: string): string {
+  const m = /^(.*):(v?)(\d+)\.(\d+)\.(\d+)$/.exec(image);
+  if (!m) return `${image.replace(/:[^:/]*$/, "")}:previous`;
+  const [, repo, v, maj, min, patch] = m;
+  return Number(patch) > 0 ? `${repo}:${v}${maj}.${min}.${Number(patch) - 1}` : `${repo}:${v}${maj}.${Math.max(0, Number(min) - 1)}.9`;
 }

@@ -15,7 +15,7 @@ var (
 	errConfirmationRequired = errors.New("confirmation required")
 )
 
-// mutation is implemented by every mutating request (Apply, Delete, Scale, Restart).
+// mutation is implemented by every mutating request (Apply, Delete, Scale, Restart, Rollback…).
 type mutation interface {
 	GetRef() *ketuiv1.ResourceRef
 	GetConfirmName() string

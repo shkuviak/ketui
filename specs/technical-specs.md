@@ -318,7 +318,7 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 - **Protection** comes from `internal/config` and is checked in a handler middleware before any mutation or exec:
   - read-only → `PermissionDenied "context is read-only"`
   - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
-  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart, StartPortForward). `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` are not subject to it.
+  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart, Rollback, StartPortForward). `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` are not subject to it.
   - `RunCommand` and `Drain` are server streams, which the unary middleware doesn't see: their handlers run the same check (`checkProtection`). For `RunCommand` it runs only on mutating commands (§7.2). `Cordon` is unary and goes through the middleware.
 - **CheckExec** (exec pre-flight, §4.3), read-only, answers `{allowed, reason, needs_confirmation, containers}`:
   - read-only Context → `allowed=false, reason "context is read-only"`
@@ -332,6 +332,10 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 - **Delete**: foreground propagation.
 - **Scale**: through the scale subresource.
 - **Restart**: patch `spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"]` with the current time (RFC3339).
+- **RolloutHistory / Rollback** (`internal/server/rollout.go`), as `kubectl rollout history` / `undo`:
+  - A Deployment's revisions are the ReplicaSets it controls (`deployment.kubernetes.io/revision`). The current one carries the Deployment's revision. A rollback JSON-patches `spec.template` with the ReplicaSet's template, without its `pod-template-hash` label. It is skipped when the template already matches, and refused while the Deployment is paused.
+  - A StatefulSet's or DaemonSet's revisions are the ControllerRevisions it controls. The current one is the StatefulSet's `status.updateRevision`, or the newest one for a DaemonSet. A rollback applies the revision's data as a strategic merge patch.
+  - Revision 0 means the newest one before the current. `Rollback` carries `confirm_name`, so the protection middleware above applies.
 - **Describe**: `k8s.io/kubectl/pkg/describe`, falling back to YAML plus related events for kinds it doesn't support.
 - **Logs**: one `GetLogs` stream per (pod, container). Lines are batched for up to 50ms or 500 lines. A workload `ref` fans out to its pods through `Manager` (relation `pods`). Container `"*"` means every container.
   - Bulk logs: `ref` plus `refs` (each a pod or a workload, same Context as `ref`; another Context → `InvalidArgument`) are resolved in order into one de-duplicated pod list, each workload expanding to its pods. Lines keep `pod` as the prefix.

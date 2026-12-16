@@ -25,6 +25,8 @@ export type Dialog =
   | { type: 'delete'; tabId: string; target: SelRef }
   | { type: 'scale'; tabId: string; target: SelRef; /** Desired replicas; undefined when the row doesn't carry them (a custom resource). */ current?: number }
   | { type: 'restart'; tabId: string; target: SelRef }
+  /** Rollout history and roll back (user-specs US-7.15). */
+  | { type: 'rollout'; tabId: string; target: SelRef }
   | { type: 'exec'; tabId: string; target: SelRef; containers: string[]; chooseFirst: boolean }
   | { type: 'logs-pod'; tabId: string; target: SelRef }
   | { type: 'confirm-name'; tabId: string; target: SelRef; verb: string; onConfirm: (name: string) => void; onCancel: () => void }

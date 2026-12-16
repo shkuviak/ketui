@@ -134,6 +134,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `b` | Debug container (US-9.3) | pods, nodes |
 | `s` | Scale | deployments, statefulsets, replicasets |
 | `r` | Rollout restart | deployments, statefulsets, daemonsets |
+| `Shift+R` | Rollout history / roll back (US-7.15) | deployments, statefulsets, daemonsets |
 | `Shift+F` | Port-forward (§17) | pods, services, deployments, statefulsets, daemonsets, replicasets |
 | `x` | View decoded Secret (US-7.10) | secrets |
 | `u` | Cordon / uncordon (US-7.9) | nodes |
@@ -146,6 +147,10 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Shift+M` | Copy the view as Markdown (US-7.14) | all |
 | `.` | Run a custom command (US-7.8), e.g. `flux reconcile` | kinds with a command |
 | `?` | Help overlay | — |
+
+**US-7.15 Rollout history and roll back**: `Shift+R` on a Deployment, StatefulSet or DaemonSet lists its revisions, newest first. Each shows its number, images, change cause, age, and which one runs now.
+- The revision before the current one is picked first, like `kubectl rollout undo`. `↑/↓` pick another, and `↵` rolls back to it, with the usual protection rules.
+- A rollback rolls out that revision's pod template again: progress shows in the row status. When the workload already runs that template, nothing changes, and a toast says so.
 
 **US-7.14 Copy the view as Markdown**: `Shift+M` (or "Copy view as Markdown" in the Command Bar) copies the focused table for a write-up or an incident report. It copies:
 - a `# <view> - <Context(s)>` title and a `# <date> - <time> (UTC±hh:mm)` line;

@@ -17,6 +17,7 @@ import { logs } from './defs/logs'
 import { openUrl } from './defs/openUrl'
 import { portForward } from './defs/portForward'
 import { restart } from './defs/restart'
+import { rollback } from './defs/rollback'
 import { scale } from './defs/scale'
 import { shell, shellChoose } from './defs/shell'
 import { suspend, trigger } from './defs/cronjobs'
@@ -40,6 +41,7 @@ export const ACTIONS: ActionDef[] = [
   debug,
   scale,
   restart,
+  rollback,
   portForward,
   cordon,
   drain,

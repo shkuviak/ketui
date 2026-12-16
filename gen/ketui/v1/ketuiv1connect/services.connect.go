@@ -82,6 +82,12 @@ const (
 	ResourceServiceScaleProcedure = "/ketui.v1.ResourceService/Scale"
 	// ResourceServiceRestartProcedure is the fully-qualified name of the ResourceService's Restart RPC.
 	ResourceServiceRestartProcedure = "/ketui.v1.ResourceService/Restart"
+	// ResourceServiceRollbackProcedure is the fully-qualified name of the ResourceService's Rollback
+	// RPC.
+	ResourceServiceRollbackProcedure = "/ketui.v1.ResourceService/Rollback"
+	// ResourceServiceRolloutHistoryProcedure is the fully-qualified name of the ResourceService's
+	// RolloutHistory RPC.
+	ResourceServiceRolloutHistoryProcedure = "/ketui.v1.ResourceService/RolloutHistory"
 	// ResourceServiceSearchProcedure is the fully-qualified name of the ResourceService's Search RPC.
 	ResourceServiceSearchProcedure = "/ketui.v1.ResourceService/Search"
 	// ResourceServiceCheckExecProcedure is the fully-qualified name of the ResourceService's CheckExec
@@ -132,6 +138,8 @@ var (
 	resourceServiceDeleteMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Delete")
 	resourceServiceScaleMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Scale")
 	resourceServiceRestartMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Restart")
+	resourceServiceRollbackMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Rollback")
+	resourceServiceRolloutHistoryMethodDescriptor  = resourceServiceServiceDescriptor.Methods().ByName("RolloutHistory")
 	resourceServiceSearchMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Search")
 	resourceServiceCheckExecMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
 	resourceServiceWatchProblemsMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
@@ -384,6 +392,12 @@ type ResourceServiceClient interface {
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	Scale(context.Context, *connect.Request[v1.ScaleRequest]) (*connect.Response[v1.ScaleResponse], error)
 	Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error)
+	// Rolls back to a revision of RolloutHistory (0: the one before the current), like
+	// `kubectl rollout undo`.
+	Rollback(context.Context, *connect.Request[v1.RollbackRequest]) (*connect.Response[v1.RollbackResponse], error)
+	// A workload's rollout revisions (`kubectl rollout history`), newest first: a Deployment's
+	// ReplicaSets, a StatefulSet's or DaemonSet's ControllerRevisions.
+	RolloutHistory(context.Context, *connect.Request[v1.RolloutHistoryRequest]) (*connect.Response[v1.RolloutHistoryResponse], error)
 	// Name search for the Command Bar, over the already-warm cache of a Context (all running
 	// informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
@@ -465,6 +479,18 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(resourceServiceRestartMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		rollback: connect.NewClient[v1.RollbackRequest, v1.RollbackResponse](
+			httpClient,
+			baseURL+ResourceServiceRollbackProcedure,
+			connect.WithSchema(resourceServiceRollbackMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		rolloutHistory: connect.NewClient[v1.RolloutHistoryRequest, v1.RolloutHistoryResponse](
+			httpClient,
+			baseURL+ResourceServiceRolloutHistoryProcedure,
+			connect.WithSchema(resourceServiceRolloutHistoryMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		search: connect.NewClient[v1.SearchRequest, v1.SearchResponse](
 			httpClient,
 			baseURL+ResourceServiceSearchProcedure,
@@ -488,19 +514,21 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // resourceServiceClient implements ResourceServiceClient.
 type resourceServiceClient struct {
-	listKinds     *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
-	listRelations *connect.Client[v1.ListRelationsRequest, v1.ListRelationsResponse]
-	watch         *connect.Client[v1.WatchRequest, v1.WatchEvent]
-	watchGraph    *connect.Client[v1.WatchGraphRequest, v1.Graph]
-	getObject     *connect.Client[v1.GetObjectRequest, v1.GetObjectResponse]
-	describe      *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
-	apply         *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
-	delete        *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	scale         *connect.Client[v1.ScaleRequest, v1.ScaleResponse]
-	restart       *connect.Client[v1.RestartRequest, v1.RestartResponse]
-	search        *connect.Client[v1.SearchRequest, v1.SearchResponse]
-	checkExec     *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
-	watchProblems *connect.Client[v1.WatchProblemsRequest, v1.WatchProblemsResponse]
+	listKinds      *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
+	listRelations  *connect.Client[v1.ListRelationsRequest, v1.ListRelationsResponse]
+	watch          *connect.Client[v1.WatchRequest, v1.WatchEvent]
+	watchGraph     *connect.Client[v1.WatchGraphRequest, v1.Graph]
+	getObject      *connect.Client[v1.GetObjectRequest, v1.GetObjectResponse]
+	describe       *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
+	apply          *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
+	delete         *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	scale          *connect.Client[v1.ScaleRequest, v1.ScaleResponse]
+	restart        *connect.Client[v1.RestartRequest, v1.RestartResponse]
+	rollback       *connect.Client[v1.RollbackRequest, v1.RollbackResponse]
+	rolloutHistory *connect.Client[v1.RolloutHistoryRequest, v1.RolloutHistoryResponse]
+	search         *connect.Client[v1.SearchRequest, v1.SearchResponse]
+	checkExec      *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
+	watchProblems  *connect.Client[v1.WatchProblemsRequest, v1.WatchProblemsResponse]
 }
 
 // ListKinds calls ketui.v1.ResourceService.ListKinds.
@@ -553,6 +581,16 @@ func (c *resourceServiceClient) Restart(ctx context.Context, req *connect.Reques
 	return c.restart.CallUnary(ctx, req)
 }
 
+// Rollback calls ketui.v1.ResourceService.Rollback.
+func (c *resourceServiceClient) Rollback(ctx context.Context, req *connect.Request[v1.RollbackRequest]) (*connect.Response[v1.RollbackResponse], error) {
+	return c.rollback.CallUnary(ctx, req)
+}
+
+// RolloutHistory calls ketui.v1.ResourceService.RolloutHistory.
+func (c *resourceServiceClient) RolloutHistory(ctx context.Context, req *connect.Request[v1.RolloutHistoryRequest]) (*connect.Response[v1.RolloutHistoryResponse], error) {
+	return c.rolloutHistory.CallUnary(ctx, req)
+}
+
 // Search calls ketui.v1.ResourceService.Search.
 func (c *resourceServiceClient) Search(ctx context.Context, req *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
 	return c.search.CallUnary(ctx, req)
@@ -584,6 +622,12 @@ type ResourceServiceHandler interface {
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	Scale(context.Context, *connect.Request[v1.ScaleRequest]) (*connect.Response[v1.ScaleResponse], error)
 	Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error)
+	// Rolls back to a revision of RolloutHistory (0: the one before the current), like
+	// `kubectl rollout undo`.
+	Rollback(context.Context, *connect.Request[v1.RollbackRequest]) (*connect.Response[v1.RollbackResponse], error)
+	// A workload's rollout revisions (`kubectl rollout history`), newest first: a Deployment's
+	// ReplicaSets, a StatefulSet's or DaemonSet's ControllerRevisions.
+	RolloutHistory(context.Context, *connect.Request[v1.RolloutHistoryRequest]) (*connect.Response[v1.RolloutHistoryResponse], error)
 	// Name search for the Command Bar, over the already-warm cache of a Context (all running
 	// informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
@@ -661,6 +705,18 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithSchema(resourceServiceRestartMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	resourceServiceRollbackHandler := connect.NewUnaryHandler(
+		ResourceServiceRollbackProcedure,
+		svc.Rollback,
+		connect.WithSchema(resourceServiceRollbackMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceRolloutHistoryHandler := connect.NewUnaryHandler(
+		ResourceServiceRolloutHistoryProcedure,
+		svc.RolloutHistory,
+		connect.WithSchema(resourceServiceRolloutHistoryMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	resourceServiceSearchHandler := connect.NewUnaryHandler(
 		ResourceServiceSearchProcedure,
 		svc.Search,
@@ -701,6 +757,10 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceScaleHandler.ServeHTTP(w, r)
 		case ResourceServiceRestartProcedure:
 			resourceServiceRestartHandler.ServeHTTP(w, r)
+		case ResourceServiceRollbackProcedure:
+			resourceServiceRollbackHandler.ServeHTTP(w, r)
+		case ResourceServiceRolloutHistoryProcedure:
+			resourceServiceRolloutHistoryHandler.ServeHTTP(w, r)
 		case ResourceServiceSearchProcedure:
 			resourceServiceSearchHandler.ServeHTTP(w, r)
 		case ResourceServiceCheckExecProcedure:
@@ -754,6 +814,14 @@ func (UnimplementedResourceServiceHandler) Scale(context.Context, *connect.Reque
 
 func (UnimplementedResourceServiceHandler) Restart(context.Context, *connect.Request[v1.RestartRequest]) (*connect.Response[v1.RestartResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.Restart is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) Rollback(context.Context, *connect.Request[v1.RollbackRequest]) (*connect.Response[v1.RollbackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.Rollback is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) RolloutHistory(context.Context, *connect.Request[v1.RolloutHistoryRequest]) (*connect.Response[v1.RolloutHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.RolloutHistory is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {

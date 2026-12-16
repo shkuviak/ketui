@@ -522,6 +522,35 @@ export function createMockTransport(): Transport {
         w.restart(o);
         return {};
       },
+      async rolloutHistory(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        requireAuth(c);
+        const o = mustFind(world(c), req.ref);
+        if (!["Deployment", "StatefulSet", "DaemonSet"].includes(o.kind)) throw new ConnectError(`${o.kind} has no rollout history`, Code.InvalidArgument);
+        return {
+          revisions: world(c)
+            .revisions(o)
+            .map((r) => ({ revision: BigInt(r.revision), name: r.name, created: timestampFromDate(r.created), images: r.template.containers.map((x) => x.image), current: r.current, replicas: r.replicas })),
+        };
+      },
+      async rollback(req, ctx) {
+        await latency(ctx.signal);
+        const c = getCtx(req.ref?.context ?? "");
+        checkMutation(c, req.ref, req.confirmName);
+        const w = world(c);
+        const o = mustFind(w, req.ref);
+        if (!["Deployment", "StatefulSet", "DaemonSet"].includes(o.kind)) throw new ConnectError(`${o.kind} has no rollout history`, Code.InvalidArgument);
+        const revs = w.revisions(o);
+        const want = Number(req.revision);
+        // 0: the newest one before the current, like `kubectl rollout undo`.
+        const to = want ? revs.find((r) => r.revision === want) : revs[revs.findIndex((r) => r.current) + 1];
+        if (!to) throw new ConnectError(want ? `revision ${want} not found` : "no previous revision to roll back to", want ? Code.NotFound : Code.FailedPrecondition);
+        const same = JSON.stringify(to.template.containers) === JSON.stringify(o.wl!.template.containers);
+        if (to.current || same) return { revision: BigInt(to.revision), skipped: true };
+        w.rollback(o, to.template);
+        return { revision: BigInt(to.revision), skipped: false };
+      },
     },
     logs: {
       async *logs(req, ctx) {

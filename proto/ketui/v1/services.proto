@@ -3,6 +3,7 @@ syntax = "proto3";
 package ketui.v1;
 
 import "ketui/v1/types.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "ketui/gen/ketui/v1;ketuiv1";
 
@@ -93,6 +94,13 @@ service ResourceService {
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   rpc Scale(ScaleRequest) returns (ScaleResponse);
   rpc Restart(RestartRequest) returns (RestartResponse);
+  // Rolls back to a revision of RolloutHistory (0: the one before the current), like
+  // `kubectl rollout undo`.
+  rpc Rollback(RollbackRequest) returns (RollbackResponse);
+
+  // A workload's rollout revisions (`kubectl rollout history`), newest first: a Deployment's
+  // ReplicaSets, a StatefulSet's or DaemonSet's ControllerRevisions.
+  rpc RolloutHistory(RolloutHistoryRequest) returns (RolloutHistoryResponse);
 
   // Name search for the Command Bar, over the already-warm cache of a Context (all running
   // informers). Never starts informers. Ranked: exact > prefix > substring > subsequence.
@@ -200,6 +208,24 @@ message ScaleResponse {}
 
 message RestartRequest { ResourceRef ref = 1; string confirm_name = 2; }
 message RestartResponse {}
+
+message RollbackRequest { ResourceRef ref = 1; int64 revision = 2; string confirm_name = 3; }
+message RollbackResponse {
+  int64 revision = 1; // the revision rolled back to
+  bool skipped = 2;   // the workload already runs that revision's pod template
+}
+
+message RolloutHistoryRequest { ResourceRef ref = 1; }
+message RolloutHistoryResponse { repeated RolloutRevision revisions = 1; }
+message RolloutRevision {
+  int64 revision = 1;
+  string name = 2;                       // the ReplicaSet or ControllerRevision
+  google.protobuf.Timestamp created = 3;
+  repeated string images = 4;            // container images of the pod template, in order
+  string change_cause = 5;               // kubernetes.io/change-cause
+  bool current = 6;                      // the revision the workload runs now
+  int32 replicas = 7;                    // pods of this revision (Deployments: the ReplicaSet's)
+}
 
 message SearchRequest {
   string context = 1;

@@ -13,6 +13,7 @@ export type ActionId =
   | 'debug'
   | 'scale'
   | 'restart'
+  | 'rollback'
   | 'port-forward'
   | 'cordon'
   | 'drain'

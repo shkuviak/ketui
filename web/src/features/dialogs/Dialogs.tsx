@@ -6,6 +6,7 @@ import { BulkDialog } from '@/features/actions/BulkDialog'
 import { ConfirmNameDialog } from '@/features/actions/ConfirmNameDialog'
 import { DeleteDialog } from '@/features/actions/defs/DeleteDialog'
 import { RestartDialog } from '@/features/actions/defs/RestartDialog'
+import { RolloutDialog } from '@/features/actions/defs/RolloutDialog'
 import { ScaleDialog } from '@/features/actions/defs/ScaleDialog'
 import { RunCommandDialog } from '@/features/commands/RunCommandDialog'
 import { DebugDialog } from '@/features/debug/DebugDialog'
@@ -29,6 +30,7 @@ const DIALOG_VIEWS: { [T in DialogState['type']]: DialogView<T> } = {
   delete: { component: DeleteDialog },
   scale: { component: ScaleDialog },
   restart: { component: RestartDialog },
+  rollout: { component: RolloutDialog },
   exec: { component: ExecDialog },
   'logs-pod': { component: LogsPodDialog, top: true },
   'confirm-name': { component: ConfirmNameDialog },
