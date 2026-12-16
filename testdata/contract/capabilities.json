@@ -14,5 +14,6 @@
   "apps/ReplicaSet": ["LOGS", "PORT_FORWARD", "SCALE"],
   "batch/Job": ["LOGS"],
   "batch/CronJob": ["LOGS", "CRONJOB"],
-  "networking.k8s.io/Ingress": ["OPEN_URL"]
+  "networking.k8s.io/Ingress": ["OPEN_URL"],
+  "gateway.networking.k8s.io/HTTPRoute": ["OPEN_URL"]
 }

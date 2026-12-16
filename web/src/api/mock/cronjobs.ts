@@ -58,7 +58,7 @@ function runJob(w: World, cj: Obj): Obj {
   return job;
 }
 
-export function cronJobService(deps: CronJobDeps): Partial<ServiceImpl<typeof CronJobService>> {
+export function cronJobService(deps: CronJobDeps): ServiceImpl<typeof CronJobService> {
   return {
     async trigger(req, ctx) {
       await latency(ctx.signal);

@@ -9,7 +9,7 @@ export interface URLDeps {
   world(context: string): World;
 }
 
-export function urlService(deps: URLDeps): Partial<ServiceImpl<typeof URLService>> {
+export function urlService(deps: URLDeps): ServiceImpl<typeof URLService> {
   return {
     async listURLs(req, ctx) {
       await latency(ctx.signal);

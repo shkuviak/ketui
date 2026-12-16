@@ -210,6 +210,16 @@ export function sameSel(a: SelRef | undefined, b: SelRef | undefined): boolean {
   return a.context === b.context && (a.uid && b.uid ? a.uid === b.uid : a.name === b.name && a.namespace === b.namespace && sameKind(a.kind, b.kind))
 }
 
+/**
+ * What starts over when a Tab's Contexts change: everything that names resources of the old
+ * Contexts (selections, the back history, the dock, Linked Pane overrides, a Layout edit). The
+ * view itself stays on purpose: the kind, filters, sort and Layout, so the same view can be read
+ * on another cluster.
+ */
+function contextReset(): Pick<Tab, 'history' | 'selection' | 'overrides' | 'edit' | 'dock'> {
+  return { history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false } }
+}
+
 function patch(id: string, fn: (t: Tab) => Partial<Tab> | null) {
   useTabs.setState((s) => {
     let changed = false
@@ -279,17 +289,14 @@ export const tabActions = {
   },
   /** Points the Tab at one Context (a fleet Tab stops being one). */
   setContext(id: string, context: string, namespaces: string[]) {
-    patch(id, () => ({ context, fleet: undefined, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false } }))
+    patch(id, () => ({ context, fleet: undefined, namespaces, ...contextReset() }))
   },
-  /**
-   * Sets a Tab's Contexts (US-3.5): two or more make it a fleet Tab, the first being `context`.
-   * Like switching Context, selections, history, overrides and the dock start over.
-   */
+  /** Sets a Tab's Contexts (US-3.5): two or more make it a fleet Tab, the first being `context`. */
   setContexts(id: string, contexts: string[], namespaces: string[]) {
     const fleet = fleetOf(contexts)
     const context = fleet?.[0] ?? contexts[0]
     if (!context) return
-    patch(id, () => ({ context, fleet, namespaces, history: [], selection: {}, overrides: {}, edit: null, dock: { panes: [], active: null, size: 0.45, maximized: false, minimized: false } }))
+    patch(id, () => ({ context, fleet, namespaces, ...contextReset() }))
   },
   /** Changes the Namespace Scope: a step of the back history of its own (Esc restores the previous scope). */
   setNamespaces(id: string, namespaces: string[]) {
@@ -338,7 +345,15 @@ export const tabActions = {
     patch(id, (t) => {
       const cur = t.selection[pane]
       // Exact comparison: a selection by name gets its uid filled in once the row is found.
-      if (cur?.context === sel?.context && cur?.uid === sel?.uid && cur?.name === sel?.name && cur?.namespace === sel?.namespace && cur?.container === sel?.container) return null
+      if (
+        cur?.context === sel?.context &&
+        cur?.uid === sel?.uid &&
+        cur?.name === sel?.name &&
+        cur?.namespace === sel?.namespace &&
+        cur?.container === sel?.container &&
+        (cur === sel || (!!cur && !!sel && sameKind(cur.kind, sel.kind)))
+      )
+        return null
       return { selection: { ...t.selection, [pane]: sel } }
     })
   },

@@ -33,7 +33,7 @@ function setUnschedulable(w: World, node: Obj, on: boolean): boolean {
 type Event = MessageInitShape<typeof RunCommandEventSchema>;
 const line = (text: string, stderr = false): Event => ({ event: { case: "output", value: create(CommandOutputSchema, { text: `${text}\n`, stderr }) } });
 
-export function nodeService(deps: NodeDeps): Partial<ServiceImpl<typeof NodeService>> {
+export function nodeService(deps: NodeDeps): ServiceImpl<typeof NodeService> {
   return {
     async cordon(req, ctx) {
       await latency(ctx.signal);

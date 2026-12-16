@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
-import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
+import { errorMessage } from '@/api/errors'
+import { reconnecting, StreamCache } from '@/lib/sharedStream'
 import type { FeedStatus } from '@/store/feedReducer'
 
 export interface PortForwardsState {
@@ -22,8 +23,6 @@ class PortForwardsFeed {
   state: PortForwardsState = INITIAL
   private listeners = new Set<() => void>()
   private abort: AbortController | null = null
-  private users = 0
-  private timer?: ReturnType<typeof setTimeout>
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -37,52 +36,37 @@ class PortForwardsFeed {
     for (const l of this.listeners) l()
   }
 
-  acquire(lingerMs = 20_000): () => void {
-    this.users++
-    clearTimeout(this.timer)
-    if (!this.abort) {
-      this.abort = new AbortController()
-      void this.run(this.abort.signal)
-    }
-    let released = false
-    return () => {
-      if (released) return
-      released = true
-      if (--this.users > 0) return
-      this.timer = setTimeout(() => {
-        if (this.users > 0) return
-        this.abort?.abort()
-        this.abort = null
-        this.state = INITIAL
-      }, lingerMs)
-    }
-  }
-
-  private async run(signal: AbortSignal) {
-    let attempt = 0
-    while (!signal.aborted) {
-      try {
+  start() {
+    if (this.abort) return
+    this.abort = new AbortController()
+    const signal = this.abort.signal
+    void reconnecting(signal, {
+      read: async (signal, connected) => {
         if (this.state.synced) this.set({ status: 'reconnecting' })
         for await (const res of api().portForwards.watchPortForwards({ context: '' }, { signal })) {
           this.set({ list: res.portForwards, status: 'synced', message: '', synced: true })
-          attempt = 0
+          connected()
         }
-        if (signal.aborted) return
-        this.set({ status: 'reconnecting' })
-      } catch (e) {
-        if (signal.aborted || isAbort(e)) return
-        this.set({ status: 'reconnecting', message: errorMessage(e) })
-      }
-      await sleep(backoffDelay(attempt++), signal)
-    }
+      },
+      onEnd: () => this.set({ status: 'reconnecting' }),
+      onError: (e) => this.set({ status: 'reconnecting', message: errorMessage(e) }),
+    })
+  }
+
+  stop() {
+    this.abort?.abort()
+    this.abort = null
+    this.state = INITIAL
   }
 }
 
+/** One stream for every Context: a cache of one. */
+const cache = new StreamCache<PortForwardsFeed>()
 const feed = new PortForwardsFeed()
 
 /** Every port-forward of the Backend, live. */
 export function usePortForwards(): PortForwardsState {
-  useEffect(() => feed.acquire(), [])
+  useEffect(() => cache.acquire('', () => feed).release, [])
   return useSyncExternalStore(feed.subscribe, feed.get)
 }
 

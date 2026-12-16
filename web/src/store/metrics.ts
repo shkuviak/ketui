@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Code } from '@connectrpc/connect'
 import { api } from '@/api/client'
-import { backoffDelay, errorCode, isAbort, sleep } from '@/api/errors'
+import { errorCode } from '@/api/errors'
+import { reconnecting, StreamCache } from '@/lib/sharedStream'
 import { tsToMs } from '@/lib/time'
+import type { MetricSample } from '@/gen/ketui/v1/types_pb'
 
 const MAX_POINTS = 64 // ~16 minutes at 15s
 
@@ -20,9 +22,7 @@ class MetricsFeed {
   series = new Map<string, Series>()
   version = 0
   private listeners = new Set<() => void>()
-  private abort = new AbortController()
-  refs = 0
-  timer?: ReturnType<typeof setTimeout>
+  private abort: AbortController | null = null
   private readonly context: string
   private readonly namespaces: string[]
   private readonly nodes: boolean
@@ -31,7 +31,6 @@ class MetricsFeed {
     this.context = context
     this.namespaces = namespaces
     this.nodes = nodes
-    void this.run()
   }
 
   subscribe = (fn: () => void) => {
@@ -45,51 +44,58 @@ class MetricsFeed {
     for (const l of this.listeners) l()
   }
 
-  stop() {
-    this.abort.abort()
+  start() {
+    if (this.abort) return
+    this.abort = new AbortController()
+    void this.run(this.abort.signal)
   }
 
-  private async run() {
-    const signal = this.abort.signal
-    let attempt = 0
-    while (!signal.aborted) {
-      try {
+  stop() {
+    this.abort?.abort()
+    this.abort = null
+  }
+
+  private run(signal: AbortSignal) {
+    return reconnecting(signal, {
+      read: async (signal, connected) => {
         for await (const batch of api().metrics.watchMetrics({ context: this.context, namespaces: this.namespaces, nodes: this.nodes }, { signal })) {
-          attempt = 0
-          for (const s of batch.samples) {
-            const key = metricsKey(s.ref?.namespace ?? '', s.ref?.name ?? '')
-            let ser = this.series.get(key)
-            if (!ser) {
-              ser = { t: [], cpu: [], mem: [] }
-              this.series.set(key, ser)
-            }
-            const t = tsToMs(s.time)
-            if (ser.t.length && t <= ser.t[ser.t.length - 1]) continue
-            ser.t.push(t)
-            ser.cpu.push(Number(s.usage?.cpuMillis ?? 0n))
-            ser.mem.push(Number(s.usage?.memoryBytes ?? 0n))
-            if (ser.t.length > MAX_POINTS) {
-              ser.t.shift()
-              ser.cpu.shift()
-              ser.mem.shift()
-            }
-          }
+          connected()
+          this.add(batch.samples)
           this.status = 'available'
           this.emit()
         }
-      } catch (e) {
-        if (signal.aborted || isAbort(e)) return
+      },
+      onError: (e) => {
         // No metrics-server: hide the columns quietly (US-11.2) and retry rarely.
-        if (errorCode(e) === Code.Unavailable || errorCode(e) === Code.Unimplemented || errorCode(e) === Code.PermissionDenied) {
-          if (this.status !== 'unavailable') {
-            this.status = 'unavailable'
-            this.emit()
-          }
-          await sleep(60_000, signal)
-          continue
+        const code = errorCode(e)
+        if (code !== Code.Unavailable && code !== Code.Unimplemented && code !== Code.PermissionDenied) return
+        if (this.status !== 'unavailable') {
+          this.status = 'unavailable'
+          this.emit()
         }
+        return 60_000
+      },
+    })
+  }
+
+  private add(samples: MetricSample[]) {
+    for (const s of samples) {
+      const key = metricsKey(s.ref?.namespace ?? '', s.ref?.name ?? '')
+      let ser = this.series.get(key)
+      if (!ser) {
+        ser = { t: [], cpu: [], mem: [] }
+        this.series.set(key, ser)
       }
-      await sleep(backoffDelay(attempt++), signal)
+      const t = tsToMs(s.time)
+      if (ser.t.length && t <= ser.t[ser.t.length - 1]) continue
+      ser.t.push(t)
+      ser.cpu.push(Number(s.usage?.cpuMillis ?? 0n))
+      ser.mem.push(Number(s.usage?.memoryBytes ?? 0n))
+      if (ser.t.length > MAX_POINTS) {
+        ser.t.shift()
+        ser.cpu.shift()
+        ser.mem.shift()
+      }
     }
   }
 }
@@ -98,32 +104,12 @@ function metricsKey(namespace: string, name: string) {
   return namespace ? `${namespace}/${name}` : name
 }
 
-const feeds = new Map<string, MetricsFeed>()
+const feeds = new StreamCache<MetricsFeed>(30_000)
 
 function acquire(context: string, namespaces: string[], nodes: boolean) {
   const key = JSON.stringify([context, [...namespaces].sort(), nodes])
-  let f = feeds.get(key)
-  if (!f) {
-    f = new MetricsFeed(context, namespaces, nodes)
-    feeds.set(key, f)
-  }
-  if (f.timer) clearTimeout(f.timer)
-  f.refs++
-  const feed = f
-  return {
-    feed,
-    release() {
-      feed.refs--
-      if (feed.refs <= 0) {
-        feed.timer = setTimeout(() => {
-          if (feed.refs <= 0) {
-            feed.stop()
-            feeds.delete(key)
-          }
-        }, 30_000)
-      }
-    },
-  }
+  const h = feeds.acquire(key, () => new MetricsFeed(context, namespaces, nodes))
+  return { feed: h.stream, release: h.release }
 }
 
 /**

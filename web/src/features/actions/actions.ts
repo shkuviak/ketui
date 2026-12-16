@@ -27,7 +27,7 @@ export type { ActionDef, ActionId } from './types'
 /**
  * Per-kind actions (user-specs §7), in menu order. Each lives in its own module (`defs/`). Key `s`
  * is Shell on pods and Scale on scalable kinds, `u` cordon on Nodes and suspend on CronJobs: no
- * kind has both.
+ * kind has both (keys.test.ts checks every kind of the capability contract).
  */
 export const ACTIONS: ActionDef[] = [
   yaml,

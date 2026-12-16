@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useTabScope } from '@/store/useScope'
 import { create } from '@bufbuild/protobuf'
+import { toast } from 'sonner'
 import { KeyRound, PlugZap, WifiOff } from 'lucide-react'
 import { ConnectionState, WatchRequestSchema } from '@/gen/ketui/v1/services_pb'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
@@ -30,8 +31,17 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   // Columns and the Layout come from the home Context's kinds.
   const kinds = useCluster((s) => s.kinds[scope.home])
   const layouts = useCluster((s) => s.layouts)
-  const ctx = useCluster((s) => s.contexts.find((c) => c.name === scope.home))
   const contextsLoaded = useCluster((s) => s.contextsLoaded)
+  // Members removed from the kubeconfig. A fleet Tab carries on with the others; only a Tab whose
+  // every Context is gone has nothing left to show.
+  const goneKey = useCluster((s) => (s.contextsLoaded ? scope.contexts.filter((c) => !s.contexts.some((k) => k.name === c)).join('\n') : ''))
+  const gone = useMemo(() => (goneKey ? goneKey.split('\n') : []), [goneKey])
+  const allGone = gone.length === scope.contexts.length
+  useEffect(() => {
+    if (!gone.length || allGone) return
+    tabActions.setContexts(tab.id, scope.contexts.filter((c) => !gone.includes(c)), tab.namespaces)
+    toast.warning(`Removed ${gone.join(', ')} from this fleet`, { description: 'No longer in your kubeconfig.' })
+  }, [gone, allGone, scope, tab.id, tab.namespaces])
   const info = useTabContexts(tab)
 
   // Every member of a fleet: rows' actions follow their own Context's kinds.
@@ -115,14 +125,14 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   })
 
   // ---------- context-level problems ----------
-  if (contextsLoaded && !ctx) {
+  if (contextsLoaded && allGone) {
     return (
       <div className="flex h-full items-center justify-center">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-3 flex size-9 items-center justify-center rounded-full bg-error/10 text-error">
             <PlugZap className="size-4" />
           </div>
-          <div className="text-sm font-semibold">Context “{scope.home}” no longer exists</div>
+          <div className="text-sm font-semibold">{scope.fleet ? `None of ${scope.contexts.join(', ')} exist any more` : `Context “${scope.home}” no longer exists`}</div>
           <div className="mt-1 text-xs text-fg-muted">It was removed from your kubeconfig. Pick another Context for this Tab.</div>
           <Button className="mt-4" variant="accent" onClick={() => ui.open({ type: 'context', mode: 'switch' })}>
             Choose another Context

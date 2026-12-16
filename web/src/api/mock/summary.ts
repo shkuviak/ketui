@@ -113,10 +113,10 @@ function build(w: World, o: Obj): Summary {
         health === Health.PROGRESSING ? (o.wl!.rolling ? `rolling out ${st.updated}/${st.desired}` : `${st.ready}/${st.desired} ready`)
         : st.desired === 0 ? "scaled to 0"
         : `${st.ready}/${st.desired} ready`;
-      if (o.kind === "Deployment") Object.assign(fields, { ready: `${st.ready}/${st.desired}`, upToDate: String(st.updated), available: String(st.available) });
+      if (o.kind === "Deployment") Object.assign(fields, { ready: `${st.ready}/${st.desired}`, updated: String(st.updated), available: String(st.available) });
       else if (o.kind === "StatefulSet") fields.ready = `${st.ready}/${st.desired}`;
       else if (o.kind === "ReplicaSet") Object.assign(fields, { desired: String(st.desired), current: String(st.current), ready: String(st.ready) });
-      else Object.assign(fields, { desired: String(st.desired), current: String(st.current), ready: String(st.ready), upToDate: String(st.updated), available: String(st.available) });
+      else Object.assign(fields, { desired: String(st.desired), current: String(st.current), ready: String(st.ready), updated: String(st.updated), available: String(st.available) });
       detail = {
         case: "workload",
         value: {
@@ -153,7 +153,7 @@ function build(w: World, o: Obj): Summary {
       const st = w.workloadStatus(o);
       health = Health.OK;
       status = o.job?.suspend ? "Suspended" : st.active ? `${st.active} active` : "Scheduled";
-      Object.assign(fields, { schedule: o.job!.schedule ?? "", suspend: String(!!o.job!.suspend), active: String(st.active), lastSchedule: o.job!.lastSchedule ? rfc3339(o.job!.lastSchedule) : "" });
+      Object.assign(fields, { schedule: o.job!.schedule ?? "", suspend: String(!!o.job!.suspend), active: String(st.active), last_schedule: o.job!.lastSchedule ? rfc3339(o.job!.lastSchedule) : "" });
       detail = { case: "workload", value: { $typeName: "ketui.v1.WorkloadDetail", desired: 1, ready: 0, updated: 0, available: 0, selector: o.wl?.selector ?? {}, scalable: false, restartable: false } };
       break;
     }
@@ -161,7 +161,7 @@ function build(w: World, o: Obj): Summary {
       const s = o.svc!;
       health = Health.OK;
       status = s.type;
-      Object.assign(fields, { type: s.type, clusterIP: s.clusterIp, externalIP: s.externalIp || "<none>", ports: s.ports.join(",") });
+      Object.assign(fields, { type: s.type, cluster_ip: s.clusterIp, external_ip: s.externalIp || "<none>", ports: s.ports.join(",") });
       detail = { case: "service", value: { $typeName: "ketui.v1.ServiceDetail", type: s.type, clusterIp: s.clusterIp, selector: s.selector, ports: s.ports } };
       break;
     }
@@ -169,7 +169,7 @@ function build(w: World, o: Obj): Summary {
       const n = o.node!;
       health = !n.ready ? Health.ERROR : n.pressure ? Health.WARNING : Health.OK;
       status = !n.ready ? "NotReady" : n.unschedulable ? "Ready,SchedulingDisabled" : n.pressure ? `Ready,${n.pressure}` : "Ready";
-      Object.assign(fields, { status, roles: n.roles.join(",") || "<none>", version: n.kubelet, internalIP: n.ip });
+      Object.assign(fields, { status, roles: n.roles.join(",") || "<none>", version: n.kubelet, internal_ip: n.ip });
       detail = {
         case: "node",
         value: {
@@ -203,21 +203,21 @@ function build(w: World, o: Obj): Summary {
       const c = o.pvc!;
       status = c.phase;
       health = c.phase === "Bound" ? Health.OK : c.phase === "Pending" ? Health.PROGRESSING : Health.ERROR;
-      Object.assign(fields, { status, volume: c.volume, capacity: c.phase === "Bound" ? c.capacity : "", accessModes: c.accessModes, storageClass: c.storageClass });
+      Object.assign(fields, { status, volume: c.volume, capacity: c.phase === "Bound" ? c.capacity : "", access_modes: c.accessModes, storage_class: c.storageClass });
       break;
     }
     case "PersistentVolume": {
       const v = o.pv!;
       status = v.phase;
       health = v.phase === "Bound" || v.phase === "Available" ? Health.OK : v.phase === "Failed" ? Health.ERROR : Health.WARNING;
-      Object.assign(fields, { capacity: v.capacity, accessModes: v.accessModes, reclaimPolicy: v.reclaim, status, claim: `${v.claimNs}/${v.claimName}`, storageClass: v.storageClass });
+      Object.assign(fields, { capacity: v.capacity, access_modes: v.accessModes, reclaim_policy: v.reclaim, status, claim: `${v.claimNs}/${v.claimName}`, storage_class: v.storageClass });
       break;
     }
     case "Event": {
       const e = o.ev!;
       health = e.type === "Warning" ? Health.WARNING : Health.OK;
       status = e.reason;
-      Object.assign(fields, { lastSeen: rfc3339(e.lastSeen), type: e.type, reason: e.reason, object: `${e.involvedKind.toLowerCase()}/${e.involvedName}`, message: e.message, count: String(e.count) });
+      Object.assign(fields, { last_seen: rfc3339(e.lastSeen), type: e.type, reason: e.reason, object: `${e.involvedKind.toLowerCase()}/${e.involvedName}`, message: e.message, count: String(e.count) });
       const inv = w.get(e.involvedUid);
       detail = {
         case: "event",

@@ -237,7 +237,7 @@ function setReconciled(w: World, o: Obj) {
   w.touch(o);
 }
 
-export function commandService(deps: CommandDeps): Partial<ServiceImpl<typeof CommandService>> {
+export function commandService(deps: CommandDeps): ServiceImpl<typeof CommandService> {
   return {
     async *watchCommands(_req, ctx): AsyncGenerator<MessageInitShape<typeof WatchCommandsResponseSchema>> {
       await latency(ctx.signal);

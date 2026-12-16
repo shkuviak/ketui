@@ -268,7 +268,9 @@ export function createMuxFetch(opts: MuxFetchOptions = {}): Fetch {
     if (signal?.aborted) throw abortReason(signal)
 
     const s = await connect()
-    if (!s) return fallback(input, init)
+    // Closed while this request awaited it: a stream registered now would never settle (close()
+    // already failed the open ones), so take the plain fetch.
+    if (!s || s.closed) return fallback(input, init)
     if (signal?.aborted) throw abortReason(signal)
 
     const headers: Record<string, string[]> = {}

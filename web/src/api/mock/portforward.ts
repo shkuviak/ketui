@@ -228,7 +228,7 @@ function traffic(s: Session) {
   });
 }
 
-export function portForwardService(deps: PortForwardDeps): Partial<ServiceImpl<typeof PortForwardService>> {
+export function portForwardService(deps: PortForwardDeps): ServiceImpl<typeof PortForwardService> {
   return {
     async checkPortForward(req, ctx) {
       await latency(ctx.signal);

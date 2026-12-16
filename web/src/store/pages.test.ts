@@ -94,4 +94,12 @@ describe('scope labels', () => {
     expect(scopeLabel([])).toBe('all namespaces')
     expect(scopeLabel(['a', 'b'])).toBe('a, b')
   })
+
+  it('selecting by name: a resource of another kind with the same name is a new selection', () => {
+    const id = tab().id
+    const byName = (kind = POD): SelRef => ({ context: 'staging', uid: '', name: 'api', namespace: 'payments', kind })
+    tabActions.select(id, 'primary', byName(DEPLOYMENT))
+    tabActions.select(id, 'primary', byName(POD))
+    expect(tab().selection.primary?.kind).toEqual(POD)
+  })
 })

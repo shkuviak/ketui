@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { setTransport } from '@/api/client'
 import { createMockTransport } from '@/api/mock'
 import { tabActions, useTabs } from '@/store/tabs'
+import { useCluster } from '@/store/cluster'
 import { ui, useUi } from '@/store/ui'
 import { setTabContexts } from '@/features/tabs/tabCommands'
 import App from '@/app/App'
@@ -124,6 +125,17 @@ describe('fleet Tabs (US-3.5)', () => {
     await screen.findByText(new RegExp(`flux trace ${name} .*--context staging`), {}, { timeout: 5000 })
     await screen.findByText(new RegExp(`flux trace ${name} .*--context prod-eu`), {}, { timeout: 5000 })
     expect(useUi.getState().dialog).toBeNull()
+  }, 20_000)
+
+  it('a member removed from the kubeconfig leaves the fleet; the others stay', async () => {
+    await openFleet(['staging', 'prod-eu'])
+    const before = useCluster.getState().contexts
+    act(() => useCluster.setState({ contexts: before.filter((c) => c.name !== 'staging') }))
+    await waitFor(() => expect(tab().fleet).toBeUndefined())
+    expect(tab().context).toBe('prod-eu')
+    expect(screen.queryByText(/no longer exists/)).toBeNull()
+    act(() => useCluster.setState({ contexts: before }))
+    act(() => setTabContexts(tab().id, ['staging', 'prod-eu']))
   }, 20_000)
 
   it('the Context picker marks several Contexts with Space; Enter opens them as one fleet Tab', async () => {

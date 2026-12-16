@@ -17,7 +17,7 @@ export interface TabScope {
   label: string
   /** The members, for a tooltip; undefined for one Context. */
   title: string | undefined
-  /** Identity of the set of Contexts (`a+b`): two scopes with the same key show the same clusters. */
+  /** Identity of the list of Contexts (names joined by newlines, which no name contains): two scopes with the same key show the same clusters. */
   key: string
 }
 
@@ -31,7 +31,7 @@ export function scopeOf(t: Pick<Tab, 'context' | 'fleet'>): TabScope {
     fleet,
     label: fleet ? `${contexts[0]} +${contexts.length - 1}` : contexts[0],
     title: fleet ? `Fleet: ${contexts.join(', ')}` : undefined,
-    key: contexts.join('+'),
+    key: contexts.join('\n'),
   }
 }
 

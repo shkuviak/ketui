@@ -2,6 +2,7 @@ package kube
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"slices"
 	"strings"
@@ -106,6 +107,42 @@ func TestContractCapabilities(t *testing.T) {
 		slices.Sort(w)
 		if !slices.Equal(got, w) {
 			t.Errorf("%s: got %v, want %v", kind, got, w)
+		}
+	}
+}
+
+var updateContract = flag.Bool("update-contract", false, "rewrite testdata/contract/columns.json from typedColumns")
+
+// TestContractColumns: the Column keys of each typed kind, in order. They are what Layouts,
+// column filters (`restarts:>3`) and sorts name, so the mock must use the same ones.
+func TestContractColumns(t *testing.T) {
+	got := map[string][]string{}
+	for gk, cols := range typedColumns {
+		var keys []string
+		for _, c := range cols {
+			keys = append(keys, c.GetKey())
+		}
+		got[gk.Group+"/"+gk.Kind] = keys
+	}
+	if *updateContract {
+		b, err := json.MarshalIndent(got, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("../../testdata/contract/columns.json", append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var want map[string][]string
+	readContract(t, "columns.json", &want)
+	for kind, keys := range got {
+		if !slices.Equal(keys, want[kind]) {
+			t.Errorf("%s: got %v, want %v", kind, keys, want[kind])
+		}
+	}
+	for kind := range want {
+		if _, ok := got[kind]; !ok {
+			t.Errorf("%s: in columns.json but not a typed kind", kind)
 		}
 	}
 }

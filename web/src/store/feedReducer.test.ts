@@ -90,4 +90,15 @@ describe('feedReduce', () => {
     feedReduce(st, ev(WatchEvent_Type.SYNCED))
     expect(names(st)).toEqual(['b'])
   })
+
+  it('a retry after a lasting error keeps the error until the stream answers', () => {
+    const st = initialFeedState()
+    feedReduce(st, { type: 'stream-start' })
+    feedReduce(st, { type: 'error', status: 'forbidden', message: 'no' })
+    feedReduce(st, { type: 'stream-start' })
+    expect(st.status).toBe('forbidden')
+    feedReduce(st, ev(WatchEvent_Type.ADDED, s('a')))
+    feedReduce(st, ev(WatchEvent_Type.SYNCED))
+    expect(st.status).toBe('synced')
+  })
 })

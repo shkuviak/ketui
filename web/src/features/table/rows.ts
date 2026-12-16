@@ -116,7 +116,7 @@ export function computeRows(
 /** Default sort per kind: events newest first, everything else by name. */
 export function defaultSort(kind: string, columns: Column[]): SortSpec {
   if (kind === 'Event') {
-    const ls = columns.find((c) => c.key === 'lastSeen' || c.key === 'last_seen' || c.key === 'lastseen')
+    const ls = columns.find((c) => c.key === 'last_seen')
     if (ls) return { id: `f:${ls.key}`, desc: false }
     return { id: 'created', desc: true }
   }

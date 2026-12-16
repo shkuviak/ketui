@@ -49,16 +49,30 @@ function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return np
 }
 
+/** Failed kind loads by Context: a later (unforced) load waits out a growing backoff. */
+const KIND_RETRIES = 6
+const kindFailures = new Map<string, { attempts: number; retryAt: number }>()
+
 export function loadKinds(context: string, force = false): Promise<Kind[]> {
   const have = useCluster.getState().kinds[context]
   if (have && !force) return Promise.resolve(have)
+  const failed = kindFailures.get(context)
+  if (failed && !force && Date.now() < failed.retryAt) return Promise.resolve([])
   return once(`kinds:${context}`, async () => {
     try {
       const res = await api().resources.listKinds({ context })
+      kindFailures.delete(context)
       useCluster.setState((s) => ({ kinds: { ...s.kinds, [context]: res.kinds }, kindsError: { ...s.kindsError, [context]: '' } }))
       return res.kinds
     } catch (e) {
-      useCluster.setState((s) => ({ kindsError: { ...s.kindsError, [context]: errorMessage(e) } }))
+      const attempts = (kindFailures.get(context)?.attempts ?? 0) + 1
+      const delay = backoffDelay(attempts)
+      kindFailures.set(context, { attempts, retryAt: Date.now() + delay })
+      // Retry by itself for a while (a flaky discovery); after that, a reconnect reloads every Context's kinds.
+      if (attempts < KIND_RETRIES) setTimeout(() => void loadKinds(context), delay)
+      const msg = errorMessage(e)
+      // The same error again: no new state, so subscribers don't re-render (and retry) for nothing.
+      if (useCluster.getState().kindsError[context] !== msg) useCluster.setState((s) => ({ kindsError: { ...s.kindsError, [context]: msg } }))
       return []
     }
   })

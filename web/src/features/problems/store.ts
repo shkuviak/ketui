@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Code } from '@connectrpc/connect'
 import { Health, type Problem, type Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
-import { backoffDelay, errorCode, errorMessage, isAbort, sleep } from '@/api/errors'
+import { reconnecting, StreamCache, streamErrorStatus } from '@/lib/sharedStream'
 import type { FeedStatus } from '@/store/feedReducer'
 import { resourceKey } from '@/lib/k8s'
 import type { SelRef } from '@/store/tabs'
@@ -56,70 +55,31 @@ export class ProblemsFeed {
     this.abort = null
   }
 
-  private async run(signal: AbortSignal) {
-    let attempt = 0
-    while (!signal.aborted) {
-      try {
+  private run(signal: AbortSignal) {
+    return reconnecting(signal, {
+      read: async (signal, connected) => {
         if (this.state.synced) this.set({ status: 'reconnecting' })
         for await (const res of api().resources.watchProblems({ context: this.context, namespaces: this.namespaces }, { signal })) {
           this.set({ problems: res.problems, status: 'synced', message: '', synced: true })
-          attempt = 0
+          connected()
         }
-        if (signal.aborted) return
-        this.set({ status: 'reconnecting' })
-      } catch (e) {
-        if (signal.aborted || isAbort(e)) return
-        const code = errorCode(e)
-        if (code === Code.PermissionDenied) this.set({ status: 'forbidden', message: errorMessage(e) })
-        else if (code === Code.Unauthenticated) this.set({ status: 'auth', message: errorMessage(e) })
-        else if (code === Code.NotFound) this.set({ status: 'notfound', message: errorMessage(e) })
-        else this.set({ status: 'reconnecting', message: errorMessage(e) })
-      }
-      await sleep(backoffDelay(attempt++), signal)
-    }
+      },
+      onEnd: () => this.set({ status: 'reconnecting' }),
+      onError: (e) => this.set(streamErrorStatus(e)),
+    })
   }
 }
 
-interface Entry {
-  feed: ProblemsFeed
-  refs: number
-  timer?: ReturnType<typeof setTimeout>
-}
-
-const cache = new Map<string, Entry>()
+const cache = new StreamCache<ProblemsFeed>()
 
 export function problemsKey(context: string, namespaces: string[]): string {
   return JSON.stringify([context, [...namespaces].sort()])
 }
 
-function acquire(context: string, namespaces: string[], lingerMs = 20_000) {
+function acquire(context: string, namespaces: string[]) {
   const key = problemsKey(context, namespaces)
-  let e = cache.get(key)
-  if (!e) {
-    e = { feed: new ProblemsFeed(key, context, namespaces), refs: 0 }
-    cache.set(key, e)
-    e.feed.start()
-  }
-  if (e.timer) {
-    clearTimeout(e.timer)
-    e.timer = undefined
-  }
-  e.refs++
-  const entry = e
-  let released = false
-  return {
-    feed: entry.feed,
-    release: () => {
-      if (released) return
-      released = true
-      if (--entry.refs > 0) return
-      entry.timer = setTimeout(() => {
-        if (entry.refs > 0) return
-        entry.feed.stop()
-        cache.delete(key)
-      }, lingerMs)
-    },
-  }
+  const h = cache.acquire(key, () => new ProblemsFeed(key, context, namespaces))
+  return { feed: h.stream, release: h.release }
 }
 
 const noopSubscribe = () => () => {}
@@ -148,8 +108,8 @@ export function useProblems(context: string | null, namespaces: string[]): Probl
 export function findProblemSummary(sel: SelRef | undefined): Summary | undefined {
   const key = resourceKey(sel)
   if (!key) return undefined
-  for (const e of cache.values()) {
-    const p = e.feed.state.problems.find((x) => resourceKey(x.summary?.ref) === key)
+  for (const f of cache.streams()) {
+    const p = f.state.problems.find((x) => resourceKey(x.summary?.ref) === key)
     if (p?.summary) return p.summary
   }
   return undefined

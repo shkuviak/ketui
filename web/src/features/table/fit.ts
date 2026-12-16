@@ -131,9 +131,7 @@ export function specForColumn(c: Column, kind?: string): Omit<ColSpec, 'id'> {
     case 'images':
       return base(140, 340, 1)
     case 'ip':
-    case 'clusterIP':
     case 'cluster_ip':
-    case 'internalIP':
     case 'internal_ip':
       return base(96, 120, 0.3)
     case 'ready':

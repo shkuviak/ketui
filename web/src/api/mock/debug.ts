@@ -27,7 +27,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export function debugService(deps: DebugDeps): Partial<ServiceImpl<typeof DebugService>> {
+export function debugService(deps: DebugDeps): ServiceImpl<typeof DebugService> {
   return {
     async debug(req, ctx) {
       await latency(ctx.signal);

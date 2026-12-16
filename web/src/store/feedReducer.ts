@@ -43,6 +43,8 @@ export function initialFeedState(): FeedState {
  * (Maps are updated in place) and returns it with `version` bumped; callers
  * treat `version` as the change signal.
  */
+const LASTING: ReadonlySet<FeedStatus> = new Set(['forbidden', 'auth', 'notfound'])
+
 export function feedReduce(state: FeedState, action: FeedAction): FeedState {
   switch (action.type) {
     case 'stream-start': {
@@ -52,7 +54,10 @@ export function feedReduce(state: FeedState, action: FeedAction): FeedState {
         state.status = 'reconnecting'
       } else {
         state.next = null
-        state.status = 'syncing'
+        // A retry after a lasting error (no permission, kind not found, expired credentials) keeps
+        // that status until the stream proves otherwise: flipping to "syncing" every retry made the
+        // Pane, and a fleet view's `synced`, flicker.
+        if (!LASTING.has(state.status)) state.status = 'syncing'
       }
       break
     }

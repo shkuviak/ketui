@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { Code } from '@connectrpc/connect'
 import type { WatchRequest } from '@/gen/ketui/v1/services_pb'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
-import { backoffDelay, errorCode, errorMessage, isAbort, sleep } from '@/api/errors'
+import { reconnecting, StreamCache, streamErrorStatus } from '@/lib/sharedStream'
 import { resourceKey } from '@/lib/k8s'
 import type { SelRef } from './tabs'
 import { feedReduce, initialFeedState, type FeedAction, type FeedState, type FeedStatus } from './feedReducer'
@@ -83,90 +82,52 @@ export class WatchFeed {
     this.start()
   }
 
-  private async run(signal: AbortSignal) {
-    let attempt = 0
-    while (!signal.aborted) {
-      try {
+  private run(signal: AbortSignal) {
+    return reconnecting(signal, {
+      read: async (signal, connected) => {
         this.dispatch({ type: 'stream-start' })
         for await (const ev of api().resources.watch(this.request, { signal })) {
           this.dispatch({ type: 'event', event: ev, now: Date.now() })
-          attempt = 0
+          connected()
         }
-        if (signal.aborted) return
-        this.dispatch({ type: 'dropped' })
-      } catch (e) {
-        if (signal.aborted || isAbort(e)) return
-        const code = errorCode(e)
-        if (code === Code.PermissionDenied) this.dispatch({ type: 'error', status: 'forbidden', message: errorMessage(e) })
-        else if (code === Code.Unauthenticated) this.dispatch({ type: 'error', status: 'auth', message: errorMessage(e) })
-        else if (code === Code.NotFound) this.dispatch({ type: 'error', status: 'notfound', message: errorMessage(e) })
-        else this.dispatch({ type: 'dropped', message: errorMessage(e) })
-      }
-      await sleep(backoffDelay(attempt++), signal)
-    }
+      },
+      onEnd: () => this.dispatch({ type: 'dropped' }),
+      onError: (e) => {
+        const { status, message } = streamErrorStatus(e)
+        if (status === 'reconnecting') this.dispatch({ type: 'dropped', message })
+        else this.dispatch({ type: 'error', status, message })
+      },
+    })
   }
 }
 
 // ---------- ref-counted cache, so switching back is instant ----------
 
-interface Entry {
-  feed: WatchFeed
-  refs: number
-  timer?: ReturnType<typeof setTimeout>
-}
+const cache = new StreamCache<WatchFeed>()
 
-const cache = new Map<string, Entry>()
-
-export function acquireFeed(key: string, make: () => WatchRequest, lingerMs = 20_000): { feed: WatchFeed; release: () => void } {
-  let e = cache.get(key)
-  if (!e) {
-    e = { feed: new WatchFeed(key, make()), refs: 0 }
-    cache.set(key, e)
-    e.feed.start()
-  }
-  if (e.timer) {
-    clearTimeout(e.timer)
-    e.timer = undefined
-  }
-  e.refs++
-  const entry = e
-  let released = false
-  return {
-    feed: entry.feed,
-    release: () => {
-      if (released) return
-      released = true
-      entry.refs--
-      if (entry.refs <= 0) {
-        entry.timer = setTimeout(() => {
-          if (entry.refs <= 0) {
-            entry.feed.stop()
-            cache.delete(key)
-          }
-        }, lingerMs)
-      }
-    },
-  }
+export function acquireFeed(key: string, make: () => WatchRequest, lingerMs?: number): { feed: WatchFeed; release: () => void } {
+  const h = cache.acquire(key, () => new WatchFeed(key, make()), lingerMs)
+  return { feed: h.stream, release: h.release }
 }
 
 /** All live feeds (used by the Command Bar to search the Tab's cache). */
 export function liveFeeds(): WatchFeed[] {
-  return [...cache.values()].map((e) => e.feed)
+  return cache.streams()
 }
 
 /** Looks a resource up in every live feed (shared cache). */
 export function findSummaryInFeeds(sel: SelRef | undefined): Summary | undefined {
   const key = resourceKey(sel)
   if (!key) return undefined
-  for (const e of cache.values()) {
-    const s = e.feed.state.items.get(key)
+  for (const f of cache.streams()) {
+    const s = f.state.items.get(key)
     if (s) return s
   }
   return undefined
 }
 
 export function restartAllFeeds() {
-  for (const e of cache.values()) e.feed.restart()
+  for (const f of cache.streams()) f.restart()
 }
 
 export function feedKey(req: { context: string; namespaces: string[]; selector: unknown }): string {

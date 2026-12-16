@@ -10,7 +10,7 @@ describe('Tab scope', () => {
     const one = scopeOf({ context: 'staging' })
     expect(one).toMatchObject({ contexts: ['staging'], home: 'staging', fleet: false, label: 'staging', title: undefined, key: 'staging' })
     const fleet = scopeOf({ context: 'prod-eu', fleet: ['prod-eu', 'prod-us', 'prod-ap'] })
-    expect(fleet).toMatchObject({ home: 'prod-eu', fleet: true, label: 'prod-eu +2', title: 'Fleet: prod-eu, prod-us, prod-ap', key: 'prod-eu+prod-us+prod-ap' })
+    expect(fleet).toMatchObject({ home: 'prod-eu', fleet: true, label: 'prod-eu +2', title: 'Fleet: prod-eu, prod-us, prod-ap', key: 'prod-eu\nprod-us\nprod-ap' })
   })
 
   it('normalises fleet members: unique, non-empty, one Context is no fleet', () => {

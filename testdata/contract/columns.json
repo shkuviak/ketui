@@ -1,0 +1,104 @@
+{
+  "/ConfigMap": [
+    "data",
+    "age"
+  ],
+  "/Event": [
+    "last_seen",
+    "type",
+    "reason",
+    "object",
+    "message",
+    "count"
+  ],
+  "/Namespace": [
+    "status",
+    "age"
+  ],
+  "/Node": [
+    "status",
+    "roles",
+    "version",
+    "internal_ip",
+    "age"
+  ],
+  "/PersistentVolume": [
+    "capacity",
+    "access_modes",
+    "reclaim_policy",
+    "status",
+    "claim",
+    "storage_class",
+    "age"
+  ],
+  "/PersistentVolumeClaim": [
+    "status",
+    "volume",
+    "capacity",
+    "access_modes",
+    "storage_class",
+    "age"
+  ],
+  "/Pod": [
+    "ready",
+    "status",
+    "restarts",
+    "node",
+    "ip",
+    "age"
+  ],
+  "/Secret": [
+    "age"
+  ],
+  "/Service": [
+    "type",
+    "cluster_ip",
+    "external_ip",
+    "ports",
+    "age"
+  ],
+  "apps/DaemonSet": [
+    "desired",
+    "current",
+    "ready",
+    "updated",
+    "available",
+    "age"
+  ],
+  "apps/Deployment": [
+    "ready",
+    "updated",
+    "available",
+    "age"
+  ],
+  "apps/ReplicaSet": [
+    "desired",
+    "current",
+    "ready",
+    "age"
+  ],
+  "apps/StatefulSet": [
+    "ready",
+    "age"
+  ],
+  "batch/CronJob": [
+    "schedule",
+    "suspend",
+    "active",
+    "last_schedule",
+    "age"
+  ],
+  "batch/Job": [
+    "status",
+    "completions",
+    "duration",
+    "age"
+  ],
+  "networking.k8s.io/Ingress": [
+    "class",
+    "hosts",
+    "address",
+    "ports",
+    "age"
+  ]
+}

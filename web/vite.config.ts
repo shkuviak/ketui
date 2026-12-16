@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import type { Plugin, ProxyOptions } from 'vite'
+import { searchForWorkspaceRoot, type Plugin, type ProxyOptions } from 'vite'
 import type { ClientRequest } from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -78,6 +78,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // The mock reads the Backend's contract cases (testdata/contract), outside web/.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../testdata/contract'] },
     proxy: {
       '/ketui.v1.': { target: backend, changeOrigin: false, ...withToken },
       '/ws': { target: backend, ws: true, changeOrigin: false, ...withToken },

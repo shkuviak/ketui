@@ -33,6 +33,13 @@ describe('mock contract', () => {
   it('capabilities of each kind', () => {
     const want = read<Record<string, string[]>>('capabilities.json')
     const got = Object.fromEntries(listKinds().map((k) => [`${k.group}/${k.kind}`, k.capabilities.map((c) => Capability[c]).sort()]))
-    for (const [kind, caps] of Object.entries(want)) expect(got[kind], kind).toEqual([...caps].sort())
+    // Every kind the mock has: as listed, else none (a custom resource without a scale subresource).
+    for (const [kind, caps] of Object.entries(got)) expect(caps, kind).toEqual([...(want[kind] ?? [])].sort())
+  })
+
+  it('column keys of each typed kind', () => {
+    const want = read<Record<string, string[]>>('columns.json')
+    const got = Object.fromEntries(listKinds().filter((k) => want[`${k.group}/${k.kind}`]).map((k) => [`${k.group}/${k.kind}`, k.columns.map((c) => c.key)]))
+    expect(got).toEqual(Object.fromEntries(Object.keys(got).map((id) => [id, want[id]])))
   })
 })

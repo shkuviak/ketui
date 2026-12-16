@@ -1,4 +1,5 @@
 // Kind definitions (discovery) for the mock cluster.
+import contractCapabilities from "../../../../testdata/contract/capabilities.json";
 import { create } from "@bufbuild/protobuf";
 import {
   Capability,
@@ -38,7 +39,7 @@ const DEFS: KindDef[] = [
   },
   {
     group: "apps", version: "v1", kind: "Deployment", resource: "deployments", namespaced: true, shortNames: ["deploy"], core: true,
-    columns: [["ready", "Ready", S, 0], ["upToDate", "Up-to-date", N, 1], ["available", "Available", N, 1], AGE],
+    columns: [["ready", "Ready", S, 0], ["updated", "Up-to-date", N, 1], ["available", "Available", N, 1], AGE],
   },
   {
     group: "apps", version: "v1", kind: "ReplicaSet", resource: "replicasets", namespaced: true, shortNames: ["rs"], core: true,
@@ -50,7 +51,7 @@ const DEFS: KindDef[] = [
   },
   {
     group: "apps", version: "v1", kind: "DaemonSet", resource: "daemonsets", namespaced: true, shortNames: ["ds"], core: true,
-    columns: [["desired", "Desired", N, 0], ["current", "Current", N, 1], ["ready", "Ready", N, 0], ["upToDate", "Up-to-date", N, 2], ["available", "Available", N, 2], AGE],
+    columns: [["desired", "Desired", N, 0], ["current", "Current", N, 1], ["ready", "Ready", N, 0], ["updated", "Up-to-date", N, 2], ["available", "Available", N, 2], AGE],
   },
   {
     group: "batch", version: "v1", kind: "Job", resource: "jobs", namespaced: true, shortNames: [], core: true,
@@ -58,15 +59,15 @@ const DEFS: KindDef[] = [
   },
   {
     group: "batch", version: "v1", kind: "CronJob", resource: "cronjobs", namespaced: true, shortNames: ["cj"], core: true,
-    columns: [["schedule", "Schedule", S, 0], ["suspend", "Suspend", S, 1], ["active", "Active", N, 1], ["lastSchedule", "Last schedule", A, 0], AGE],
+    columns: [["schedule", "Schedule", S, 0], ["suspend", "Suspend", S, 1], ["active", "Active", N, 1], ["last_schedule", "Last schedule", A, 0], AGE],
   },
   {
     group: "", version: "v1", kind: "Service", resource: "services", namespaced: true, shortNames: ["svc"], core: true,
-    columns: [["type", "Type", S, 0], ["clusterIP", "Cluster IP", S, 1], ["externalIP", "External IP", S, 2], ["ports", "Ports", S, 0], AGE],
+    columns: [["type", "Type", S, 0], ["cluster_ip", "Cluster IP", S, 1], ["external_ip", "External IP", S, 2], ["ports", "Ports", S, 0], AGE],
   },
   {
     group: "", version: "v1", kind: "Node", resource: "nodes", namespaced: false, shortNames: ["no"], core: true,
-    columns: [["status", "Status", S, 0], ["roles", "Roles", S, 0], ["version", "Version", S, 1], ["internalIP", "Internal IP", S, 2], AGE],
+    columns: [["status", "Status", S, 0], ["roles", "Roles", S, 0], ["version", "Version", S, 1], ["internal_ip", "Internal IP", S, 2], AGE],
   },
   {
     group: "", version: "v1", kind: "Namespace", resource: "namespaces", namespaced: false, shortNames: ["ns"], core: true,
@@ -78,19 +79,19 @@ const DEFS: KindDef[] = [
   },
   {
     group: "", version: "v1", kind: "Secret", resource: "secrets", namespaced: true, shortNames: [], core: true,
-    columns: [["type", "Type", S, 0], ["data", "Data", N, 0], AGE],
+    columns: [AGE], // as the Backend: a metadata-only informer has no type or data
   },
   {
     group: "", version: "v1", kind: "PersistentVolumeClaim", resource: "persistentvolumeclaims", namespaced: true, shortNames: ["pvc"], core: true,
-    columns: [["status", "Status", S, 0], ["volume", "Volume", S, 1], ["capacity", "Capacity", Q, 0], ["accessModes", "Access modes", S, 2], ["storageClass", "Storage class", S, 2], AGE],
+    columns: [["status", "Status", S, 0], ["volume", "Volume", S, 1], ["capacity", "Capacity", Q, 0], ["access_modes", "Access modes", S, 2], ["storage_class", "Storage class", S, 2], AGE],
   },
   {
     group: "", version: "v1", kind: "PersistentVolume", resource: "persistentvolumes", namespaced: false, shortNames: ["pv"], core: false,
-    columns: [["capacity", "Capacity", Q, 0], ["accessModes", "Access modes", S, 2], ["reclaimPolicy", "Reclaim policy", S, 2], ["status", "Status", S, 0], ["claim", "Claim", S, 0], ["storageClass", "Storage class", S, 1], AGE],
+    columns: [["capacity", "Capacity", Q, 0], ["access_modes", "Access modes", S, 2], ["reclaim_policy", "Reclaim policy", S, 2], ["status", "Status", S, 0], ["claim", "Claim", S, 0], ["storage_class", "Storage class", S, 1], AGE],
   },
   {
     group: "", version: "v1", kind: "Event", resource: "events", namespaced: true, shortNames: ["ev"], core: true,
-    columns: [["lastSeen", "Last seen", A, 0], ["type", "Type", S, 0], ["reason", "Reason", S, 0], ["object", "Object", S, 1], ["message", "Message", S, 0], ["count", "Count", N, 2]],
+    columns: [["last_seen", "Last seen", A, 0], ["type", "Type", S, 0], ["reason", "Reason", S, 0], ["object", "Object", S, 1], ["message", "Message", S, 0], ["count", "Count", N, 2]],
   },
   {
     group: "networking.k8s.io", version: "v1", kind: "Ingress", resource: "ingresses", namespaced: true, shortNames: ["ing"], core: false,
@@ -149,22 +150,13 @@ export function resolveKind(ref: KindRef | undefined): KindDef | undefined {
   );
 }
 
-const C = Capability;
-/** What the Backend says each kind can do (internal/kube/capabilities.go: known kinds, plus scale from the scale subresource). */
-const CAPABILITIES: Record<string, Capability[]> = {
-  "/Pod": [C.LOGS, C.EXEC, C.DEBUG, C.PORT_FORWARD],
-  "/Node": [C.DEBUG, C.NODE_MAINTENANCE],
-  "/Secret": [C.DECODE],
-  "/Service": [C.PORT_FORWARD],
-  "apps/Deployment": [C.LOGS, C.RESTART, C.PORT_FORWARD, C.SCALE],
-  "apps/StatefulSet": [C.LOGS, C.RESTART, C.PORT_FORWARD, C.SCALE],
-  "apps/DaemonSet": [C.LOGS, C.RESTART, C.PORT_FORWARD],
-  "apps/ReplicaSet": [C.LOGS, C.PORT_FORWARD, C.SCALE],
-  "batch/Job": [C.LOGS],
-  "batch/CronJob": [C.LOGS, C.CRONJOB],
-  "networking.k8s.io/Ingress": [C.OPEN_URL],
-  "gateway.networking.k8s.io/HTTPRoute": [C.OPEN_URL],
-};
+/**
+ * What the Backend says each kind can do: the contract file the Backend's own test checks
+ * (internal/kube/capabilities.go), so the two never drift. Kinds it doesn't list have none.
+ */
+const CAPABILITIES: Record<string, Capability[]> = Object.fromEntries(
+  Object.entries(contractCapabilities as Record<string, string[]>).map(([kind, caps]) => [kind, caps.map((c) => Capability[c as keyof typeof Capability])]),
+);
 
 export function listKinds(): Kind[] {
   return DEFS.map((d) => {

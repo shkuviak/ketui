@@ -5,7 +5,7 @@ import { ContextInfoSchema } from '@/gen/ketui/v1/services_pb'
 import { listKinds } from '@/api/mock/kinds'
 import { makeRef, type KindId } from '@/lib/k8s'
 import { useCluster } from '@/store/cluster'
-import { newTabState } from '@/store/tabs'
+import { newTabState, useTabs } from '@/store/tabs'
 import { useUi } from '@/store/ui'
 import { runBulkAction } from './actions'
 import { actionTargets } from './targets'
@@ -79,5 +79,15 @@ describe('bulk actions', () => {
     runBulkAction('cordon', tab, [node('n1'), node('n2')])
     const d = useUi.getState().dialog
     expect(d?.type === 'bulk' && d.action).toBe('uncordon')
+  })
+
+  it('logs on a fleet Selection: one Logs Pane per Context (a log stream reads one cluster)', () => {
+    useTabs.setState({ tabs: [tab] })
+    runBulkAction('logs', tab, [row('staging', POD, 'a'), row('prod-us', POD, 'b'), row('staging', POD, 'c')])
+    const panes = useTabs.getState().tabs[0].dock.panes.filter((p) => p.type === 'logs')
+    expect(panes.map((p) => [p.target.context, p.target.name, (p.opts as { refs?: { name: string }[] }).refs?.map((r) => r.name)])).toEqual([
+      ['staging', 'a', ['c']],
+      ['prod-us', 'b', undefined],
+    ])
   })
 })

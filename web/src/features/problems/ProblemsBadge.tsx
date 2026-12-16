@@ -7,8 +7,7 @@ import { countBySeverity, useProblems } from './store'
 
 /** Status-bar badge: "✖ 2  ▲ 5" for the active Tab's scope. Hidden when there are no problems. */
 export function ProblemsBadge({ tab }: { tab: Tab }) {
-  // Problems are per Context: none for a fleet Tab.
-  // A fleet's Problems view lists each member's: no single-Context badge.
+  // Problems are per Context: no badge for a fleet Tab, whose Problems view offers one Tab per member.
   const scope = scopeOf(tab)
   const st = useProblems(scope.fleet ? null : scope.home, tab.namespaces)
   const { errors, warnings } = countBySeverity(st.problems)

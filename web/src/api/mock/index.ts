@@ -36,7 +36,7 @@ import { ApplyError, applyYaml, describe, jsonSchema, toYaml } from "./yaml";
 import type { Change, Obj, World } from "./world";
 
 /** The mock's implementation of every Backend service. */
-type MockServices = { [K in ServiceName]: Partial<ServiceImpl<(typeof SERVICES)[K]>> };
+type MockServices = { [K in ServiceName]: ServiceImpl<(typeof SERVICES)[K]> };
 
 // ---------- contexts ----------
 
@@ -530,6 +530,10 @@ export function createMockTransport(): Transport {
         requireAuth(c);
         await latency(ctx.signal);
         const w = world(c);
+        // As the Backend: one stream reads from one Context.
+        if (req.refs.some((r) => !r.name || (r.context && r.context !== c.name))) {
+          throw new ConnectError("every ref needs a name and the same context as `ref`", Code.InvalidArgument);
+        }
         const { pods, errors, seed } = logPods([req.ref, ...req.refs], (r) => mustFind(w, r), (o) => related(w, o, "pods"));
         for (const error of errors) yield { lines: [], error };
 
@@ -700,7 +704,7 @@ export function createMockTransport(): Transport {
     },
   };
   return createRouterTransport(({ service }) => {
-    for (const name of Object.keys(SERVICES) as ServiceName[]) service(SERVICES[name], impls[name] as Parameters<typeof service>[1]);
+    for (const name of Object.keys(SERVICES) as ServiceName[]) service(SERVICES[name], impls[name] as unknown as Parameters<typeof service>[1]);
   });
 }
 

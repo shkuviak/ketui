@@ -4,9 +4,13 @@ import { Capability } from '@/store/capabilities'
 import { openWorkloadLogs } from '@/features/logs/workloadLogs'
 import { selFromSummary } from '../navigate'
 import { label, openDock, plural, splitBy } from '../helpers'
+import type { SelRef } from '@/store/tabs'
 import type { ActionDef } from '../types'
 
-/** A Pod's logs, or a workload's (one pod, or all interleaved); on a Selection, all interleaved. */
+/**
+ * A Pod's logs, or a workload's (one pod, or all interleaved); on a Selection, all interleaved: one
+ * Logs Pane per Context, as a log stream reads from one cluster.
+ */
 export const logs: ActionDef = {
   id: 'logs',
   keys: ['l'],
@@ -24,7 +28,10 @@ export const logs: ActionDef = {
       return
     }
     if (no.length) toast(`Skipped ${plural(no.length, 'resource')} without logs`, { description: no.map(label).join(', ') })
-    const [first, ...rest] = yes.map(selFromSummary)
-    openDock(b.tab, { type: 'logs', target: first, opts: rest.length ? { container: '', refs: rest } : { container: '' } })
+    const byContext = new Map<string, SelRef[]>()
+    for (const s of yes.map(selFromSummary)) byContext.set(s.context, [...(byContext.get(s.context) ?? []), s])
+    for (const [first, ...rest] of byContext.values()) {
+      openDock(b.tab, { type: 'logs', target: first, opts: rest.length ? { container: '', refs: rest } : { container: '' } })
+    }
   },
 }
