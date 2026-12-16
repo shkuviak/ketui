@@ -36,9 +36,10 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
   const sels = useMemo(() => d.targets.map((t) => t.sel), [d.targets])
   const copy = BULK_COPY[d.action]
   const n = d.targets.length
-  const currents = d.targets.map((t) => t.replicas ?? 0)
+  // Unknown counts (custom resources) are never pre-filled: ↵ must not scale them to 0.
+  const currents = d.targets.map((t) => t.replicas)
   const same = currents.every((c) => c === currents[0])
-  const [replicas, setReplicas] = useState(String(currents[0] ?? 1))
+  const [replicas, setReplicas] = useState(same && currents[0] !== undefined ? String(currents[0]) : '')
   const r = Number(replicas)
   const validReplicas = d.action !== 'scale' || (replicas.trim() !== '' && Number.isInteger(r) && r >= 0 && r <= 10000)
   const [states, setStates] = useState<Array<{ state: BulkItemState; error?: string }>>(() => d.targets.map(() => ({ state: 'pending' })))
@@ -80,8 +81,8 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
           : d.action === 'uncordon'
             ? 'Pods can be scheduled on them again.'
             : same
-          ? `All set to the same replica count. Currently ${currents[0]} each.`
-          : `All set to the same replica count. Currently ${[...new Set(currents)].join(', ')}.`
+          ? `All set to the same replica count. Currently ${currents[0] ?? 'unknown'} each.`
+          : `All set to the same replica count. Currently ${[...new Set(currents.map((c) => c ?? '?'))].join(', ')}.`
 
   return (
     <form
@@ -114,8 +115,8 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
               <span className="flex-1" />
               {d.action === 'scale' && (
                 <span className="shrink-0 text-xs text-fg-muted tabular-nums">
-                  {t.replicas ?? 0}
-                  {validReplicas && phase !== 'done' && r !== (t.replicas ?? 0) ? <span className="text-accent"> → {r}</span> : null}
+                  {t.replicas ?? '?'}
+                  {validReplicas && phase !== 'done' && r !== t.replicas ? <span className="text-accent"> → {r}</span> : null}
                 </span>
               )}
               <ItemState state={states[i].state} error={states[i].error} />

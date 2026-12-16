@@ -23,7 +23,7 @@ export type Overlay =
  */
 export type Dialog =
   | { type: 'delete'; tabId: string; target: SelRef }
-  | { type: 'scale'; tabId: string; target: SelRef; current: number }
+  | { type: 'scale'; tabId: string; target: SelRef; /** Desired replicas; undefined when the row doesn't carry them (a custom resource). */ current?: number }
   | { type: 'restart'; tabId: string; target: SelRef }
   | { type: 'exec'; tabId: string; target: SelRef; containers: string[]; chooseFirst: boolean }
   | { type: 'logs-pod'; tabId: string; target: SelRef }

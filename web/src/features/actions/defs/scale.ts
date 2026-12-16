@@ -16,7 +16,8 @@ export const scale: ActionDef = {
   mutating: true,
   needs: Capability.SCALE,
   run: ({ tab, target, summary }) => {
-    const current = summary.detail.case === 'workload' ? summary.detail.value.desired : 0
+    // Unknown (undefined) for kinds without workload details: never pre-filled as 0, which would scale to 0 on ↵.
+    const current = summary.detail.case === 'workload' ? summary.detail.value.desired : undefined
     ui.dialog({ type: 'scale', tabId: tab.id, target, current })
   },
   bulk: (b) => {

@@ -11,7 +11,9 @@ import { useSubmit } from '@/features/dialogs/useSubmit'
 
 export function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> }) {
   const c = useConfirmation({ targets: [d.target], verb: 'scale', autoFocus: false })
-  const [replicas, setReplicas] = useState(String(d.current))
+  const known = d.current !== undefined
+  const base = d.current ?? 0
+  const [replicas, setReplicas] = useState(known ? String(d.current) : '')
   const n = Number(replicas)
   const valid = replicas.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 10000
   const ok = valid && c.satisfied
@@ -23,10 +25,10 @@ export function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> 
         if (ok) void submit()
       }}
     >
-      <DialogHeader icon={<IconBubble><Scale /></IconBubble>} title={`Scale ${d.target.name}`} subtitle={`Currently ${d.current} replica${d.current === 1 ? '' : 's'}.`} />
+      <DialogHeader icon={<IconBubble><Scale /></IconBubble>} title={`Scale ${d.target.name}`} subtitle={known ? `Currently ${d.current} replica${d.current === 1 ? '' : 's'}.` : 'The current replica count is unknown: type the new one.'} />
       <Target t={d.target} p={c.protection} />
       <div className="mx-4 mt-3 flex items-center gap-2">
-        <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => setReplicas(String(Math.max(0, (valid ? n : d.current) - 1)))} aria-label="Decrease">
+        <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => setReplicas(String(Math.max(0, (valid ? n : base) - 1)))} aria-label="Decrease">
           −
         </Button>
         <Input
@@ -38,19 +40,19 @@ export function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> 
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp') {
               e.preventDefault()
-              setReplicas(String((valid ? n : d.current) + 1))
+              setReplicas(String((valid ? n : base) + 1))
             } else if (e.key === 'ArrowDown') {
               e.preventDefault()
-              setReplicas(String(Math.max(0, (valid ? n : d.current) - 1)))
+              setReplicas(String(Math.max(0, (valid ? n : base) - 1)))
             }
           }}
           className="mono w-24 text-center text-base"
           aria-label="Replicas"
         />
-        <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => setReplicas(String((valid ? n : d.current) + 1))} aria-label="Increase">
+        <Button type="button" variant="outline" size="icon" className="size-7" onClick={() => setReplicas(String((valid ? n : base) + 1))} aria-label="Increase">
           +
         </Button>
-        <span className="text-xs text-fg-subtle">replicas {valid && n !== d.current && <span className="text-fg-muted">({n > d.current ? '+' : ''}{n - d.current})</span>}</span>
+        <span className="text-xs text-fg-subtle">replicas {known && valid && n !== base && <span className="text-fg-muted">({n > base ? '+' : ''}{n - base})</span>}</span>
       </div>
       {c.field}
       <DialogFooter hint="↑↓ adjust · ↵ apply">
