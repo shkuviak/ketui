@@ -65,7 +65,8 @@ func TestSecurity(t *testing.T) {
 		{"bearer", auth, http.StatusOK},
 		{"bearer lowercase scheme", func(r *http.Request) { r.Header.Set("Authorization", "bearer "+h.token) }, http.StatusOK},
 		{"wrong bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") }, http.StatusUnauthorized},
-		{"cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SessionCookie, Value: h.token}) }, http.StatusOK},
+		// The cookie holds a session ID from a login code, never the token itself.
+		{"token as cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SessionCookie, Value: h.token}) }, http.StatusUnauthorized},
 		{"wrong cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: SessionCookie, Value: "x"}) }, http.StatusUnauthorized},
 		{"localhost host", func(r *http.Request) { auth(r); r.Host = "localhost:" + port }, http.StatusOK},
 		{"rebinding host", func(r *http.Request) { auth(r); r.Host = "evil.example:" + port }, http.StatusForbidden},
@@ -116,19 +117,45 @@ func TestDevOrigin(t *testing.T) {
 	}
 }
 
-func TestTokenBootstrap(t *testing.T) {
-	h := newHarness(t, harnessOpts{static: map[string]string{"index.html": "<html>app</html>"}})
-	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-
-	resp, err := noRedirect.Get(h.http.URL + "/?token=wrong")
-	if err != nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("bad token: %v %v", err, resp.StatusCode)
-	}
-
-	resp, err = noRedirect.Get(h.http.URL + "/?token=" + h.token)
+// loginCode asks the unix socket for a login code, as the launcher does.
+func loginCode(t *testing.T, h *harness) string {
+	t.Helper()
+	c := ketuiv1connect.NewSystemServiceClient(http.DefaultClient, h.sock.URL)
+	res, err := c.NewLoginCode(context.Background(), connect.NewRequest(&ketuiv1.NewLoginCodeRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return res.Msg.Code
+}
+
+func TestLoginCode(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	h := newHarness(t, harnessOpts{static: map[string]string{"index.html": "<html>app</html>"}, now: func() time.Time { return now }})
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(url string, cookie *http.Cookie) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, url, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+
+	if resp := get(h.http.URL+"/?code=wrong", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("bad code: %d", resp.StatusCode)
+	}
+	// The token is not a login code.
+	if resp := get(h.http.URL+"/?code="+h.token, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("token as code: %d", resp.StatusCode)
+	}
+
+	code := loginCode(t, h)
+	resp := get(h.http.URL+"/?code="+code, nil)
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/" {
 		t.Fatalf("got %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -138,11 +165,57 @@ func TestTokenBootstrap(t *testing.T) {
 			cookie = c
 		}
 	}
-	if cookie == nil || cookie.Value != h.token || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
+	if cookie == nil || cookie.Value == h.token || cookie.Value == code || len(cookie.Value) != 64 || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
 		t.Fatalf("bad cookie: %+v", cookie)
 	}
 	if got := rawHello(t, h, func(r *http.Request) { r.AddCookie(cookie) }); got != 200 {
 		t.Fatalf("cookie auth: %d", got)
+	}
+
+	// Single use: a second browser can't reuse the link; the signed-in one is sent home.
+	if resp := get(h.http.URL+"/?code="+code, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("spent code: %d", resp.StatusCode)
+	}
+	if resp := get(h.http.URL+"/?code="+code, cookie); resp.StatusCode != http.StatusFound {
+		t.Fatalf("spent code, signed in: %d", resp.StatusCode)
+	}
+
+	// Expiry.
+	late := loginCode(t, h)
+	now = now.Add(LoginCodeTTL)
+	if resp := get(h.http.URL+"/?code="+late, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expired code: %d", resp.StatusCode)
+	}
+
+	// Codes are only given on the unix socket, not to an authenticated TCP client.
+	c := ketuiv1connect.NewSystemServiceClient(h.bearer(), h.http.URL)
+	if _, err := c.NewLoginCode(context.Background(), connect.NewRequest(&ketuiv1.NewLoginCodeRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("tcp NewLoginCode: %v", err)
+	}
+}
+
+func TestSessionsBounded(t *testing.T) {
+	now := time.Unix(0, 0)
+	s := newSessions(func() time.Time { now = now.Add(time.Second); return now })
+	var first string
+	for i := 0; i < maxSessions+1; i++ {
+		code, _, _ := s.newCode()
+		id, ok := s.redeem(code)
+		if !ok {
+			t.Fatal("redeem")
+		}
+		if i == 0 {
+			first = id
+		}
+	}
+	if len(s.ids) != maxSessions || s.valid(first) {
+		t.Fatalf("%d sessions, oldest valid %v", len(s.ids), s.valid(first))
+	}
+	for i := 0; i < 3*maxCodes; i++ {
+		_, _, _ = s.newCode()
+	}
+	if len(s.codes) > maxCodes {
+		t.Fatalf("%d codes", len(s.codes))
 	}
 }
 

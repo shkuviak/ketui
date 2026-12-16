@@ -45,6 +45,9 @@ const (
 const (
 	// SystemServiceHelloProcedure is the fully-qualified name of the SystemService's Hello RPC.
 	SystemServiceHelloProcedure = "/ketui.v1.SystemService/Hello"
+	// SystemServiceNewLoginCodeProcedure is the fully-qualified name of the SystemService's
+	// NewLoginCode RPC.
+	SystemServiceNewLoginCodeProcedure = "/ketui.v1.SystemService/NewLoginCode"
 	// ContextServiceListContextsProcedure is the fully-qualified name of the ContextService's
 	// ListContexts RPC.
 	ContextServiceListContextsProcedure = "/ketui.v1.ContextService/ListContexts"
@@ -122,6 +125,7 @@ const (
 var (
 	systemServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("SystemService")
 	systemServiceHelloMethodDescriptor             = systemServiceServiceDescriptor.Methods().ByName("Hello")
+	systemServiceNewLoginCodeMethodDescriptor      = systemServiceServiceDescriptor.Methods().ByName("NewLoginCode")
 	contextServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
 	contextServiceListContextsMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
 	contextServiceWatchContextsMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
@@ -160,6 +164,9 @@ var (
 type SystemServiceClient interface {
 	// First call made by every Frontend. On a version mismatch the launcher restarts the Backend.
 	Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error)
+	// A single-use code that signs a browser in: GET /?code=<code> swaps it for a session cookie.
+	// Served on the unix socket only (the launcher), so the session token never goes in a URL.
+	NewLoginCode(context.Context, *connect.Request[v1.NewLoginCodeRequest]) (*connect.Response[v1.NewLoginCodeResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the ketui.v1.SystemService service. By default, it
@@ -178,12 +185,19 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(systemServiceHelloMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		newLoginCode: connect.NewClient[v1.NewLoginCodeRequest, v1.NewLoginCodeResponse](
+			httpClient,
+			baseURL+SystemServiceNewLoginCodeProcedure,
+			connect.WithSchema(systemServiceNewLoginCodeMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemServiceClient implements SystemServiceClient.
 type systemServiceClient struct {
-	hello *connect.Client[v1.HelloRequest, v1.HelloResponse]
+	hello        *connect.Client[v1.HelloRequest, v1.HelloResponse]
+	newLoginCode *connect.Client[v1.NewLoginCodeRequest, v1.NewLoginCodeResponse]
 }
 
 // Hello calls ketui.v1.SystemService.Hello.
@@ -191,10 +205,18 @@ func (c *systemServiceClient) Hello(ctx context.Context, req *connect.Request[v1
 	return c.hello.CallUnary(ctx, req)
 }
 
+// NewLoginCode calls ketui.v1.SystemService.NewLoginCode.
+func (c *systemServiceClient) NewLoginCode(ctx context.Context, req *connect.Request[v1.NewLoginCodeRequest]) (*connect.Response[v1.NewLoginCodeResponse], error) {
+	return c.newLoginCode.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the ketui.v1.SystemService service.
 type SystemServiceHandler interface {
 	// First call made by every Frontend. On a version mismatch the launcher restarts the Backend.
 	Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error)
+	// A single-use code that signs a browser in: GET /?code=<code> swaps it for a session cookie.
+	// Served on the unix socket only (the launcher), so the session token never goes in a URL.
+	NewLoginCode(context.Context, *connect.Request[v1.NewLoginCodeRequest]) (*connect.Response[v1.NewLoginCodeResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -209,10 +231,18 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(systemServiceHelloMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceNewLoginCodeHandler := connect.NewUnaryHandler(
+		SystemServiceNewLoginCodeProcedure,
+		svc.NewLoginCode,
+		connect.WithSchema(systemServiceNewLoginCodeMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/ketui.v1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceHelloProcedure:
 			systemServiceHelloHandler.ServeHTTP(w, r)
+		case SystemServiceNewLoginCodeProcedure:
+			systemServiceNewLoginCodeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -224,6 +254,10 @@ type UnimplementedSystemServiceHandler struct{}
 
 func (UnimplementedSystemServiceHandler) Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.SystemService.Hello is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) NewLoginCode(context.Context, *connect.Request[v1.NewLoginCodeRequest]) (*connect.Response[v1.NewLoginCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.SystemService.NewLoginCode is not implemented"))
 }
 
 // ContextServiceClient is a client for the ketui.v1.ContextService service.

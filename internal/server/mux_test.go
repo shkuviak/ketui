@@ -272,7 +272,8 @@ func TestMuxSecurity(t *testing.T) {
 		t.Fatalf("expected 403, got %v", err)
 	}
 	// Cookie auth with a same-origin Origin, as a browser does.
-	hdr = http.Header{"Cookie": {SessionCookie + "=" + h.token}, "Origin": {h.http.URL}}
+	id, _ := h.srv.sess.redeem(loginCode(t, h))
+	hdr = http.Header{"Cookie": {SessionCookie + "=" + id}, "Origin": {h.http.URL}}
 	conn, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{Subprotocols: []string{RPCSubprotocol}, HTTPHeader: hdr})
 	if err != nil {
 		t.Fatalf("cookie dial: %v", err)

@@ -253,7 +253,11 @@ export function createMockTransport(): Transport {
     system: {
       async hello() {
         await latency();
-        return { backendVersion: "mock", compatible: true, protocol: 1 };
+        return { backendVersion: "mock", compatible: true, protocol: 2 };
+      },
+      // The Backend gives login codes on its unix socket only; the browser never asks.
+      async newLoginCode() {
+        throw new ConnectError("login codes are only given on the unix socket", Code.PermissionDenied);
       },
     },
     contexts: {

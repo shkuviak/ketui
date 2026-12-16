@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// SessionCookie is the cookie that carries the session token.
+// SessionCookie is the cookie that carries a browser's session ID (never the Backend's token).
 const SessionCookie = "ketui_session"
 
 // DevOrigin is the Vite dev server, accepted in --dev mode. Its requests still need the token: the
@@ -17,7 +17,8 @@ const DevOrigin = "http://localhost:5173"
 
 // security implements technical-specs §4.1 for the TCP listener.
 type security struct {
-	token string
+	token string // the Backend's token: Authorization: Bearer only
+	sess  *sessions
 	port  func() int
 	dev   bool
 	next  http.Handler
@@ -30,7 +31,7 @@ func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api := isAPIPath(path)
-	bootstrap := path == "/" && r.URL.Query().Has("token")
+	bootstrap := path == "/" && r.URL.Query().Has("code")
 
 	// Static assets need neither checks nor auth: they contain no data.
 	if !api && !bootstrap {
@@ -50,13 +51,22 @@ func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bootstrap {
-		if !h.tokenOK(r.URL.Query().Get("token")) {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
+		id, ok := h.sess.redeem(r.URL.Query().Get("code"))
+		if !ok {
+			// A spent link reopened (history, a reload) by a browser that is signed in already.
+			if h.sessionOK(r) {
+				http.Redirect(w, r, "/", http.StatusFound)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(expiredPage))
 			return
 		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     SessionCookie,
-			Value:    h.token,
+			Value:    id,
 			Path:     "/",
 			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
@@ -73,7 +83,7 @@ func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *security) authenticated(r *http.Request) bool {
-	if c, err := r.Cookie(SessionCookie); err == nil && h.tokenOK(c.Value) {
+	if h.sessionOK(r) {
 		return true
 	}
 	if a := r.Header.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "bearer ") {
@@ -81,6 +91,17 @@ func (h *security) authenticated(r *http.Request) bool {
 	}
 	return false
 }
+
+func (h *security) sessionOK(r *http.Request) bool {
+	c, err := r.Cookie(SessionCookie)
+	return err == nil && h.sess.valid(c.Value)
+}
+
+const expiredPage = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>KETUI</title></head>
+<body style="font:15px system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1rem;color:#333">
+<h1 style="font-size:1.2rem">This sign-in link has expired or was already used</h1>
+<p>Links that open KETUI work once, for 2 minutes. Run <code>ketui</code> again to open it.</p>
+</body></html>`
 
 func (h *security) tokenOK(t string) bool {
 	if h.token == "" || t == "" {

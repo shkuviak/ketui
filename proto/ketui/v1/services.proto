@@ -15,6 +15,16 @@ option go_package = "ketui/gen/ketui/v1;ketuiv1";
 service SystemService {
   // First call made by every Frontend. On a version mismatch the launcher restarts the Backend.
   rpc Hello(HelloRequest) returns (HelloResponse);
+  // A single-use code that signs a browser in: GET /?code=<code> swaps it for a session cookie.
+  // Served on the unix socket only (the launcher), so the session token never goes in a URL.
+  rpc NewLoginCode(NewLoginCodeRequest) returns (NewLoginCodeResponse);
+}
+
+message NewLoginCodeRequest {}
+
+message NewLoginCodeResponse {
+  string code = 1;
+  google.protobuf.Timestamp expires = 2;
 }
 
 message HelloRequest {

@@ -3,7 +3,7 @@
 //! The window first shows a local splash page while a background thread runs the bundled
 //! `ketui --no-open` (the same launcher as the CLI: it reuses a compatible Backend or starts one)
 //! and reads the Backend URL it prints. The window then navigates to that URL, so the Frontend
-//! runs exactly as in a browser: same origin, same session token and cookie (ADR 0005).
+//! runs exactly as in a browser: same origin, same login code and session cookie (ADR 0005).
 
 // No console window next to the app on Windows (release builds).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

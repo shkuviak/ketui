@@ -55,7 +55,7 @@ make build
 **Over SSH**: print the URL instead of opening a browser, then forward the port:
 
 ```sh
-./bin/ketui --no-open            # prints http://127.0.0.1:7787/?token=…
+./bin/ketui --no-open            # prints http://127.0.0.1:7787/?code=… (works once, for 2 minutes)
 ssh -L 7787:127.0.0.1:7787 host  # from your machine
 ```
 

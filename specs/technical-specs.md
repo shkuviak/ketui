@@ -34,10 +34,12 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 - `backend.json`: `{pid, port, token, version, started, kubeconfig, kubeconfigDesc}`, mode 0600. `kubeconfig` is the Backend's `kube.Sources.Key` (§6.1)
 - `ketui.sock`: the unix socket, mode 0600
 - `backend.lock`: a flock, held by the running Backend
+- `open.html`: the launcher's redirect page (mode 0600), see below
 
 **`ketui` (launcher)**:
 1. Read `backend.json`. If the pid is alive, call `SystemService.Hello` over the socket.
-2. If the Backend answers and is compatible, open `http://127.0.0.1:<port>/?token=<token>`. With `--no-open`, print the URL instead.
+2. If the Backend answers and is compatible, ask it for a login code (`SystemService.NewLoginCode`, socket only) and open `http://127.0.0.1:<port>/?code=<code>`. With `--no-open`, print the URL instead (the desktop app reads it from stdout).
+   - The browser is not given that URL on its command line, which other users can read (`ps`, `/proc`): the launcher writes `open.html`, a page that redirects to it, and opens that file. It opens the URL directly on Windows, where command lines are private, and on Linux when the `text/html` handler is a snap or flatpak browser, which can't read the runtime dir (Ubuntu's Firefox). The single-use, short-lived code is what protects those.
    - If its `kubeconfig` key differs from the one this shell would give a new Backend (another `$KUBECONFIG`, `--kubeconfig` or `--kubeconfig-dir`), it is still reused, with a warning on stderr that suggests `--restart`.
    - `--restart` skips the reuse: a running Backend is stopped as in step 3, so the new one gets this shell's environment.
 3. Otherwise, if a Backend is running, send it SIGTERM and wait up to 3s, then SIGKILL. Spawn `ketui serve` detached (setsid, stdio sent to `~/.cache/ketui/backend.log`). Wait up to 5s for `backend.json` to show the new pid, then continue from step 2.
@@ -54,7 +56,7 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 
 If all hold, it shuts down cleanly and removes `backend.json` and the socket. On any shutdown the Backend stops every port-forward first (`Server.Close`). Each Context goes cold `ContextIdle` seconds (default 600) after its last Watch ended. While a browser tab is open it keeps a `ContextService.WatchContexts` stream open, which counts as a connected client.
 
-**Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). The builds (Taskfile, Makefile, the desktop sidecar and Docker build) set it from git with `cmd/version` (`internal/version`), as semver. A clean checkout of a `vX.Y.Z` tag gives `X.Y.Z`. Otherwise it is `<next>-dev.<commits since the tag>+g<commit>`, plus `.dirty.<UTC time>` for uncommitted changes. `<next>` is the last tag bumped by the Conventional Commits since it: breaking is major (minor before 1.0), `feat` is minor, anything else is patch. With no tag yet the base is 0.0.0. `task release` tags `v<next>`. Installers take the plain `X.Y.Z`. A `dev` build takes its version from its VCS stamp (`debug.ReadBuildInfo`): `dev-<first 12 chars of vcs.revision>`, plus `-dirty-<binary mtime, UTC>` when `vcs.modified` is set. A rebuilt binary therefore restarts the older Backend. It stays plain `dev` when there is no stamp (`go test`, `go run`). `protocol` is an integer constant, `1`. The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is plain `dev`.
+**Versions**: `version` comes from ldflags (`-X ketui/internal/daemon.Version=…`, default `dev`). The builds (Taskfile, Makefile, the desktop sidecar and Docker build) set it from git with `cmd/version` (`internal/version`), as semver. A clean checkout of a `vX.Y.Z` tag gives `X.Y.Z`. Otherwise it is `<next>-dev.<commits since the tag>+g<commit>`, plus `.dirty.<UTC time>` for uncommitted changes. `<next>` is the last tag bumped by the Conventional Commits since it: breaking is major (minor before 1.0), `feat` is minor, anything else is patch. With no tag yet the base is 0.0.0. `task release` tags `v<next>`. Installers take the plain `X.Y.Z`. A `dev` build takes its version from its VCS stamp (`debug.ReadBuildInfo`): `dev-<first 12 chars of vcs.revision>`, plus `-dirty-<binary mtime, UTC>` when `vcs.modified` is set. A rebuilt binary therefore restarts the older Backend. It stays plain `dev` when there is no stamp (`go test`, `go run`). `protocol` is an integer constant, `2` (2: login codes). The Backend is compatible when `protocol` is equal; versions only need to match exactly when neither side is plain `dev`.
 
 ## 4. Network surface (HTTP on 127.0.0.1)
 
@@ -70,8 +72,10 @@ If all hold, it shuts down cleanly and removes `backend.json` and the socket. On
 - **Host check**: `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, otherwise 403 (blocks DNS rebinding).
 - **Origin check**: if an `Origin` header is present, it must be `http://127.0.0.1:<port>` or `http://localhost:<port>` (plus `http://localhost:5173` in `--dev` mode), otherwise 403.
 - **Session**:
-  - `GET /?token=<t>` with the right token sets the cookie `ketui_session=<t>; HttpOnly; SameSite=Strict; Path=/` and redirects (302) to `/`.
-  - API and WebSocket requests need that cookie or `Authorization: Bearer <t>`, otherwise 401.
+  - The token in `backend.json` is for programs only (`Authorization: Bearer <token>`, e.g. the Vite dev proxy). It never goes in a URL or a cookie.
+  - Browsers sign in with a **login code**: random, single-use, valid 2 minutes (`LoginCodeTTL`), given only over the unix socket. `GET /?code=<code>` spends it, creates a random session ID, sets the cookie `ketui_session=<id>; HttpOnly; SameSite=Strict; Path=/` and redirects (302) to `/`. A spent or expired code gets a 401 page that says to run `ketui` again; a browser that already has a valid session is just redirected to `/`.
+  - Sessions live in memory, so they end with the Backend. At most 64 are kept (the oldest goes first) and at most 16 unspent codes. Codes and session IDs are stored as SHA-256 hashes.
+  - API and WebSocket requests need a session cookie or the bearer token, otherwise 401.
   - Static assets need no auth, but they contain no data.
   - Tokens are compared in constant time.
 - The unix socket requires no token; filesystem permissions protect it.

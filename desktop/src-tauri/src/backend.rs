@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// Makes sure a compatible Backend runs and returns its URL (with the session token).
+/// Makes sure a compatible Backend runs and returns its URL (with a single-use login code).
 ///
 /// `KETUI_URL` skips the launcher (e.g. the Vite dev server of `task dev`), and `KETUI_BIN`
 /// replaces the bundled binary. Arguments given to the app (`--kubeconfig`, `--restart`…) are

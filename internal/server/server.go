@@ -67,7 +67,8 @@ type Server struct {
 	schemaMu    sync.Mutex
 	schemaCache map[string]string // context|group|version|kind -> JSON schema
 
-	pf *pfRegistry // port-forward sessions (portforward.go)
+	pf   *pfRegistry // port-forward sessions (portforward.go)
+	sess *sessions   // browser sign-in (sessions.go)
 
 	api http.Handler // Connect handlers + /ws/exec, without security
 }
@@ -101,6 +102,7 @@ func New(opts Options) *Server {
 		activity:    NewActivity(opts.Now),
 		schemaCache: map[string]string{},
 		pf:          newPFRegistry(),
+		sess:        newSessions(opts.Now),
 	}
 	s.api = s.buildAPI()
 	return s
@@ -159,10 +161,11 @@ func (s *Server) handler(trusted bool) http.Handler {
 		}
 	})
 	if trusted {
-		return inner
+		return withTrusted(inner)
 	}
 	return &security{
 		token: s.opts.Token,
+		sess:  s.sess,
 		port:  func() int { return s.opts.Port },
 		dev:   s.opts.Dev,
 		next:  inner,

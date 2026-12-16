@@ -51,6 +51,10 @@ func (h helloHandler) Hello(_ context.Context, req *connect.Request[ketuiv1.Hell
 	}), nil
 }
 
+func (h helloHandler) NewLoginCode(context.Context, *connect.Request[ketuiv1.NewLoginCodeRequest]) (*connect.Response[ketuiv1.NewLoginCodeResponse], error) {
+	return connect.NewResponse(&ketuiv1.NewLoginCodeResponse{Code: "code-" + h.version}), nil
+}
+
 func startFakeBackend(t *testing.T, dir, version string) *fakeBackend {
 	t.Helper()
 	sock := filepath.Join(dir, SocketFile)
@@ -100,6 +104,7 @@ func newTestLauncher(dir string, procs *fakeProcs) (*Launcher, *[]string, *bytes
 	l := &Launcher{
 		Dir: dir, Version: "1.0.0", Protocol: Protocol, Out: out,
 		Hello:        HelloSocket,
+		Code:         LoginCodeSocket,
 		Alive:        procs.Alive,
 		Held:         func() bool { return true },
 		Signal:       procs.Signal,
@@ -124,7 +129,7 @@ func TestLauncherReusesCompatibleBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u != "http://127.0.0.1:7787/?token=tok" || len(*opened) != 1 || (*opened)[0] != u {
+	if u != "http://127.0.0.1:7787/?code=code-1.0.0" || len(*opened) != 1 || (*opened)[0] != u {
 		t.Fatalf("url %q opened %v", u, *opened)
 	}
 	if len(procs.signals) != 0 {
@@ -164,7 +169,7 @@ func TestLauncherRestartsIncompatibleBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spawned != 1 || u != "http://127.0.0.1:9000/?token=new" || len(*opened) != 1 {
+	if spawned != 1 || u != "http://127.0.0.1:9000/?code=code-1.0.0" || len(*opened) != 1 {
 		t.Fatalf("spawned %d url %q opened %v", spawned, u, *opened)
 	}
 	if strings.Join(procs.signals, ",") != "terminated,killed" {
@@ -186,7 +191,7 @@ func TestLauncherSpawnsWhenNothingRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(out.String()) != u || u != "http://127.0.0.1:1234/?token=t" {
+	if strings.TrimSpace(out.String()) != u || u != "http://127.0.0.1:1234/?code=code-dev" {
 		t.Fatalf("printed %q url %q", out.String(), u)
 	}
 }
@@ -468,7 +473,33 @@ func TestLauncherRestartFlagReplacesCompatibleBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u != "http://127.0.0.1:9000/?token=new" || strings.Join(procs.signals, ",") != "terminated" {
+	if u != "http://127.0.0.1:9000/?code=code-1.0.0" || strings.Join(procs.signals, ",") != "terminated" {
 		t.Fatalf("url %q signals %v", u, procs.signals)
+	}
+}
+
+func TestLauncherOpensRedirectFile(t *testing.T) {
+	dir := shortDir(t)
+	startFakeBackend(t, dir, "1.0.0")
+	if err := WriteInfo(dir, &Info{PID: 100, Port: 7787, Token: "tok", Version: "1.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	l, opened, _ := newTestLauncher(dir, &fakeProcs{alive: map[int]bool{100: true}})
+	l.Redirect = func() bool { return true }
+	u, err := l.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(dir, RedirectFile)
+	// The browser gets the file, not the URL with the code.
+	if len(*opened) != 1 || (*opened)[0] != fileURL(page) || strings.Contains((*opened)[0], "code=") {
+		t.Fatalf("opened %v", *opened)
+	}
+	b, err := os.ReadFile(page)
+	if err != nil || !strings.Contains(string(b), `content="0;url=`+u+`"`) || strings.Contains(string(b), "tok") {
+		t.Fatalf("page %q %v", b, err)
+	}
+	if fi, _ := os.Stat(page); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Fatalf("page mode %v", fi.Mode().Perm())
 	}
 }

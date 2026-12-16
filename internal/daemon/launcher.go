@@ -38,6 +38,10 @@ type Launcher struct {
 
 	// Hello calls SystemService.Hello over the unix socket.
 	Hello func(ctx context.Context, socket string) (*ketuiv1.HelloResponse, error)
+	// Code gets a single-use login code over the unix socket (SystemService.NewLoginCode).
+	Code func(ctx context.Context, socket string) (string, error)
+	// Redirect reports whether the browser can open a local redirect file (see openViaFile).
+	Redirect func() bool
 	// Alive reports whether a pid exists.
 	Alive func(pid int) bool
 	// Held reports whether the Backend lock is held (guards against signalling a recycled pid).
@@ -64,6 +68,8 @@ func NewLauncher(dir string, spawnArgs []string, noOpen bool) *Launcher {
 		Out:      os.Stdout,
 		Warn:     os.Stderr,
 		Hello:    HelloSocket,
+		Code:     LoginCodeSocket,
+		Redirect: RedirectFileWorks,
 		Alive:    processAlive,
 		Held:     func() bool { return LockHeld(dir) },
 		Signal:   signalPID,
@@ -90,9 +96,10 @@ func (l *Launcher) defaults() {
 	}
 }
 
-// URL is the browser URL of a Backend, including the session token.
-func URL(in *Info) string {
-	return fmt.Sprintf("http://127.0.0.1:%d/?token=%s", in.Port, in.Token)
+// LoginURL is the URL that signs a browser in to the Backend on port with a login code. The code
+// works once, for server.LoginCodeTTL; the Backend's token never goes in a URL.
+func LoginURL(port int, code string) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/?code=%s", port, code)
 }
 
 // Run makes sure a compatible Backend runs and opens (or prints) its URL, which it returns.
@@ -106,7 +113,7 @@ func (l *Launcher) Run(ctx context.Context) (string, error) {
 				fmt.Fprintf(l.Warn, "ketui: the running backend reads kubeconfig from %s, not %s; run `ketui --restart` to switch (this ends its streams and port-forwards)\n",
 					firstNonEmpty(info.KubeconfigDesc, info.Kubeconfig), firstNonEmpty(l.KubeconfigDesc, l.Kubeconfig))
 			}
-			return l.open(info)
+			return l.open(ctx, info)
 		}
 		// Only signal the pid if it is really a Backend: it answered, or it holds the lock.
 		if answered || l.Held() {
@@ -126,7 +133,7 @@ func (l *Launcher) Run(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return l.open(info)
+	return l.open(ctx, info)
 }
 
 // check calls Hello: ok means compatible, answered means the Backend responded at all.
@@ -193,28 +200,58 @@ func (l *Launcher) waitReady(ctx context.Context, oldPID int) (*Info, error) {
 	}
 }
 
-func (l *Launcher) open(info *Info) (string, error) {
-	u := URL(info)
+func (l *Launcher) open(ctx context.Context, info *Info) (string, error) {
+	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	code, err := l.Code(cctx, filepath.Join(l.Dir, SocketFile))
+	cancel()
+	if err != nil {
+		return "", fmt.Errorf("getting a login code from the backend: %w", err)
+	}
+	u := LoginURL(info.Port, code)
 	if l.NoOpen {
 		fmt.Fprintln(l.Out, u)
 		return u, nil
 	}
-	if err := l.Open(u); err != nil {
+	target := u
+	if l.Redirect != nil && l.Redirect() {
+		if f, err := writeRedirect(l.Dir, u); err == nil {
+			target = f
+		} else {
+			fmt.Fprintf(l.Warn, "ketui: %v; opening the URL directly\n", err)
+		}
+	}
+	if err := l.Open(target); err != nil {
 		fmt.Fprintf(l.Out, "could not open a browser (%v); open this URL:\n%s\n", err, u)
 	}
 	return u, nil
 }
 
-// HelloSocket calls SystemService.Hello over a unix socket.
-func HelloSocket(ctx context.Context, socket string) (*ketuiv1.HelloResponse, error) {
+// socketClient is a SystemService client over a unix socket; close releases its connections.
+func socketClient(socket string) (c ketuiv1connect.SystemServiceClient, close func()) {
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", socket)
 		},
 	}}
-	defer hc.CloseIdleConnections()
-	c := ketuiv1connect.NewSystemServiceClient(hc, "http://ketui")
+	return ketuiv1connect.NewSystemServiceClient(hc, "http://ketui"), hc.CloseIdleConnections
+}
+
+// LoginCodeSocket calls SystemService.NewLoginCode over a unix socket.
+func LoginCodeSocket(ctx context.Context, socket string) (string, error) {
+	c, done := socketClient(socket)
+	defer done()
+	res, err := c.NewLoginCode(ctx, connect.NewRequest(&ketuiv1.NewLoginCodeRequest{}))
+	if err != nil {
+		return "", err
+	}
+	return res.Msg.GetCode(), nil
+}
+
+// HelloSocket calls SystemService.Hello over a unix socket.
+func HelloSocket(ctx context.Context, socket string) (*ketuiv1.HelloResponse, error) {
+	c, done := socketClient(socket)
+	defer done()
 	res, err := c.Hello(ctx, connect.NewRequest(&ketuiv1.HelloRequest{ClientVersion: Version, ClientKind: "launcher"}))
 	if err != nil {
 		return nil, err

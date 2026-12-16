@@ -240,6 +240,7 @@ type harnessOpts struct {
 	exec         ExecutorFactory
 	static       map[string]string
 	pfDialer     PFDialer
+	now          func() time.Time
 }
 
 func newHarness(t *testing.T, o harnessOpts) *harness {
@@ -278,6 +279,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 
 		PortForwardDialer:  o.pfDialer,
 		PortForwardBackoff: 10 * time.Millisecond,
+		Now:                o.now,
 	}
 	if o.static != nil {
 		opts.Static = mapFS(o.static)
