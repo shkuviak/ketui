@@ -143,8 +143,16 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `Ctrl+D` | Delete | all |
 | `g` | Toggle the Graph Pane for the selection | all |
 | `c` | Copy name (`Shift+C`: copy the `kubectl` reference) | all |
+| `Shift+M` | Copy the view as Markdown (US-7.14) | all |
 | `.` | Run a custom command (US-7.8), e.g. `flux reconcile` | kinds with a command |
 | `?` | Help overlay | — |
+
+**US-7.14 Copy the view as Markdown**: `Shift+M` (or "Copy view as Markdown" in the Command Bar) copies the focused table for a write-up or an incident report. It copies:
+- a `# <view> - <Context(s)>` title and a `# <date> - <time> (UTC±hh:mm)` line;
+- the Namespace Scope, the filter and the Selection, when set;
+- the table as shown: the same columns, rows in view order, and ages relative to the copy time.
+
+With rows marked, only the marked rows are copied.
 
 **US-7.1 Edit**: `e` opens the YAML in an editor Pane. `Ctrl+S` applies it.
 - If the resource changed in the cluster since I opened it, I get a **conflict** message showing what changed. I can re-open it on top of the latest version, keeping my edits as a diff, or discard them.
@@ -247,6 +255,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 | `s` | Scale: workloads only; the same replica count for all |
 | `l` | Logs: pods and workloads interleaved in one Logs Pane, each line prefixed by its pod |
 | `c` / `Shift+C` | Copy the names / the `kubectl` references, one per line |
+| `Shift+M` | Copy the marked rows as a Markdown table (US-7.14) |
 
 `y`, `d`, `e`, `g` and Shell (`s` on a pod when nothing marked is scalable) stay single-target and use the cursor row. With nothing marked, every action applies to the cursor row as before.
 **US-7.6.5** Requests run in the Frontend, at most 4 at a time, with a progress bar. One failure never stops the rest. A summary toast follows, e.g. `Deleted 5 · 1 failed (forbidden: …)`, with a **Details** action listing each failure. If anything failed, the dialog stays open with the result per item.

@@ -23,6 +23,8 @@ import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
 import { PaneHeader } from './PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
+import { viewColumns } from '@/features/table/columns'
+import { copyViewMarkdown, useViewExport, viewKey } from '@/features/export/viewExport'
 
 export interface ResourcePaneProps {
   tab: Tab
@@ -210,6 +212,38 @@ export function ResourcePane(p: ResourcePaneProps) {
     acts.targetsReadOnly,
   )
 
+  // Copy the view as Markdown (a write-up, an incident report): the columns and rows as shown, or the Selection.
+  const exportKey = viewKey(tab.id, paneId)
+  useViewExport(exportKey, () => {
+    if (p.placeholder || !view) return undefined
+    const metric = metricsOn && tableMetrics
+      ? (s: Summary, which: 'cpu' | 'mem') => {
+          const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
+          const arr = which === 'cpu' ? ser?.cpu : ser?.mem
+          return arr?.length ? arr[arr.length - 1] : undefined
+        }
+      : undefined
+    const picked = marked.size ? rows.filter((r) => marked.has(rowId(r))) : rows
+    return {
+      title: p.title,
+      contexts,
+      namespaces: p.namespaces,
+      filter,
+      columns: viewColumns({
+        columns,
+        kind: p.mixedKinds ? undefined : p.kind?.kind,
+        mixedKinds: p.mixedKinds,
+        showNamespace: p.showNamespace,
+        showContext: fleet,
+        metrics: !!metric,
+        visible: p.columnKeys,
+      }),
+      rows: picked,
+      shownOf: marked.size ? rows.length : undefined,
+      metric,
+    }
+  })
+
   const onSort = (s: SortSpec) => p.onSort?.(s)
   const bindings: Array<BindingSpec | false> = [
     { keys: ['j', 'arrowdown'], description: 'Next row', group: 'Navigation', handler: () => move(1) },
@@ -282,6 +316,12 @@ export function ResourcePane(p: ResourcePaneProps) {
         const cols = [...document.querySelectorAll<HTMLElement>(`[data-pane="${scope}"] [data-sort-id]`)].map((el) => ({ id: el.dataset.sortId ?? '', title: el.textContent ?? '' }))
         ui.open({ type: 'sort', columns: cols, current: sort, onPick: onSort })
       },
+    },
+    {
+      keys: ['M'],
+      description: bulk ? `Copy the Selection as Markdown (${markedItems.length})` : 'Copy the view as Markdown',
+      group: 'Pane',
+      handler: () => copyViewMarkdown(exportKey),
     },
     ...actionBindings(tab, acts),
     {

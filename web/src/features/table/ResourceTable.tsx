@@ -3,7 +3,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type Row } 
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Check, Minus } from 'lucide-react'
 import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
-import { fitColumns, METRIC_WIDTH, specForColumn, STATUS_MIN, wantsGenericStatus, type ColSpec } from './fit'
+import { fitColumns, METRIC_WIDTH, specForColumn, STATUS_MIN, type ColSpec } from './fit'
 import { HealthDot } from '@/components/HealthDot'
 import { healthTextClass } from '@/lib/health'
 import { fuzzyIndices } from '@/lib/fuzzy'
@@ -18,7 +18,7 @@ import type { SortSpec } from '@/store/tabs'
 import { isLabelFilter } from './rows'
 import { parseFilter } from './filter'
 import { Sparkline } from './Sparkline'
-import { columnKeyOf } from './columns'
+import { viewColumns, type ViewColumn } from './columns'
 
 export const ROW_HEIGHT = 26
 
@@ -264,15 +264,31 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   // Only the free text of the filter highlights names (not `column:value` terms).
   const nameQuery = useMemo(() => parseFilter(p.filter).text, [p.filter])
   const all = useMemo(() => {
-    const cols: TableCol[] = []
-    const add = (spec: Omit<ColSpec, 'id'>, def: ColumnDef<Summary> & { id: string; meta: ColMeta }) => cols.push({ spec: { ...spec, id: def.id }, def })
-    if (!isEvent) {
-      add(
-        { min: 224, grow: 0, priority: 0, flex: true },
-        {
-          id: 'name',
-          meta: { sortId: 'name', title: 'Name' },
-          cell: ({ row }) => {
+    const spec = (vc: ViewColumn): Omit<ColSpec, 'id'> => {
+      switch (vc.id) {
+        case 'name':
+          return { min: 224, grow: 0, priority: 0, flex: true }
+        case 'context':
+          return { min: 90, max: 180, grow: 0.4, priority: 0.5 }
+        case 'kind':
+          return { min: 80, max: 140, grow: 0.3, priority: 0.25 }
+        case 'namespace':
+          return { min: 90, max: 160, grow: 0.4, priority: 0.25 }
+        case 'status':
+          return { min: STATUS_MIN, max: 150, grow: 0.1, priority: 0 }
+        case 'created':
+          return { min: 52, max: 64, grow: 0, priority: 0 }
+        case 'cpu':
+        case 'mem':
+          // A sparkline column is one unit: shown whole or hidden, after the kind's optional columns.
+          return { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 }
+      }
+      return specForColumn(vc.column!, p.kind)
+    }
+    const cell = (vc: ViewColumn): ColumnDef<Summary>['cell'] => {
+      switch (vc.id) {
+        case 'name':
+          return ({ row }) => {
             const s = row.original
             const ns = s.ref?.namespace ?? ''
             const outOfScope = !!ns && scopeSet.size > 0 && !scopeSet.has(ns)
@@ -285,107 +301,72 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
                 {outOfScope && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
               </span>
             )
-          },
-        },
-      )
-    }
-    const want = new Set(p.visible ?? [])
-    if (p.showContext) {
-      add(
-        { min: 90, max: 180, grow: 0.4, priority: 0.5 },
-        { id: 'context', meta: { sortId: 'context', title: 'Context' }, cell: ({ row }) => <ContextCell context={row.original.ref?.context ?? ''} /> },
-      )
-    }
-    if (p.mixedKinds || want.has('kind')) {
-      add(
-        { min: 80, max: 140, grow: 0.3, priority: 0.25 },
-        { id: 'kind', meta: { sortId: 'kind', title: 'Kind' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span> },
-      )
-    }
-    if (p.showNamespace || want.has('namespace')) {
-      add(
-        { min: 90, max: 160, grow: 0.4, priority: 0.25 },
-        { id: 'namespace', meta: { sortId: 'namespace', title: 'Namespace' }, cell: ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span> },
-      )
-    }
-    if (wantsGenericStatus(p.kind ?? '', p.columns)) {
-      add(
-        { min: STATUS_MIN, max: 150, grow: 0.1, priority: 0 },
-        {
-          id: 'status',
-          meta: { sortId: 'status', title: 'Status' },
-          cell: ({ row }) => {
+          }
+        case 'context':
+          return ({ row }) => <ContextCell context={row.original.ref?.context ?? ''} />
+        case 'kind':
+          return ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span>
+        case 'namespace':
+          return ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span>
+        case 'status':
+          return ({ row }) => {
             const s = row.original
             return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : s.status}</span>
-          },
-        },
-      )
-    }
-    for (const c of p.columns) {
-      if (c.key === 'name' || c.key === 'namespace') continue
-      const right = c.type === ColumnType.NUMBER || c.type === ColumnType.QUANTITY || c.type === ColumnType.AGE
-      add(specForColumn(c, p.kind), {
-        id: `f:${c.key}`,
-        meta: { align: right ? 'right' : undefined, sortId: `f:${c.key}`, title: c.title },
-        cell: ({ row }) => {
-          const s = row.original
-          const v = s.fields[c.key] ?? ''
-          if (c.key === 'status') {
-            return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : v || s.status}</span>
           }
-          if (c.type === ColumnType.AGE) return <AgeCell ms={parseTime(v)} />
-          if (c.key === 'restarts' && Number(v) > 0) {
-            return <span className={cn('tabular-nums', Number(v) > 5 ? 'text-warning' : '')}>{v}</span>
+        case 'created':
+          return ({ row }) => <AgeCell ms={tsToMs(row.original.created)} />
+        case 'cpu':
+        case 'mem': {
+          const which = vc.id
+          return ({ row }) => <MetricCellLive s={row.original} which={which} />
+        }
+      }
+      const c = vc.column!
+      const right = vc.align === 'right'
+      return ({ row }) => {
+        const s = row.original
+        const v = s.fields[c.key] ?? ''
+        if (c.key === 'status') {
+          return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : v || s.status}</span>
+        }
+        if (c.type === ColumnType.AGE) return <AgeCell ms={parseTime(v)} />
+        if (c.key === 'restarts' && Number(v) > 0) {
+          return <span className={cn('tabular-nums', Number(v) > 5 ? 'text-warning' : '')}>{v}</span>
+        }
+        if (isEvent) {
+          const warn = s.fields.type === 'Warning'
+          if (c.key === 'type') return <span className={cn('truncate', warn ? 'font-medium text-warning' : 'text-fg-muted')}>{v}</span>
+          if (c.key === 'reason') {
+            return (
+              <span className={cn('flex min-w-0 items-center gap-1.5', warn && 'text-warning')}>
+                {warn && <HealthDot health="warning" />}
+                <span className="truncate">{v}</span>
+              </span>
+            )
           }
-          if (isEvent) {
-            const warn = s.fields.type === 'Warning'
-            if (c.key === 'type') return <span className={cn('truncate', warn ? 'font-medium text-warning' : 'text-fg-muted')}>{v}</span>
-            if (c.key === 'reason') {
-              return (
-                <span className={cn('flex min-w-0 items-center gap-1.5', warn && 'text-warning')}>
-                  {warn && <HealthDot health="warning" />}
-                  <span className="truncate">{v}</span>
-                </span>
-              )
-            }
-            if (c.key === 'object') return <span className="mono truncate text-fg-muted">{v}</span>
-            if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
-          } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
-          return (
-            <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 40 ? v : undefined}>
-              {v}
-            </span>
-          )
-        },
-      })
+          if (c.key === 'object') return <span className="mono truncate text-fg-muted">{v}</span>
+          if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
+        } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
+        return (
+          <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 40 ? v : undefined}>
+            {v}
+          </span>
+        )
+      }
     }
-    if (!p.columns.some((c) => c.type === ColumnType.AGE)) {
-      add(
-        { min: 52, max: 64, grow: 0, priority: 0 },
-        {
-          id: 'created',
-          meta: { align: 'right', sortId: 'created', title: 'Age' },
-          cell: ({ row }) => <AgeCell ms={tsToMs(row.original.created)} />,
-        },
-      )
-    }
-    if (showMetrics) {
-      // A sparkline column is one unit: shown whole or hidden, after the kind's optional columns.
-      add(
-        { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
-        { id: 'cpu', meta: { align: 'right', sortId: 'cpu', title: 'CPU' }, cell: ({ row }) => <MetricCellLive s={row.original} which="cpu" /> },
-      )
-      add(
-        { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 },
-        { id: 'mem', meta: { align: 'right', sortId: 'mem', title: 'Memory' }, cell: ({ row }) => <MetricCellLive s={row.original} which="mem" /> },
-      )
-    }
-    if (!p.visible?.length) return cols
-    const order = new Map(p.visible.map((k, i) => [k, i]))
-    // A Layout's column choice is per kind, not per Tab: Name, and a fleet Tab's Context, always show.
-    const always = (c: TableCol) => c.spec.id === 'name' || c.spec.id === 'context'
-    const rank = (c: TableCol) => order.get(columnKeyOf(c.spec.id)) ?? (always(c) ? -1 : 1e9)
-    return cols.filter((c) => always(c) || order.has(columnKeyOf(c.spec.id))).sort((a, b) => rank(a) - rank(b))
+    const shown = viewColumns({
+      columns: p.columns,
+      kind: p.kind,
+      mixedKinds: p.mixedKinds,
+      showNamespace: p.showNamespace,
+      showContext: p.showContext,
+      metrics: showMetrics,
+      visible: p.visible,
+    })
+    return shown.map((vc): TableCol => {
+      const meta: ColMeta = { align: vc.align, sortId: vc.id, title: vc.title }
+      return { spec: { ...spec(vc), id: vc.id }, def: { id: vc.id, meta, cell: cell(vc) } }
+    })
     // Age and metric cells refresh themselves (AgeCell, MetricsCtx): neither the clock nor the
     // metrics version may be a dependency here.
   }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.showContext, nameQuery, showMetrics, scopeSet, p.visible])

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { copyViewMarkdown, hasView, viewKey } from '@/features/export/viewExport'
 import { useTabScope, useScopeKinds, useScopeNamespaces } from '@/store/useScope'
 import { scopeOf } from '@/store/scope'
 import { Command } from 'cmdk'
@@ -210,6 +211,10 @@ export function CommandBar() {
     for (const c of commandsFor(commands, sel?.kind, readOnly)) {
       if (!sel || !c.available) continue
       out.push(cmd(`run:${c.id}`, `${c.label} ${sel.name}`, () => requestRun(tab.id, c, [sel]), [c.id, c.label.toLowerCase(), `run ${c.label.toLowerCase()}`, c.command], c.key ? `. ${c.key}` : '.'))
+    }
+    // Copy the focused resource view (else the Primary Pane's) as Markdown.
+    if (hasView(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary'))) {
+      out.push(cmd('copy-markdown', 'Copy view as Markdown', () => copyViewMarkdown(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary')), ['markdown', 'export', 'copy table', 'report'], 'M'))
     }
     const prot = contexts.find((c) => c.name === ctx)
     out.push(
