@@ -589,11 +589,13 @@ export function createMockTransport(): Transport {
           }
         }
         const tail = Number(req.tailLines) > 0 ? Number(req.tailLines) : 500;
+        // Time range (US-8.2): only lines newer than since_seconds, like PodLogOptions.SinceSeconds.
+        const since = Number(req.sinceSeconds) > 0 ? Date.now() - Number(req.sinceSeconds) * 1000 : -Infinity;
         const r = rng(hashString(seed));
         const mk = (g: LogGen, l: { text: string; time: Date }) => ({ pod: g.src.pod.name, container: g.src.container, text: l.text, timestamp: req.timestamps ? nano(l.time, r) : "" });
         type Line = ReturnType<typeof mk> & { t: number };
         const initial: Line[] = [];
-        for (const g of gens) for (const l of g.tail(tail, req.previous)) initial.push({ ...mk(g, l), t: l.time.getTime() });
+        for (const g of gens) for (const l of g.tail(tail, req.previous)) if (l.time.getTime() >= since) initial.push({ ...mk(g, l), t: l.time.getTime() });
         initial.sort((a, b) => a.t - b.t);
         const lines = initial.slice(-tail).map(({ t, ...rest }) => (void t, rest));
         for (let i = 0; i < lines.length; i += 500) yield { lines: lines.slice(i, i + 500) };

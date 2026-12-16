@@ -64,3 +64,21 @@ describe("mock workload logs follow pods (US-8.6)", () => {
     expect(infos.some((i) => i.startsWith("new pod "))).toBe(true);
   }, 30_000);
 });
+
+describe("mock logs time range (LogsRequest.sinceSeconds)", () => {
+  it("returns only lines newer than the range", async () => {
+    const pod = (await pods()).find((s) => s.health !== 0)!;
+    const read = async (sinceSeconds: bigint) => {
+      const times: number[] = [];
+      for await (const chunk of createClient(LogService, transport).logs({ ref: pod.ref, follow: false, tailLines: 50_000n, sinceSeconds, timestamps: true }))
+        for (const l of chunk.lines) times.push(Date.parse(l.timestamp));
+      return times;
+    };
+    const all = await read(0n);
+    const recent = await read(300n);
+    const cutoff = Date.now() - 300_000 - 5_000;
+    expect(all.some((t) => t < cutoff)).toBe(true);
+    expect(recent.length).toBeGreaterThan(0);
+    expect(recent.every((t) => t >= cutoff)).toBe(true);
+  });
+});
