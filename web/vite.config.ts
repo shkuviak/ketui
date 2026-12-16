@@ -1,12 +1,54 @@
 import { defineConfig } from 'vitest/config'
-import type { Plugin } from 'vite'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import type { Plugin, ProxyOptions } from 'vite'
+import type { ClientRequest } from 'node:http'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
-const backend = 'http://127.0.0.1:7787'
+const backendPort = 7787
+const backend = `http://127.0.0.1:${backendPort}`
+
+/**
+ * The running Backend's session token, from its backend.json (the same directories as
+ * internal/daemon.RuntimeDir). The dev proxy sends it: `serve --dev` accepts Vite's origin but,
+ * like any request, still needs the token. Read on every request, so a restarted Backend's new
+ * token is picked up.
+ */
+function backendToken(): string | undefined {
+  const env = process.env
+  const uid = process.getuid?.()
+  const dirs = [
+    env.KETUI_RUNTIME_DIR,
+    env.XDG_RUNTIME_DIR && join(env.XDG_RUNTIME_DIR, 'ketui'),
+    join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ketui', 'run'),
+    uid !== undefined ? join(tmpdir(), `ketui-${uid}`) : undefined,
+  ]
+  for (const dir of dirs) {
+    if (!dir) continue
+    try {
+      const info = JSON.parse(readFileSync(join(dir, 'backend.json'), 'utf8')) as { port?: number; token?: string }
+      if (info.port === backendPort && info.token) return info.token
+    } catch {
+      // not this directory
+    }
+  }
+  return undefined
+}
+
+/** Adds the Backend's token to each proxied request and WebSocket upgrade. */
+const withToken: Pick<ProxyOptions, 'configure'> = {
+  configure(proxy) {
+    const add = (req: ClientRequest) => {
+      const t = backendToken()
+      if (t) req.setHeader('Authorization', `Bearer ${t}`)
+    }
+    proxy.on('proxyReq', add)
+    proxy.on('proxyReqWs', add)
+  },
+}
 
 /**
  * Vite empties dist/ on build; keep dist/.gitkeep so `go build` (web/embed.go
@@ -37,8 +79,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/ketui.v1.': { target: backend, changeOrigin: false },
-      '/ws': { target: backend, ws: true, changeOrigin: false },
+      '/ketui.v1.': { target: backend, changeOrigin: false, ...withToken },
+      '/ws': { target: backend, ws: true, changeOrigin: false, ...withToken },
     },
   },
   build: {

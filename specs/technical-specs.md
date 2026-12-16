@@ -25,7 +25,7 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 - `make gen`: runs `buf generate`, which writes Go to `gen/` and TS (protoc-gen-es v2, which includes service descriptors) to `web/src/gen/`.
 - `make web`: runs `pnpm -C web build`, which writes `web/dist`.
 - `make build`: runs `make web`, then `go build -o bin/ketui ./cmd/ketui`. The `web` Go package does `//go:embed all:dist`.
-- `make dev`: runs `ketui serve --dev --port 7787` and `pnpm -C web dev` (port 5173) side by side. Vite proxies `/ketui.v1.*` and `/ws/*` to `127.0.0.1:7787`. In `--dev` mode the Backend also accepts `Origin: http://localhost:5173` and skips the token check for those requests.
+- `make dev`: runs `ketui serve --dev --port 7787` and `pnpm -C web dev` (port 5173) side by side. Vite proxies `/ketui.v1.*` and `/ws/*` to `127.0.0.1:7787`. In `--dev` mode the Backend also accepts `Origin: http://localhost:5173` (and Vite's Host). The token is still required: the Vite proxy reads it from `backend.json` and sends it as `Authorization: Bearer`. Any local process can forge an Origin header, so it never replaces the token.
 - `VITE_MOCK=1 pnpm -C web dev`: the Frontend uses an in-browser mock transport (`createRouterTransport`) with generated fake data. No Backend or cluster is needed.
 
 ## 3. Processes and lifecycle

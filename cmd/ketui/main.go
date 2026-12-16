@@ -80,7 +80,7 @@ func launch(args []string) int {
 func serve(args []string) int {
 	fs := flag.NewFlagSet("ketui serve", flag.ExitOnError)
 	port := fs.Int("port", 7787, "TCP port on 127.0.0.1 (a random free port is used if it is busy)")
-	dev := fs.Bool("dev", false, "development mode: also accept the Vite dev server origin (http://localhost:5173)")
+	dev := fs.Bool("dev", false, "development mode: also accept the Vite dev server origin (http://localhost:5173); its proxy adds the token")
 	kubeconfig := fs.String("kubeconfig", "", kubeconfigHelp)
 	kubeDir := fs.String("kubeconfig-dir", "", kubeDirHelp)
 	_ = fs.Parse(args)

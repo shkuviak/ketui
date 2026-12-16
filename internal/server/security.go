@@ -10,7 +10,9 @@ import (
 // SessionCookie is the cookie that carries the session token.
 const SessionCookie = "ketui_session"
 
-// DevOrigin is the Vite dev server, accepted in --dev mode.
+// DevOrigin is the Vite dev server, accepted in --dev mode. Its requests still need the token: the
+// Vite proxy adds it from backend.json (web/vite.config.ts). An Origin header proves nothing outside
+// a browser, so it never replaces authentication.
 const DevOrigin = "http://localhost:5173"
 
 // security implements technical-specs §4.1 for the TCP listener.
@@ -63,7 +65,7 @@ func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !devOrigin && !h.authenticated(r) {
+	if !h.authenticated(r) {
 		http.Error(w, "unauthenticated", http.StatusUnauthorized)
 		return
 	}

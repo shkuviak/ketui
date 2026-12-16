@@ -100,11 +100,16 @@ func TestSecurity(t *testing.T) {
 
 func TestDevOrigin(t *testing.T) {
 	h := newHarness(t, harnessOpts{dev: true})
-	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin) }); got != 200 {
+	bearer := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+h.token) }
+	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin); bearer(r) }); got != 200 {
 		t.Fatalf("dev origin: %d", got)
 	}
-	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin); r.Host = "localhost:5173" }); got != 200 {
+	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin); r.Host = "localhost:5173"; bearer(r) }); got != 200 {
 		t.Fatalf("dev origin via vite proxy host: %d", got)
+	}
+	// Any local process can send this Origin: it never stands in for the token.
+	if got := rawHello(t, h, func(r *http.Request) { r.Header.Set("Origin", DevOrigin); r.Host = "localhost:5173" }); got != 401 {
+		t.Fatalf("dev origin without a token: %d", got)
 	}
 	if got := rawHello(t, h, nil); got != 401 {
 		t.Fatalf("no origin still needs a token: %d", got)

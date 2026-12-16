@@ -30,7 +30,8 @@ type Options struct {
 	Token string
 	// Port is the TCP port, used for the Host/Origin checks.
 	Port int
-	// Dev additionally accepts the Vite dev server origin (http://localhost:5173) without a token.
+	// Dev additionally accepts the Vite dev server's origin and host (http://localhost:5173); requests
+	// still need the token, which the Vite proxy adds.
 	Dev bool
 	// Version and Protocol are reported by SystemService.Hello.
 	Version  string
