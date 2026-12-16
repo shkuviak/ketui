@@ -22,12 +22,29 @@ export type LogStatus = 'connecting' | 'streaming' | 'ended' | 'reconnecting' | 
 
 export const MAX_LINES = 50_000
 
+/** How far back a Logs Pane reads (US-8.2): the last lines, or a time range (its newest MAX_LINES). */
+export interface LogRange {
+  id: string
+  label: string
+  tailLines: bigint
+  sinceSeconds: bigint
+}
+
+export const LOG_RANGES: readonly LogRange[] = [
+  { id: 'tail', label: 'last 500', tailLines: 500n, sinceSeconds: 0n },
+  { id: '5m', label: 'last 5m', tailLines: BigInt(MAX_LINES), sinceSeconds: 300n },
+  { id: '1h', label: 'last 1h', tailLines: BigInt(MAX_LINES), sinceSeconds: 3600n },
+  { id: '24h', label: 'last 24h', tailLines: BigInt(MAX_LINES), sinceSeconds: 86_400n },
+  { id: 'all', label: 'all (50k max)', tailLines: BigInt(MAX_LINES), sinceSeconds: 0n },
+]
+
 export interface LogStreamOptions {
   ref: ResourceRef
   /** More pods / workloads interleaved with `ref` (bulk logs). */
   refs?: ResourceRef[]
   container: string
   previous: boolean
+  range: LogRange
   /** Bump to force a fresh stream (Reconnect). */
   nonce: number
 }
@@ -76,14 +93,14 @@ export function useLogStream(opts: LogStreamOptions, key: string) {
     }
 
     const run = async () => {
-      const { ref, refs, container, previous } = optsRef.current
+      const { ref, refs, container, previous, range } = optsRef.current
       let attempt = 0
       let first = true
       while (!signal.aborted) {
         setStatus(first ? 'connecting' : 'reconnecting')
         try {
           const stream = api().logs.logs(
-            { ref, refs: refs ?? [], container, follow: !previous, tailLines: 500n, previous, timestamps: true },
+            { ref, refs: refs ?? [], container, follow: !previous, tailLines: range.tailLines, sinceSeconds: range.sinceSeconds, previous, timestamps: true },
             { signal },
           )
           let opened = false

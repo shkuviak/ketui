@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Download,
+  Filter,
   History,
   Search,
   WrapText,
@@ -20,10 +21,11 @@ import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { isPod } from '@/lib/k8s'
 import { cn, copyText } from '@/lib/utils'
 import { tabActions } from '@/store/tabs'
+import { findSummaryInFeeds } from '@/store/feed'
 import { Kbd } from '@/components/ui/kbd'
 import { LogRow } from './LogRow'
 import { PaneToolbar, StatusDot, ToolbarButton, ToolbarSep, ToolbarToggle } from './toolbar'
-import { MAX_LINES, useLogStream, type LogStatus } from './useLogStream'
+import { LOG_RANGES, MAX_LINES, useLogStream, type LogRange, type LogStatus } from './useLogStream'
 import { stripAnsi } from './ansi'
 
 const ROW_H = 18
@@ -77,6 +79,9 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   const [menuOpen, setMenuOpen] = useState(false)
   const [nonce, setNonce] = useState(0)
   const [unseen, setUnseen] = useState(0)
+  const [range, setRange] = useState<LogRange>(LOG_RANGES[0])
+  // Filter mode (US-8.2): only the lines matching the search are shown.
+  const [only, setOnly] = useState(false)
 
   // Workload with a chosen pod → stream that pod; otherwise the target itself (all pods).
   const ref = useMemo(() => {
@@ -90,13 +95,20 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   const extra = pane.opts.refs
   const refs = useMemo(() => (extra ?? []).map((r) => refFromSel(r)), [extra])
   const refsKey = refs.map((r) => `${r.context}/${r.namespace}/${r.kind?.kind}/${r.name}`).join(',')
-  const streamKey = `${context}|${ref.namespace}|${ref.kind?.kind}|${ref.name}|${refsKey}|${container}|${previous}|${nonce}`
-  const { lines, version, status, message, containers: seen, pods } = useLogStream({ ref, refs, container, previous, nonce }, streamKey)
+  const streamKey = `${context}|${ref.namespace}|${ref.kind?.kind}|${ref.name}|${refsKey}|${container}|${previous}|${range.id}|${nonce}`
+  const { lines, version, status, message, containers: seen, pods } = useLogStream({ ref, refs, container, previous, range, nonce }, streamKey)
   const declared = useContainerNames(pane)
   const containerList = useMemo(() => {
     const s = new Set([...declared, ...seen])
     return [...s]
   }, [declared, seen])
+
+  // A Pod's container that restarted: its crash is in the previous instance's logs (US-8.7). Read
+  // from the Pod's row in the shared feeds, refreshed as the Pane re-renders.
+  const podRow = isPod(pane.target.kind) && !refs.length ? findSummaryInFeeds(pane.target) : undefined
+  const podContainers = podRow?.detail.case === 'pod' ? podRow.detail.value.containers.filter((c) => !c.init) : []
+  const shownContainer = container && container !== '*' ? podContainers.find((c) => c.name === container) : podContainers[0]
+  const restarts = container === '*' ? 0 : (shownContainer?.restarts ?? 0)
 
   const multiPod = refs.length > 0 || (!isPod(pane.target.kind) && !pane.opts.pod)
   const showPod = multiPod && (pods.length > 1 || !isPod(pane.target.kind) || refs.length > 0)
@@ -112,20 +124,26 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
     // `version` tracks in-place mutation of `lines`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, version, lines])
-  const currentLine = matches.length ? matches[Math.min(matchIdx, matches.length - 1)] : -1
+  // What the list shows: every line, or (filter mode) the matching ones. Indices below are rows of
+  // that view; `matches` index `lines`.
+  const shown = only && q ? matches : null
+  const count = shown ? shown.length : lines.length
+  const lineAt = (i: number) => (shown ? lines[shown[i]] : lines[i])
+  const viewMatches = useMemo(() => (shown ? shown.map((_, k) => k) : matches), [shown, matches])
+  const currentLine = viewMatches.length ? viewMatches[Math.min(matchIdx, viewMatches.length - 1)] : -1
 
   // ---------- virtual list ----------
   const scrollRef = useRef<HTMLDivElement>(null)
   const virt = useVirtualizer({
-    count: lines.length,
+    count,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 24,
-    getItemKey: (i) => lines[i]?.id ?? i,
+    getItemKey: (i) => lineAt(i)?.id ?? i,
   })
   useEffect(() => {
     virt.measure()
-  }, [wrap, showTs, virt])
+  }, [wrap, showTs, virt, shown])
 
   const followRef = useRef(follow)
   followRef.current = follow
@@ -136,9 +154,9 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   useLayoutEffect(() => {
     const added = lines.length - prevCount.current
     prevCount.current = lines.length
-    if (!lines.length) return
+    if (!count) return
     if (followRef.current) {
-      virt.scrollToIndex(lines.length - 1, { align: 'end' })
+      virt.scrollToIndex(count - 1, { align: 'end' })
     } else if (added > 0) {
       setUnseen((u) => u + added)
     }
@@ -148,8 +166,8 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   const resume = useCallback(() => {
     setFollow(true)
     setUnseen(0)
-    if (lines.length) virt.scrollToIndex(lines.length - 1, { align: 'end' })
-  }, [lines, virt])
+    if (count) virt.scrollToIndex(count - 1, { align: 'end' })
+  }, [count, virt])
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -166,13 +184,13 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
 
   const jumpToMatch = useCallback(
     (delta: number) => {
-      if (!matches.length) return
-      const next = (Math.min(matchIdx, matches.length - 1) + delta + matches.length) % matches.length
+      if (!viewMatches.length) return
+      const next = (Math.min(matchIdx, viewMatches.length - 1) + delta + viewMatches.length) % viewMatches.length
       setMatchIdx(next)
       setFollow(false)
-      virt.scrollToIndex(matches[next], { align: 'center' })
+      virt.scrollToIndex(viewMatches[next], { align: 'center' })
     },
-    [matches, matchIdx, virt],
+    [viewMatches, matchIdx, virt],
   )
 
   // Keep the current match index in range when the query changes.
@@ -197,20 +215,21 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
     else tabActions.updateDock(tab.id, pane.id, { container: c })
     setMenuOpen(false)
   }
+  // Copy and download take what is shown: the filtered lines in filter mode.
   const plainText = () =>
-    lines
+    (shown ? shown.map((i) => lines[i]) : lines)
       .filter((l) => !l.notice)
       .map((l) => [showTs && l.timestamp, showPod && l.pod, showContainer && l.container && `[${l.container}]`, stripAnsi(l.text)].filter(Boolean).join(' '))
       .join('\n')
   const copyAll = async () => {
-    if (await copyText(plainText())) toast.success(`Copied ${lines.length.toLocaleString()} lines`)
+    if (await copyText(plainText())) toast.success(`Copied ${count.toLocaleString()} lines`)
     else toast.error('Clipboard not available')
   }
   const download = () => {
     const blob = new Blob([plainText() + '\n'], { type: 'text/plain' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${pane.opts.pod ?? pane.target.name}${refs.length ? `-and-${refs.length}-more` : ''}${container && container !== '*' ? '-' + container : ''}${previous ? '-previous' : ''}.log`
+    a.download = `${pane.opts.pod ?? pane.target.name}${refs.length ? `-and-${refs.length}-more` : ''}${container && container !== '*' ? '-' + container : ''}${previous ? '-previous' : ''}${shown ? '-filtered' : ''}.log`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
@@ -227,6 +246,16 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
     { keys: ['n'], description: 'Next match', group: g, handler: () => jumpToMatch(1) },
     { keys: ['N'], description: 'Previous match', group: g, handler: () => jumpToMatch(-1) },
     { keys: ['p'], description: 'Toggle previous container instance', group: g, handler: () => setPrevious((p) => !p) },
+    { keys: ['s'], description: 'Time range: last 500 lines, 5m, 1h, 24h, all', group: g, handler: () => setRange((r) => LOG_RANGES[(LOG_RANGES.indexOf(r) + 1) % LOG_RANGES.length]) },
+    {
+      keys: ['F'],
+      description: 'Show only lines matching the search',
+      group: g,
+      handler: () => {
+        if (!searchOpen) openSearch()
+        setOnly((o) => !o)
+      },
+    },
     { keys: ['c'], description: 'Choose container', group: g, handler: () => setMenuOpen(true) },
     { keys: ['G'], description: 'Jump to end and follow', group: g, handler: resume },
     {
@@ -322,10 +351,17 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
         <ToolbarToggle pressed={showTs} onClick={() => setShowTs((t) => !t)} label="Time" hotkey="t" icon={<Clock />} />
         <ToolbarToggle pressed={previous} onClick={() => setPrevious((p) => !p)} label="Previous" hotkey="p" icon={<History />} />
         <ToolbarToggle pressed={searchOpen} onClick={() => (searchOpen ? closeSearch() : openSearch())} label="Search" hotkey="/" icon={<Search />} />
+        <ToolbarToggle pressed={only} onClick={() => setOnly((o) => !o)} label="Only matches" hotkey="⇧F" icon={<Filter />} />
+        <ToolbarButton onClick={() => setRange((r) => LOG_RANGES[(LOG_RANGES.indexOf(r) + 1) % LOG_RANGES.length])} tip="Time range (s)">
+          <span className="mono text-2xs" data-testid="log-range">
+            {range.label}
+          </span>
+        </ToolbarButton>
         <div className="ml-auto flex items-center gap-2">
           <Tipless message={message} status={status} />
           <StatusDot tone={st.tone} label={st.label} pulse={status === 'connecting' || status === 'reconnecting'} />
           <span className="tabular-nums text-fg-subtle">
+            {shown ? `${count.toLocaleString()} of ` : ''}
             {lines.length.toLocaleString()}
             {lines.length >= MAX_LINES ? '+' : ''} lines
           </span>
@@ -362,13 +398,25 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
             className="mono h-6 min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
           />
           <span className="text-xs tabular-nums text-fg-subtle">
-            {q ? (matches.length ? `${Math.min(matchIdx, matches.length - 1) + 1}/${matches.length}` : 'no matches') : ''}
+            {q ? (viewMatches.length ? `${Math.min(matchIdx, viewMatches.length - 1) + 1}/${viewMatches.length}` : 'no matches') : ''}
           </span>
           <span className="flex items-center gap-1 text-2xs text-fg-subtle">
             <Kbd>↵</Kbd>/<Kbd>n</Kbd> next <Kbd>N</Kbd> prev
           </span>
           <button type="button" onClick={closeSearch} className="rounded p-0.5 text-fg-subtle hover:bg-bg-muted hover:text-fg">
             <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {restarts > 0 && !previous && (
+        <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border bg-warning/8 px-2 text-xs text-warning" data-testid="restart-hint">
+          <History className="size-3.5" />
+          <span>
+            <span className="mono">{shownContainer?.name}</span> restarted {restarts}×: the last crash is in the previous instance's logs.
+          </span>
+          <button type="button" onClick={() => setPrevious(true)} className="ml-auto flex items-center gap-1 rounded px-1 hover:bg-warning/15">
+            Show <Kbd>p</Kbd>
           </button>
         </div>
       )}
@@ -380,15 +428,15 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
           onScroll={onScroll}
           className={cn('mono absolute inset-0 overflow-auto leading-[18px] text-fg outline-none', !wrap && 'overflow-x-auto')}
         >
-          {lines.length === 0 ? (
+          {count === 0 ? (
             <div className="flex h-full items-center justify-center text-sm text-fg-subtle">
-              {status === 'connecting' ? 'Waiting for logs…' : status === 'error' ? message || 'Failed to load logs' : previous ? 'No previous instance logs' : 'No log lines yet'}
+              {shown && lines.length ? `No lines match “${query}”` : status === 'connecting' ? 'Waiting for logs…' : status === 'error' ? message || 'Failed to load logs' : previous ? 'No previous instance logs' : 'No log lines yet'}
             </div>
           ) : (
             <div style={{ height: virt.getTotalSize(), position: 'relative', minWidth: wrap ? undefined : 'max-content' }}>
               <div style={{ position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${items[0]?.start ?? 0}px)` }}>
                 {items.map((vi) => {
-                  const entry = lines[vi.index]
+                  const entry = lineAt(vi.index)
                   if (!entry) return null
                   return (
                     <div key={vi.key} data-index={vi.index} ref={wrap ? virt.measureElement : undefined} style={wrap ? undefined : { height: ROW_H }}>
@@ -408,7 +456,7 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
             </div>
           )}
         </div>
-        {!follow && lines.length > 0 && (
+        {!follow && count > 0 && (
           <button
             type="button"
             onClick={resume}

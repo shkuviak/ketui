@@ -435,6 +435,9 @@ func (ls *logSession) followContainer(ctx context.Context, p podKey, container s
 	if tail > 0 {
 		opts.TailLines = &tail
 	}
+	if since := req.GetSinceSeconds(); since > 0 {
+		opts.SinceSeconds = &since
+	}
 	var started time.Time // StartedAt of the container instance being streamed
 	if fresh {
 		st, ok := ls.waitRunning(ctx, p, container, time.Time{})
@@ -466,7 +469,7 @@ func (ls *logSession) followContainer(ctx context.Context, p podKey, container s
 		started = st
 		// Resume after the last streamed moment, so the tail isn't repeated.
 		since := metav1.NewTime(end)
-		opts.TailLines, opts.SinceTime = nil, &since
+		opts.TailLines, opts.SinceSeconds, opts.SinceTime = nil, nil, &since
 	}
 }
 

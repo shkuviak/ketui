@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/discovery/cached/memory"
 	fakediscovery "k8s.io/client-go/discovery/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 	"ketui/gen/ketui/v1/ketuiv1connect"
@@ -335,4 +336,33 @@ func TestLogsFollowWorkload(t *testing.T) {
 		}
 	}
 	t.Fatalf("infos %q, api-2 lines %d, err %v", infos, api2, stream.Err())
+}
+
+func TestLogsSince(t *testing.T) {
+	h := newHarness(t, harnessOpts{objs: []runtime.Object{testPod("api-1", "main")}})
+	c := ketuiv1connect.NewLogServiceClient(h.bearer(), h.http.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := c.Logs(ctx, connect.NewRequest(&ketuiv1.LogsRequest{
+		Ref:          &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: "api-1"},
+		SinceSeconds: 300,
+		TailLines:    50_000,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for stream.Receive() {
+	}
+	if err := stream.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var opts *corev1.PodLogOptions
+	for _, a := range h.typed.Actions() {
+		if g, ok := a.(clienttesting.GenericAction); ok && a.GetSubresource() == "log" {
+			opts, _ = g.GetValue().(*corev1.PodLogOptions)
+		}
+	}
+	if opts == nil || opts.SinceSeconds == nil || *opts.SinceSeconds != 300 || opts.TailLines == nil || *opts.TailLines != 50_000 {
+		t.Fatalf("log options = %+v", opts)
+	}
 }

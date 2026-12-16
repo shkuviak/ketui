@@ -274,12 +274,14 @@ With rows marked, only the marked rows are copied.
 
 ## 8. Logs
 
-**US-8.1** `l` opens a Logs Pane for the selected pod, following by default and showing the last 500 lines.
+**US-8.1** `l` opens a Logs Pane for the selected pod, following by default and showing the last 500 lines. On a pod with several containers, it opens the one in trouble: crashing or failing first, then one that is not ready after restarts. Otherwise it opens the default container.
 **US-8.2** Inside the Logs Pane:
 - `f` toggles follow
 - `w` toggles wrap
 - `t` toggles timestamps
 - `/` searches and highlights, with `n`/`N` to move between matches
+- `Shift+F` shows only the lines that match the search (filter mode). Copy and download then take only those lines.
+- `s` changes the time range: the last 500 lines, the last 5 minutes, hour or 24 hours, or everything. Each range keeps its newest 50,000 lines.
 - `p` switches to the previous container instance
 - `c` chooses the container (or "all containers", with each line prefixed by its container)
 
@@ -287,6 +289,7 @@ With rows marked, only the marked rows are copied.
 **US-8.4** Lines with ANSI colours are rendered in colour. Scrolling up pauses follow automatically, and `G` resumes it.
 **US-8.5** Logs of a **Selection** (US-7.6.4) interleave every marked pod and every pod of every marked workload in one Logs Pane. A pod reached twice is streamed once; a resource that fails (e.g. gone) shows as an inline notice while the others keep streaming.
 **US-8.6** Following the logs of a workload (or of a Selection containing one), new pods join the stream as they are created, e.g. during a rollout or after a pod is replaced, and deleted pods are reported. A container that restarts is picked up again without repeating lines. These changes show as inline `info` lines ("new pod api-7f9c-x2kq: following it", "api-7f9c-abcd/main restarted", "pod api-7f9c-abcd deleted"). A workload with no pods yet waits for some instead of failing.
+**US-8.7** When the container shown has restarted, a bar says so (`api restarted 4×: the last crash is in the previous instance's logs`), and `p` or its **Show** button opens the previous instance.
 
 ---
 
