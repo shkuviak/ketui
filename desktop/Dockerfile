@@ -3,7 +3,7 @@
 # Builds the Linux desktop app (.deb, .rpm, AppImage) with no toolchain on the host:
 #
 #   task desktop:docker                      # → dist/desktop/
-#   docker build -f desktop/Dockerfile --build-arg KETUI_VERSION=1.2.3 --output dist/desktop .
+#   docker build -f desktop/Dockerfile --build-arg KETUI_VERSION="$(go run ./cmd/version)" --output dist/desktop .
 #
 # The build context is the repository root. Toolchains match the CI job (.github/workflows/
 # desktop.yml): Ubuntu 22.04, whose older glibc lets the AppImage and packages run on more
@@ -63,9 +63,10 @@ RUN --mount=type=cache,uid=${UID},target=/home/builder/.local/share/pnpm/store \
     cd desktop; \
     pnpm install --frozen-lockfile; \
     touch /tmp/build-start; \
-    # A release version (1.2.3, v1.2.3) also names the packages; `dev` keeps tauri.conf.json's.
-    v="${KETUI_VERSION#v}"; \
-    if echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then set -- --config "{\"version\":\"$v\"}"; else set --; fi; \
+    # The version (from git, cmd/version, passed by `task desktop:docker`) also names the packages,
+    # as plain X.Y.Z: installers take no pre-release or build part. `dev` keeps tauri.conf.json's.
+    v="${KETUI_VERSION#v}"; v="${v%%[-+]*}"; \
+    if echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then set -- --config "{\"version\":\"$v\"}"; else set --; fi; \
     # Builds web/ and the Go backend (scripts/sidecar.mjs), then the app and its packages.
     KETUI_VERSION="${KETUI_VERSION}" pnpm tauri build "$@"; \
     mkdir -p /home/builder/out; \

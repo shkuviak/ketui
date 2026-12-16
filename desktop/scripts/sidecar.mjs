@@ -40,7 +40,8 @@ function run(cmd, args, opts = {}) {
 
 const triple = process.env.TAURI_ENV_TARGET_TRIPLE || hostTriple()
 const { GOOS, GOARCH } = goTarget(triple)
-const version = process.env.KETUI_VERSION || 'dev'
+// Unset (a plain `pnpm tauri build`): from git, like `task build` (cmd/version).
+const version = process.env.KETUI_VERSION || gitVersion()
 
 if (!skipWeb) {
   run('pnpm', ['install', '--frozen-lockfile'], { cwd: join(root, 'web') })
@@ -55,3 +56,11 @@ run('go', ['build', '-trimpath', '-ldflags', `-s -w -X ketui/internal/daemon.Ver
   env: { ...process.env, GOOS, GOARCH, CGO_ENABLED: '0' },
 })
 console.log(`sidecar: ${out}`)
+
+function gitVersion() {
+  try {
+    return execFileSync('go', ['run', './cmd/version'], { cwd: root, encoding: 'utf8' }).trim() || 'dev'
+  } catch {
+    return 'dev'
+  }
+}

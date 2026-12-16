@@ -70,8 +70,10 @@ task desktop:build               # installers in desktop/src-tauri/target/releas
 Linux packages without installing any toolchain, only Docker (`.deb`, `.rpm` and AppImage in `dist/desktop/`):
 
 ```sh
-task desktop:docker VERSION=1.2.3
+task desktop:docker
 ```
+
+**Versions** come from git; nobody sets them by hand. A commit tagged `vX.Y.Z` builds as `X.Y.Z`. Later commits build as the next release's dev version, for example `0.2.0-dev.3+g1a2b3c4`. The next release follows the [Conventional Commits](https://www.conventionalcommits.org) since the last tag: `feat` bumps minor, `!` or `BREAKING CHANGE:` bumps major (minor before 1.0), and anything else bumps patch. `task version` shows both. `task release` tags the next release on a clean `main`; push the tag yourself.
 
 The app bundles `ketui` and shares the running backend with the CLI. Arguments are passed on (`ketui-desktop --kubeconfig FILE`). `KETUI_URL=http://localhost:5173` points the window at `task dev`'s Vite server. See [ADR 0005](docs/adr/0005-desktop-shell-loads-the-backend-url.md).
 

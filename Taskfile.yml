@@ -2,7 +2,12 @@
 version: '3'
 
 vars:
-  VERSION: '{{.VERSION | default "dev"}}'
+  # From git (cmd/version): the release tag on HEAD (1.2.0), else the next release's dev build
+  # (1.3.0-dev.4+g3c9f05f). Override with VERSION=… only to test a build.
+  VERSION:
+    sh: go run ./cmd/version
+  # Installers take a plain X.Y.Z: the version without its pre-release and build parts.
+  PKG_VERSION: '{{regexReplaceAll "[-+].*$" .VERSION ""}}'
   PORT: '{{.PORT | default "7787"}}'
   RUNTIME_DIR: '{{.XDG_RUNTIME_DIR | default "/tmp"}}/ketui'
   # buf and its protoc plugins usually come from `go install` (~/go/bin).
@@ -33,11 +38,13 @@ tasks:
     desc: Build the web frontend into web/dist
     deps: [install]
     dir: web
+    env:
+      KETUI_VERSION: '{{.VERSION}}'
     cmds:
       - pnpm build
 
   build:
-    desc: Build bin/ketui with the web frontend embedded (VERSION=… to stamp a release)
+    desc: Build bin/ketui with the web frontend embedded, versioned from git
     deps: [web]
     cmds:
       - go build -ldflags "-X ketui/internal/daemon.Version={{.VERSION}}" -o bin/ketui ./cmd/ketui
@@ -88,12 +95,34 @@ tasks:
     env:
       KETUI_VERSION: '{{.VERSION}}'
     cmds:
-      - pnpm tauri build {{.CLI_ARGS}}
+      - pnpm tauri build --config '{"version":"{{.PKG_VERSION}}"}' {{.CLI_ARGS}}
 
   desktop:docker:
     desc: Build the Linux desktop packages (.deb, .rpm, AppImage) in Docker into dist/desktop; needs only Docker
     cmds:
       - docker build -f desktop/Dockerfile --build-arg KETUI_VERSION={{.VERSION}} --target artifacts --output dist/desktop .
+
+  version:
+    desc: Print this build's version and the next release's
+    silent: true
+    cmds:
+      - 'echo "build:   {{.VERSION}}"'
+      - 'echo "release: $(go run ./cmd/version -release 2>&1)"'
+
+  release:
+    desc: Tag the next release (vX.Y.Z, from the Conventional Commits since the last tag) on a clean main; push it yourself
+    preconditions:
+      - sh: test "$(git rev-parse --abbrev-ref HEAD)" = main
+        msg: Release from main
+      - sh: test -z "$(git status --porcelain --untracked-files=no)"
+        msg: Commit or stash your changes first
+    vars:
+      NEXT:
+        sh: go run ./cmd/version -release
+    prompt: Tag v{{.NEXT}} on HEAD?
+    cmds:
+      - git tag -a v{{.NEXT}} -m "ketui {{.NEXT}}"
+      - 'echo "Tagged v{{.NEXT}}. Publish it with: git push origin v{{.NEXT}}"'
 
   mock:
     desc: Frontend only, against the in-browser mock backend (no cluster needed)

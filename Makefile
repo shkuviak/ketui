@@ -1,4 +1,5 @@
-VERSION ?= dev
+# From git (cmd/version): see `task version`.
+VERSION ?= $(shell go run ./cmd/version)
 export PATH := $(PATH):$(HOME)/go/bin
 
 .PHONY: gen web build test dev
