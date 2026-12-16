@@ -153,8 +153,7 @@ Shortcuts depend on the kind and are always listed in the `?` help overlay and t
 - A rollback rolls out that revision's pod template again: progress shows in the row status. When the workload already runs that template, nothing changes, and a toast says so.
 
 **US-7.14 Copy the view as Markdown**: `Shift+M` (or "Copy view as Markdown" in the Command Bar) copies the focused table for a write-up or an incident report. It copies:
-- a `# <view> - <Context(s)>` title and a `# <date> - <time> (UTC±hh:mm)` line;
-- the Namespace Scope, the filter and the Selection, when set;
+- one caption line, not a heading, so it doesn't add a section to the write-up: `**<view>** · <Context(s)> · <date> <time> UTC±hh:mm`, then the Namespace Scope, the filter and the Selection when set (`· namespace payments · filter \`api\` · 2 of 7 selected`);
 - the table as shown: the same columns, rows in view order, and ages relative to the copy time.
 
 With rows marked, only the marked rows are copied.

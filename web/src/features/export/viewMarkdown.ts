@@ -19,13 +19,13 @@ export interface ViewSnapshot {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** Local date and time with its UTC offset: `2026-12-16 - 14:03 (UTC+01:00)`. */
+/** Local date and time with its UTC offset: `2026-12-16 14:03 UTC+01:00`. */
 export function stamp(d: Date): string {
   const off = -d.getTimezoneOffset()
   const sign = off >= 0 ? '+' : '-'
   const abs = Math.abs(off)
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return `${date} - ${pad(d.getHours())}:${pad(d.getMinutes())} (UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)})`
+  return `${date} ${pad(d.getHours())}:${pad(d.getMinutes())} UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
 /** A table cell: one line, pipes escaped. */
@@ -33,14 +33,16 @@ function cell(text: string): string {
   return text.replace(/\s*\n\s*/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').trim()
 }
 
-/** The view as Markdown: a title, the time it was taken, its scope, and the table as shown. */
+/**
+ * The view as Markdown: one caption line (view, Contexts, time, scope) and the table as shown.
+ * The caption is not a heading, so a paste doesn't add sections to the write-up it lands in.
+ */
 export function viewMarkdown(v: ViewSnapshot, now: Date): string {
-  const out = [`# ${v.title} - ${v.contexts.join(', ')}`, `# ${stamp(now)}`, '']
-  const scope: string[] = []
-  if (v.namespaces.length) scope.push(`Namespace${v.namespaces.length > 1 ? 's' : ''}: ${v.namespaces.join(', ')}`)
-  if (v.filter) scope.push(`Filter: \`${v.filter}\``)
-  if (v.shownOf !== undefined) scope.push(`Selection: ${v.rows.length} of ${v.shownOf}`)
-  if (scope.length) out.push(scope.join(' · '), '')
+  const caption = [`**${v.title}**`, v.contexts.join(', '), stamp(now)]
+  if (v.namespaces.length) caption.push(`namespace${v.namespaces.length > 1 ? 's' : ''} ${v.namespaces.join(', ')}`)
+  if (v.filter) caption.push(`filter \`${v.filter}\``)
+  if (v.shownOf !== undefined) caption.push(`${v.rows.length} of ${v.shownOf} selected`)
+  const out = [caption.join(' · '), '']
   if (!v.rows.length) {
     out.push('_No rows._')
     return out.join('\n') + '\n'

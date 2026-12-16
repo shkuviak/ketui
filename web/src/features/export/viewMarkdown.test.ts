@@ -31,8 +31,8 @@ describe('viewMarkdown', () => {
   it('writes the title, the time and the table as shown', () => {
     const md = viewMarkdown(snap(), now)
     const lines = md.split('\n')
-    expect(lines[0]).toBe('# Pods - prod-eu')
-    expect(lines[1]).toMatch(/^# 2026-12-16 - 14:03 \(UTC[+-]\d\d:\d\d\)$/)
+    expect(lines[0]).toMatch(/^\*\*Pods\*\* · prod-eu · 2026-12-16 14:03 UTC[+-]\d\d:\d\d$/)
+    expect(lines[1]).toBe('')
     expect(md).toContain('| Name | Status | Restarts | Age |\n|---|---|---:|---:|\n')
     expect(md).toContain('| api-1 | CrashLoopBackOff | 12 | 5m |')
     // Pipes are escaped; a deleting row reads Terminating, as in the table.
@@ -41,8 +41,7 @@ describe('viewMarkdown', () => {
 
   it('names the scope: namespaces, filter, Selection, fleet Contexts', () => {
     const md = viewMarkdown(snap({ contexts: ['a', 'b'], namespaces: ['payments'], filter: 'api', shownOf: 7 }), now)
-    expect(md.split('\n')[0]).toBe('# Pods - a, b')
-    expect(md).toContain('Namespace: payments · Filter: `api` · Selection: 2 of 7')
+    expect(md.split('\n')[0]).toMatch(/^\*\*Pods\*\* · a, b · .+ · namespace payments · filter `api` · 2 of 7 selected$/)
   })
 
   it('says when there are no rows', () => {
