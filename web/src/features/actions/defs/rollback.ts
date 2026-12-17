@@ -14,7 +14,9 @@ export const rollback: ActionDef = {
   id: 'rollback',
   keys: ['R'],
   label: 'Rollout history / roll back',
-  mutating: true,
+  // Viewing the history is read-only, so it opens in a read-only Context too; the dialog disables
+  // rolling back there (and the Backend refuses it anyway).
+  mutating: false,
   needs: Capability.ROLLBACK,
   run: ({ tab, target }) => ui.dialog({ type: 'rollout', tabId: tab.id, target }),
 }

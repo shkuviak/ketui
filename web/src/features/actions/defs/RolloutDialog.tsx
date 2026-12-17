@@ -31,9 +31,10 @@ export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout'
     return () => ac.abort()
   }, [d.target])
 
-  const c = useConfirmation({ targets: [d.target], verb: 'roll back', autoFocus: false })
+  const c = useConfirmation({ targets: [d.target], verb: 'roll back' })
+  const readOnly = c.protection.readOnly
   const to = revs?.[picked]
-  const ok = !!to && !to.current && c.satisfied
+  const ok = !!to && !to.current && c.satisfied && !readOnly
   const { busy, submit } = useSubmit(() => (to ? doRollback(d.target, to.revision, c.confirmNames[0]) : Promise.resolve(false)))
   const move = (delta: number) => revs?.length && setPicked((i) => Math.max(0, Math.min(revs.length - 1, (i < 0 ? 0 : i) + delta)))
   const now = Date.now()
@@ -45,23 +46,39 @@ export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout'
         if (ok) void submit()
       }}
       onKeyDown={(e) => {
-        if (e.target instanceof HTMLInputElement) return
-        if (e.key === 'ArrowDown' || e.key === 'j') {
+        // ↑↓ pick a revision even from the type-the-name box; j/k only outside it.
+        const typing = e.target instanceof HTMLInputElement
+        if (e.key === 'ArrowDown' || (!typing && e.key === 'j')) {
           e.preventDefault()
           move(1)
-        } else if (e.key === 'ArrowUp' || e.key === 'k') {
+        } else if (e.key === 'ArrowUp' || (!typing && e.key === 'k')) {
           e.preventDefault()
           move(-1)
+        } else if (e.key === 'Enter' && !typing && !(e.target instanceof HTMLButtonElement)) {
+          e.preventDefault()
+          if (ok) void submit()
         }
       }}
     >
       <DialogHeader
         icon={<IconBubble tone="warning"><History /></IconBubble>}
         title={`Rollout history of ${d.target.name}`}
-        subtitle="Pick a revision to roll back to: its pod template is rolled out again, like kubectl rollout undo."
+        subtitle={
+          readOnly
+            ? 'Read-only Context: you can look at the history, not roll back.'
+            : 'Pick a revision to roll back to: its pod template is rolled out again, like kubectl rollout undo.'
+        }
       />
       <Target t={d.target} p={c.protection} />
-      <div className="mx-4 mt-3 max-h-72 overflow-y-auto rounded-md border border-border" role="listbox" aria-label="Revisions">
+      {/* The list takes the focus (unless a name must be typed), so ↑↓ and ↵ work at once. */}
+      <div
+        className="mx-4 mt-3 max-h-72 overflow-y-auto rounded-md border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+        role="listbox"
+        aria-label="Revisions"
+        tabIndex={0}
+        aria-activedescendant={to ? `rev-${String(to.revision)}` : undefined}
+        data-autofocus={c.needed && !readOnly ? undefined : true}
+      >
         {error ? (
           <div className="p-3 text-xs text-error">{error}</div>
         ) : !revs ? (
@@ -74,6 +91,7 @@ export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout'
           revs.map((r, i) => (
             <div
               key={r.name}
+              id={`rev-${String(r.revision)}`}
               role="option"
               aria-selected={i === picked}
               onMouseDown={(e) => {
@@ -95,12 +113,14 @@ export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout'
           ))
         )}
       </div>
-      {c.field}
-      <DialogFooter hint={c.hint(to?.current ? 'This is the current revision' : '↑↓ pick a revision · ↵ rolls back · Esc cancels')}>
+      {!readOnly && c.field}
+      <DialogFooter
+        hint={readOnly ? 'Read-only Context · Esc closes' : c.hint(to?.current ? 'This is the current revision' : '↑↓ pick a revision · ↵ rolls back · Esc cancels')}
+      >
         <Button type="button" variant="ghost" onClick={() => ui.dialog(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="accent" disabled={!ok || busy} data-autofocus={c.focusSubmit ? true : undefined}>
+        <Button type="submit" variant="accent" disabled={!ok || busy}>
           {to && !to.current ? `Roll back to #${String(to.revision)}` : 'Roll back'}
         </Button>
       </DialogFooter>
