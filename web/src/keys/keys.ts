@@ -42,7 +42,7 @@ export function useKeys(scope: string, specs: Array<BindingSpec | false | null |
   const list = specs.filter(Boolean) as BindingSpec[]
   const ref = useRef(list)
   ref.current = list
-  const sig = scope + '\n' + list.map((s) => `${s.keys.join(',')}|${s.description}|${s.group ?? ''}|${s.inInput ? 1 : 0}|${s.hidden ? 1 : 0}`).join('\n')
+  const sig = scope + '\n' + list.map((s) => `${s.keys.join(',')}|${s.description}|${s.group ?? ''}|${s.inInput ? 1 : 0}${s.inEditor ? 1 : 0}|${s.hidden ? 1 : 0}`).join('\n')
   useEffect(() => {
     const offs = ref.current.map((s, i) =>
       keys.register({

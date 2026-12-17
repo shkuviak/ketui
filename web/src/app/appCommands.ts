@@ -18,8 +18,13 @@ export interface AppCommand {
   keyLabel?: string
   /** Global keys. */
   keys?: string[]
-  /** Keys that also work while typing in an input (a subset of `keys`, or extra hidden ones). */
+  /** Keys that also work while typing in a text field (a subset of `keys`, or extra hidden ones). */
   inputKeys?: string[]
+  /**
+   * Keys that also work in a terminal or the YAML editor, which need nearly every key for
+   * themselves (a shell's Ctrl+K, Alt+T, Alt+B…). Hidden from the help.
+   */
+  editorKeys?: string[]
   /** Help group of the keys. */
   group?: 'Global' | 'Tabs'
   /** Hint for a command whose key lives elsewhere (a Tab or Pane key such as `n`, `Esc`), or a `:` command. */
@@ -35,7 +40,15 @@ export interface AppCommand {
 
 const active = () => useTabs.getState().activeId ?? undefined
 const BASE: AppCommand[] = [
-  { id: 'command-bar', label: 'Command Bar', keys: ['ctrl+k', 'meta+k'], inputKeys: ['ctrl+k', 'meta+k'], onKey: () => ui.open({ type: 'command' }) },
+  {
+    id: 'command-bar',
+    label: 'Command Bar',
+    keys: ['ctrl+k', 'meta+k'],
+    inputKeys: ['ctrl+k', 'meta+k'],
+    // A shell's Ctrl+K cuts to the end of the line; the editor's starts a chord.
+    editorKeys: ['ctrl+shift+k', 'meta+k'],
+    onKey: () => ui.open({ type: 'command' }),
+  },
   { id: 'command-bar-k9s', label: 'Command Bar (k9s style)', keys: [':'], onKey: () => ui.open({ type: 'command' }) },
   { id: 'help', label: 'Keyboard shortcuts', keys: ['?'], keywords: ['help', 'keys', '?'], run: () => ui.open({ type: 'help' }) },
   {
@@ -49,14 +62,13 @@ const BASE: AppCommand[] = [
   },
   { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
-  { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], inputKeys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },
-  { id: 'prev-tab', label: 'Previous Tab', group: 'Tabs', keys: ['alt+arrowleft'], inputKeys: ['alt+arrowleft'], onKey: () => tabActions.cycle(-1) },
+  { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },
+  { id: 'prev-tab', label: 'Previous Tab', group: 'Tabs', keys: ['alt+arrowleft'], onKey: () => tabActions.cycle(-1) },
   {
     id: 'tab-n',
     label: 'Switch to Tab 1…9',
     group: 'Tabs',
     keys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
-    inputKeys: ['alt+1', 'alt+2', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9'],
     onKey: (_, e) => {
       const d = (e.code ?? '').replace('Digit', '') || e.key
       tabActions.activateIndex(Number(d) - 1)
@@ -110,6 +122,7 @@ export function appKeyBindings(commands: AppCommand[] = appCommands()): BindingS
     out.push({ keys: c.keys, description: c.keyLabel ?? c.label, group: c.group ?? 'Global', inInput, handler })
     // Some keys also work while typing; bound again, hidden from the help.
     if (c.inputKeys && !inInput) out.push({ keys: c.inputKeys, description: c.keyLabel ?? c.label, group: c.group ?? 'Global', inInput: true, hidden: true, handler })
+    if (c.editorKeys) out.push({ keys: c.editorKeys, description: c.keyLabel ?? c.label, group: c.group ?? 'Global', inEditor: true, hidden: true, handler })
   }
   return out
 }

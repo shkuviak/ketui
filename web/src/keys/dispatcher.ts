@@ -5,8 +5,11 @@
  * - A scope is active while some component activates it. Active scopes are
  *   ordered by `level`, then activation order; the deepest one wins.
  * - A `modal` scope blocks every scope below it (dialogs, overlays).
- * - While focus is in a text input, Monaco or xterm, only bindings marked
- *   `inInput` run (by default: Esc and Ctrl/⌘+K).
+ * - While focus is in a text field, only bindings marked `inInput` run. In a terminal (xterm) or
+ *   the YAML editor (Monaco), which use most keys themselves (a shell's Ctrl+K, Alt+T, Alt+←…),
+ *   only bindings marked `inEditor` run.
+ * - While typing, an Alt key that types a character (macOS ⌥5 = `[` on a French layout) is the
+ *   character, never a shortcut.
  */
 
 export interface KeyEventLike {
@@ -27,8 +30,10 @@ export interface Binding {
   description: string
   /** Help overlay group, e.g. "Navigation", "Actions". */
   group?: string
-  /** Run even while focus is in an input / editor / terminal. */
+  /** Run even while focus is in a text field. */
   inInput?: boolean
+  /** Run even in a terminal or the YAML editor (implies `inInput`). */
+  inEditor?: boolean
   /** Hide from the help overlay (aliases). */
   hidden?: boolean
   /** Return false to let the event fall through to lower scopes. */
@@ -108,6 +113,19 @@ export function isEditableTarget(t: EventTarget | null | undefined): boolean {
   return !!el.closest('.monaco-editor, .xterm, [data-keys-passthrough]')
 }
 
+/** The target is a terminal or the code editor, which take most keys for themselves. */
+export function isEditorTarget(t: EventTarget | null | undefined): boolean {
+  if (!t || typeof (t as Element).closest !== 'function') return false
+  return !!(t as Element).closest('.monaco-editor, .xterm')
+}
+
+/** An Alt key that types a character: `e.key` is printable and not the key's own letter or digit. */
+export function altTypesCharacter(e: KeyEventLike): boolean {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.key.length !== 1) return false
+  const own = e.code?.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.code?.startsWith('Digit') ? e.code.slice(5) : undefined
+  return e.key.toLowerCase() !== own
+}
+
 export class KeyDispatcher {
   private bindings = new Set<Binding>()
   private scopes = new Map<string, ScopeInfo>()
@@ -155,11 +173,13 @@ export class KeyDispatcher {
   handle(e: KeyEventLike): boolean {
     const combo = eventCombo(e)
     const inInput = isEditableTarget(e.target)
+    const inEditor = inInput && isEditorTarget(e.target)
+    if (inInput && altTypesCharacter(e)) return false
     for (const scope of this.activeScopes()) {
       // Later registrations win inside one scope.
       const candidates = [...this.bindings].filter((b) => b.scope === scope.id && b.keys.includes(combo)).reverse()
       for (const b of candidates) {
-        if (inInput && !b.inInput) continue
+        if (inEditor ? !b.inEditor : inInput && !b.inInput && !b.inEditor) continue
         if (b.handler(e) !== false) return true
       }
     }

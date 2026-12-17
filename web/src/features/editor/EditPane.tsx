@@ -221,7 +221,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
   useKeys(scope, [
     { keys: ['enter', 'i'], description: 'Focus the editor (Esc leaves it)', group: 'Edit', handler: () => focusMode.enter() },
     ...editorScrollBindings(focusMode.editorRef, 'Edit'),
-    { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inInput: true, handler: () => void applyRef.current() },
+    { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inEditor: true, handler: () => void applyRef.current() },
     { keys: ['D'], description: 'Toggle diff view', group: 'Edit', handler: toggleDiff },
     { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: reload },
     { keys: ['K'], description: 'Field docs for the field under the cursor (kubectl explain)', group: 'Edit', handler: toggleDocs },

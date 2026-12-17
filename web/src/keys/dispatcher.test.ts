@@ -110,6 +110,43 @@ describe('KeyDispatcher scoping', () => {
     expect(k).toHaveBeenCalledTimes(1)
   })
 
+  it('in a terminal or the editor, only inEditor bindings run; ctrl+k stays the shell\'s', () => {
+    const d = new KeyDispatcher()
+    const field = vi.fn()
+    const editor = vi.fn()
+    d.register({ keys: ['ctrl+k'], scope: 'pane', description: 'cmd', inInput: true, handler: field })
+    d.register({ keys: ['ctrl+shift+k'], scope: 'pane', description: 'cmd', inEditor: true, handler: editor })
+    d.activate('pane', LEVEL.pane)
+    const term = document.createElement('div')
+    term.className = 'xterm'
+    const ta = document.createElement('textarea')
+    term.appendChild(ta)
+    document.body.appendChild(term)
+    expect(d.handle(ev('k', { ctrlKey: true, code: 'KeyK', target: ta }))).toBe(false)
+    expect(d.handle(ev('K', { ctrlKey: true, shiftKey: true, code: 'KeyK', target: ta }))).toBe(true)
+    // inEditor bindings also run in plain fields.
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    expect(d.handle(ev('K', { ctrlKey: true, shiftKey: true, code: 'KeyK', target: input }))).toBe(true)
+    expect(field).not.toHaveBeenCalled()
+    expect(editor).toHaveBeenCalledTimes(2)
+  })
+
+  it('an Alt key that types a character is the character while typing, a shortcut elsewhere', () => {
+    const d = new KeyDispatcher()
+    const tab = vi.fn()
+    d.register({ keys: ['alt+5', 'alt+t'], scope: 'global', description: 'tab', inInput: true, handler: tab })
+    d.activate('global', LEVEL.global)
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    // macOS French layout: ⌥5 types `{`.
+    expect(d.handle(ev('{', { altKey: true, code: 'Digit5', target: input }))).toBe(false)
+    expect(d.handle(ev('{', { altKey: true, code: 'Digit5' }))).toBe(true)
+    // Linux: Alt+T reports `t`, no character typed.
+    expect(d.handle(ev('t', { altKey: true, code: 'KeyT', target: input }))).toBe(true)
+    expect(tab).toHaveBeenCalledTimes(2)
+  })
+
   it('lists help entries of active scopes, deepest first, skipping hidden ones', () => {
     const d = new KeyDispatcher()
     d.register({ keys: ['?'], scope: 'global', description: 'Help', group: 'Global', handler: () => {} })

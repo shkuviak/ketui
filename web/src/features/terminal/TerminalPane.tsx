@@ -217,7 +217,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
       keys: ['alt+q'],
       description: 'Leave terminal (focus Primary Pane)',
       group: 'Terminal',
-      inInput: true,
+      inEditor: true,
       handler: () => {
         termRef.current?.blur()
         tabActions.focus(tab.id, 'primary')
@@ -227,7 +227,7 @@ export default function TerminalPane({ tab, pane, focused, visible, onClose }: D
       keys: ['alt+r'],
       description: 'Reconnect session',
       group: 'Terminal',
-      inInput: true,
+      inEditor: true,
       handler: () => {
         if (state === 'ended' && !debug?.throwaway) reconnect()
         else return false

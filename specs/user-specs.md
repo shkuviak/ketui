@@ -49,7 +49,9 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 ## 3. Tabs
 
 **US-3.1** I open a new Tab with `Alt+T`. It asks for a Context through a fuzzy picker, with the current Context preselected.
-**US-3.2** I switch Tabs with `Alt+1…9` or `Alt+←/→`, and close one with `Alt+W`.
+**US-3.2** I switch Tabs with `Alt+1…9` or `Alt+←/→`, and close one with `Alt+W`. While I type in a field, `Alt+←/→` and `Alt+1…9` keep their text meaning (move by word, a typed character).
+- In a shell or the YAML editor, keys belong to them: a shell's `Ctrl+K` or `Alt+T` is the shell's. Only `Alt+Q` (leave the shell), `Alt+R` (reconnect), `Ctrl+S` (apply an edit) and the Command Bar on `Ctrl+Shift+K` / `⌘K` reach KETUI.
+- An `Alt` key that types a character (`⌥5` is `[` on a Mac with a French layout) types it; it is never a shortcut while typing.
 **US-3.3** To compare clusters, I open two Tabs on different Contexts. A Tab mixes Contexts only when it is a fleet Tab (US-3.5).
 **US-3.4** I can rename a Tab by double-clicking it or with `:rename <name>`.
 **US-3.5** A **fleet Tab** shows several Contexts together, e.g. to find an old HPA in every cluster and delete it everywhere at once.
