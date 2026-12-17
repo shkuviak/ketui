@@ -208,8 +208,12 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
   const closeSearch = () => {
     setSearchOpen(false)
     setQuery('')
+    setOnly(false)
     scrollRef.current?.focus()
   }
+  // Like less: ↵ or Esc in the box hands the keys back to the lines and keeps the query, so
+  // n / N / ⇧F work; Esc there then clears it.
+  const leaveSearch = () => scrollRef.current?.focus()
   const setContainer = (c: string) => {
     if (onUpdate) onUpdate({ container: c })
     else tabActions.updateDock(tab.id, pane.id, { container: c })
@@ -277,7 +281,8 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
       group: g,
       inInput: true,
       handler: () => {
-        if (searchOpen || query) closeSearch()
+        if (document.activeElement === searchInput.current) leaveSearch()
+        else if (searchOpen || query) closeSearch()
         else return false
       },
     },
@@ -392,6 +397,7 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
               if (e.key === 'Enter') {
                 e.preventDefault()
                 jumpToMatch(e.shiftKey ? -1 : 1)
+                leaveSearch()
               }
             }}
             placeholder="Search logs…"
@@ -400,8 +406,9 @@ export default function LogsPane({ tab, pane, focused, visible, onClose, onUpdat
           <span className="text-xs tabular-nums text-fg-subtle">
             {q ? (viewMatches.length ? `${Math.min(matchIdx, viewMatches.length - 1) + 1}/${viewMatches.length}` : 'no matches') : ''}
           </span>
+          {only && <span className={cn('rounded px-1 text-2xs', q ? 'bg-accent-soft text-accent' : 'bg-bg-muted text-fg-subtle')}>{q ? 'only matches' : 'only matches: type a search'}</span>}
           <span className="flex items-center gap-1 text-2xs text-fg-subtle">
-            <Kbd>↵</Kbd>/<Kbd>n</Kbd> next <Kbd>N</Kbd> prev
+            <Kbd>↵</Kbd> done, then <Kbd>n</Kbd>/<Kbd>N</Kbd> next/prev <Kbd>⇧F</Kbd> only matches <Kbd>Esc</Kbd> clear
           </span>
           <button type="button" onClick={closeSearch} className="rounded p-0.5 text-fg-subtle hover:bg-bg-muted hover:text-fg">
             <X className="size-3.5" />

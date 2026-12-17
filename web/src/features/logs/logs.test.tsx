@@ -57,7 +57,12 @@ describe('Logs Pane (US-8.2, US-8.7)', () => {
     act(() => screen.getByRole('button', { name: 'Search' }).click())
     const input = screen.getByPlaceholderText('Search logs…')
     act(() => void fireEvent.change(input, { target: { value: 'GET' } }))
-    act(() => screen.getByRole('button', { name: 'Only matches' }).click())
+    // ↵ keeps the query and hands the keys back to the lines, so ⇧F works.
+    act(() => void fireEvent.keyDown(input, { key: 'Enter' }))
+    expect(document.activeElement).not.toBe(input)
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', shiftKey: true, bubbles: true, cancelable: true })))
+    expect(screen.getByRole('button', { name: 'Only matches' }).getAttribute('aria-pressed')).toBe('true')
+    expect((screen.getByPlaceholderText('Search logs…') as HTMLInputElement).value).toBe('GET')
     await waitFor(() => expect(screen.getByText(/\d[\d,]* of \d[\d,]*/)).toBeTruthy(), { timeout: 5000 })
 
     expect(screen.getByTestId('log-range').textContent).toBe('last 500')

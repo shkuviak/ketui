@@ -279,7 +279,7 @@ With rows marked, only the marked rows are copied.
 - `f` toggles follow
 - `w` toggles wrap
 - `t` toggles timestamps
-- `/` searches and highlights, with `n`/`N` to move between matches
+- `/` searches and highlights. `↵` jumps to the next match and returns to the lines, keeping the search, so `n`/`N` move between matches. `Esc` in the box also returns to the lines; `Esc` again clears the search.
 - `Shift+F` shows only the lines that match the search (filter mode). Copy and download then take only those lines.
 - `s` changes the time range: the last 500 lines, the last 5 minutes, hour or 24 hours, or everything. Each range keeps its newest 50,000 lines.
 - `p` switches to the previous container instance
