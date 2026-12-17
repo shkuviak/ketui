@@ -50,7 +50,7 @@ export async function openWorkloadLogs(tabId: string, target: SelRef) {
     return
   }
   if (pods.length === 1) {
-    tabActions.openDock(tabId, { type: 'logs', target, opts: { container: '', pod: pods[0].ref?.name } })
+    tabActions.openDock(tabId, { type: 'logs', target, opts: { container: '', pod: pods[0].ref?.name } }, { preview: true })
     return
   }
   ui.dialog({ type: 'logs-pod', tabId, target })

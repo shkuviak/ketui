@@ -105,6 +105,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
 **US-5.8** Layouts are fully customisable: see §16.
 **US-5.9** `Shift+H` (`Alt+H` while typing, or "history" in the Command Bar) opens the page history in a side panel: every page I have shown in a Primary Pane, across Tabs and Contexts, most recent first. A page is a kind in a Context and Namespace Scope; each entry shows the resource I had selected, the filter I had typed, the namespaces, the Context when it is not the Tab's, and how long ago. Revisiting a page moves it to the top and keeps its latest filter and selected row. I type to search (every word must match the page, namespace, filter, resource name or Context), `Enter` reopens the page in the current Tab with that filter and row (`Esc` then goes back), `Alt+Enter` opens it in a new Tab, and a page from another Context always opens in a new Tab. The cursor starts on the previous page, so `Shift+H` `Enter` jumps back one page even across Tabs. `Shift+Del` forgets an entry. The history is kept across restarts (the last 200 pages).
+**US-5.10 Preview panes in the dock**: `y`, `d`, `x` and the logs of one pod (`l`) open a **preview** pane: its title is in italics, and the next one of the same type replaces it in place. Browsing with `y`, `Esc`, `j`, `y` therefore keeps one YAML pane instead of piling them up. `Shift+P` in the dock (or a double-click on its tab) pins the pane, and the next preview then opens beside it. Edits, shells, command output and the logs of a Selection are always pinned.
 
 ---
 
@@ -356,6 +357,7 @@ With rows marked, only the marked rows are copied.
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
 | `Tab` / `Shift+Tab` | Focus next / previous Pane |
+| `Shift+P` | Pin the dock's preview pane (US-5.10) |
 | `z` / `Shift+Z` | Dock (logs, shells, YAML…): minimise to its tab strip, its panes still open and running, and back / maximise over the Tab and back. A click on the minimised strip restores it; opening a pane does too. In the Timeline `z` is its time window. |
 | `↑↓` / `j k` | Move selection |
 | `Enter` | Drill in |

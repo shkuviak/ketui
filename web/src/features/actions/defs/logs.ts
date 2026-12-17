@@ -31,7 +31,7 @@ export const logs: ActionDef = {
   mutating: false,
   needs: Capability.LOGS,
   run: ({ tab, target, summary }) => {
-    if (isPod(target.kind)) openDock(tab, { type: 'logs', target, opts: { container: troubledContainer(summary) } })
+    if (isPod(target.kind)) openDock(tab, { type: 'logs', target, opts: { container: troubledContainer(summary) } }, { preview: true })
     else void openWorkloadLogs(tab.id, target)
   },
   bulk: (b) => {

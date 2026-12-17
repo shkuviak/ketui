@@ -3,8 +3,9 @@ import { can, type Capability } from '@/store/capabilities'
 import { tabActions, type NewDockPane, type SelRef, type Tab } from '@/store/tabs'
 import type { BulkTargets } from './types'
 
-export function openDock(tab: Tab, pane: NewDockPane) {
-  tabActions.openDock(tab.id, pane)
+/** Opens a dock pane; `preview` replaces the previous preview of its type (US-5.10). */
+export function openDock(tab: Tab, pane: NewDockPane, opts: { preview?: boolean } = {}) {
+  tabActions.openDock(tab.id, pane, opts)
 }
 
 /** `deployment/api`, for toasts. */

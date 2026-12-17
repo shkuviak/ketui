@@ -107,6 +107,11 @@ export interface DockPaneOf<K extends DockKind> {
   type: K
   target: SelRef
   opts: DockOptsByKind[K]
+  /**
+   * A preview pane (US-5.10): the next pane of its type opened as a preview replaces it, so browsing
+   * resources with `y` / `d` / `l` doesn't pile up panes. Pinning (`P`) keeps it.
+   */
+  preview?: boolean
 }
 
 /** One pane of the dock; `opts` follows `type`. */
@@ -393,7 +398,11 @@ export const tabActions = {
       return p ? { edit: { ...t.edit, ...p } } : null
     })
   },
-  openDock(id: string, pane: NewDockPane, opts: { replaceSameType?: boolean } = {}) {
+  /**
+   * Opens a dock pane, or shows the same one if it is open. `preview` replaces the preview pane of
+   * the same type, in place; `replaceSameType` replaces every pane of the type.
+   */
+  openDock(id: string, pane: NewDockPane, opts: { replaceSameType?: boolean; preview?: boolean } = {}) {
     patch(id, (t) => {
       // Some panes need room to be legible: grow the dock (never shrink it) when they open.
       const size = Math.max(t.dock.size, DOCK_MIN_SIZE[pane.type] ?? 0)
@@ -401,8 +410,9 @@ export const tabActions = {
         (p) => p.type === pane.type && sameSel(p.target, pane.target) && sameKind(p.target.kind, pane.target.kind) && JSON.stringify(p.opts) === JSON.stringify(pane.opts),
       )
       if (existing) return { dock: { ...t.dock, size, active: existing.id, minimized: false }, focus: 'dock' }
-      const np = { ...pane, id: uid('d') } as DockPane
-      let panes = [...t.dock.panes, np]
+      const np = { ...pane, id: uid('d'), ...(opts.preview ? { preview: true } : {}) } as DockPane
+      const prev = opts.preview ? t.dock.panes.findIndex((p) => p.preview && p.type === pane.type) : -1
+      let panes = prev >= 0 ? t.dock.panes.map((p, i) => (i === prev ? np : p)) : [...t.dock.panes, np]
       if (opts.replaceSameType) panes = panes.filter((p) => p.type !== pane.type || p.id === np.id)
       return { dock: { ...t.dock, size, panes, active: np.id, minimized: false }, focus: 'dock' }
     })
@@ -412,6 +422,13 @@ export const tabActions = {
     patch(id, (t) => ({
       dock: { ...t.dock, panes: t.dock.panes.map((p) => (p.id === dockId ? ({ ...p, opts: { ...p.opts, ...opts }, target: target ?? p.target } as DockPane) : p)) },
     }))
+  },
+  /** Keeps a preview pane: the next preview opens next to it. */
+  pinDock(id: string, dockId: string) {
+    patch(id, (t) => {
+      if (!t.dock.panes.some((p) => p.id === dockId && p.preview)) return null
+      return { dock: { ...t.dock, panes: t.dock.panes.map((p) => (p.id === dockId ? ({ ...p, preview: false } as DockPane) : p)) } }
+    })
   },
   closeDock(id: string, dockId: string) {
     patch(id, (t) => {

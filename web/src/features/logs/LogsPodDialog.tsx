@@ -20,7 +20,7 @@ export function LogsPodDialog({ d }: { d: Extract<DialogState, { type: 'logs-pod
     [feed, version],
   )
   const open = (pod?: string) => {
-    tabActions.openDock(d.tabId, { type: 'logs', target: d.target, opts: { container: '', pod } })
+    tabActions.openDock(d.tabId, { type: 'logs', target: d.target, opts: { container: '', pod } }, { preview: true })
     ui.dialog(null)
   }
   return (

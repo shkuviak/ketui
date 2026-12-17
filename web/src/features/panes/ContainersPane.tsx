@@ -59,7 +59,7 @@ export function ContainersPane({
 
   const openLogs = (name: string) => {
     if (!pod) return
-    tabActions.openDock(tab.id, { type: 'logs', target: selFromSummary(pod), opts: { container: name } })
+    tabActions.openDock(tab.id, { type: 'logs', target: selFromSummary(pod), opts: { container: name } }, { preview: true })
   }
   const openShell = (name: string) => {
     if (!pod) return

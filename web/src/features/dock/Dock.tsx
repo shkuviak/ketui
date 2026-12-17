@@ -75,6 +75,15 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
   useScope(scope, LEVEL.pane, focused)
   useKeys(scope, [
     { keys: ['q'], description: 'Close this dock pane', group: 'Dock', handler: () => current && close(current.id) },
+    {
+      keys: ['P'],
+      description: 'Pin this preview pane (the next y / d / l opens a new one)',
+      group: 'Dock',
+      handler: () => {
+        if (!current?.preview) return false
+        tabActions.pinDock(tab.id, current.id)
+      },
+    },
     { keys: [']'], description: 'Next dock pane', group: 'Dock', handler: () => cycle(1) },
     { keys: ['['], description: 'Previous dock pane', group: 'Dock', handler: () => cycle(-1) },
     { keys: ['escape'], description: 'Back to the Primary Pane', group: 'Dock', handler: () => tabActions.focus(tab.id, 'primary') },
@@ -99,6 +108,9 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
                   isCur ? 'bg-bg-muted text-fg' : 'text-fg-muted hover:bg-bg-muted/60 hover:text-fg',
                   isCur && focused && 'ring-1 ring-accent/40',
                 )}
+                data-preview={p.preview || undefined}
+                title={p.preview ? 'Preview: the next one of its kind replaces it. P or double-click keeps it.' : undefined}
+                onDoubleClick={() => tabActions.pinDock(tab.id, p.id)}
                 onMouseDown={(e) => {
                   if (e.button === 1) {
                     e.preventDefault()
@@ -110,7 +122,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
               >
                 <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{dockKindOf(p).icon}</span>
                 <span className="text-fg-subtle">{dockKindOf(p).verb}</span>
-                <span className="mono max-w-56 truncate">{dockKindOf(p).title(p)}</span>
+                <span className={cn('mono max-w-56 truncate', p.preview && 'italic')}>{dockKindOf(p).title(p)}</span>
                 <button
                   type="button"
                   tabIndex={-1}

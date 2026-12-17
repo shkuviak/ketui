@@ -3,7 +3,7 @@ import { sameSel, tabActions } from '@/store/tabs'
 import { openDock } from '../helpers'
 import type { ActionDef } from '../types'
 
-export const yaml: ActionDef = { id: 'yaml', keys: ['y'], label: 'View YAML', mutating: false, run: ({ tab, target }) => openDock(tab, { type: 'yaml', target, opts: {} }) }
+export const yaml: ActionDef = { id: 'yaml', keys: ['y'], label: 'View YAML', mutating: false, run: ({ tab, target }) => openDock(tab, { type: 'yaml', target, opts: {} }, { preview: true }) }
 
 /** A Secret's YAML with `data` decoded (US-7.10). */
 export const decode: ActionDef = {
@@ -12,10 +12,10 @@ export const decode: ActionDef = {
   label: 'View decoded Secret',
   mutating: false,
   needs: Capability.DECODE,
-  run: ({ tab, target }) => openDock(tab, { type: 'yaml', target, opts: { decode: true } }),
+  run: ({ tab, target }) => openDock(tab, { type: 'yaml', target, opts: { decode: true } }, { preview: true }),
 }
 
-export const describe: ActionDef = { id: 'describe', keys: ['d'], label: 'Describe', mutating: false, run: ({ tab, target }) => openDock(tab, { type: 'describe', target, opts: {} }) }
+export const describe: ActionDef = { id: 'describe', keys: ['d'], label: 'Describe', mutating: false, run: ({ tab, target }) => openDock(tab, { type: 'describe', target, opts: {} }, { preview: true }) }
 
 export const edit: ActionDef = { id: 'edit', keys: ['e'], label: 'Edit YAML', mutating: true, run: ({ tab, target }) => openDock(tab, { type: 'edit', target, opts: {} }) }
 
