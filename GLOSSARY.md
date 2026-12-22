@@ -60,7 +60,7 @@ A Pane whose content comes from the resource selected in the Pane it is linked t
 A Pane that draws a resource and its Relations as a live graph of connected resources, coloured by status.
 
 **Relation**
-A named way to get from one resource to related resources, e.g. _owned-by_, _events-of_, _selected-by-service_, _mounts-configmap_.
+A named way to get from one resource to related resources, e.g. _owned-by_, _events-of_, _selected-by-service_, _mounts-configmap_, _policies-affecting-route_. A Relation can say why each resource is in it (the Via of a policy).
 
 **Layout**
 A named arrangement of Panes for one resource kind: the Primary Pane and Linked Panes placed in nested splits, each Pane showing a Pane View. Layouts are defined per kind, and a Tab can temporarily tweak the one it is using.

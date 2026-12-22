@@ -197,6 +197,7 @@ layouts:
 | v1/PersistentVolumeClaim | P 60 \| (pods 50 / pv 50) | – |
 | batch/Job | P 60 \| (pods 55 / events 45) | P 45 \| (pods 35 / logs[src pods] 65) |
 | batch/CronJob | P 60 \| (owned 55 / events 45) | – |
+| gateway.networking.k8s.io/HTTPRoute, GRPCRoute, TLSRoute | P 60 \| (policies 40 / backends 25 / events 35) | – |
 | default (empty kind) | P 60 \| (owned 55 / events 45) | – |
 
 `|` = row split, `/` = column split. No built-in Pane sets an explicit source, so each follows the nearest earlier table Pane: `events` under `pods` shows the selected pod's events, as in v1.
@@ -288,7 +289,7 @@ Health rules:
 | Event | Warning → WARNING<br>otherwise OK |
 | PVC | Bound → OK<br>Pending → PROGRESSING<br>Lost → ERROR |
 | Job | complete → OK<br>failed → ERROR<br>otherwise PROGRESSING |
-| **Generic** | `status.conditions[type=Ready]` (or `Available`): True → OK, False → ERROR<br>no conditions → UNSPECIFIED |
+| **Generic** | `status.conditions[type=Ready]` (or `Available`, or a Gateway's `Programmed`): True → OK, False → ERROR<br>a policy (`status.ancestors`): §6.4, link Relations<br>no conditions → UNSPECIFIED |
 
 `PodDetail.volumes` lists the mounted ConfigMaps, Secrets and PVCs (projected sources included); each `VolumeRef.namespace` is the pod's namespace.
 
@@ -308,6 +309,9 @@ Health rules:
 | `services` | services whose selector matches a Pod |
 | `configmaps`, `secrets`, `pvcs` | used by a Pod, or by a workload's pod template: mounted, read by a container's environment (`envFrom`, `env.valueFrom`), or an `imagePullSecrets` entry (§ indexes above) |
 | `pv` | a PVC's `spec.volumeName` |
+| `policies` | HTTPRoute, GRPCRoute, TLSRoute: the policies that affect the route (link Relations below) |
+| `backends` | the same routes: the objects of `rules[].backendRefs` and of `RequestMirror` filters |
+| `gateways` | the same routes: the objects of `parentRefs`, and the Gateway of a ListenerSet among them; a ListenerSet: its Gateway |
 
 A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from` object or any candidate changes. It sends ADDED and DELETED events as members join or leave the set.
 
@@ -316,6 +320,19 @@ A Relation Watch (`RelatedSelector`) re-evaluates its result set when the `from`
 2. if G is a custom group (contains a dot and doesn't end in `.k8s.io`, e.g. `cert-manager.io`, `cluster.x-k8s.io`): every kind of G.
 
 Skipped: kinds with a full informer (searched directly), core kinds, events, kinds without list+watch, cluster-scoped kinds when O is namespaced, and denied kinds. Candidates are best-effort: their errors never become the Watch's STATUS. The Watch sends ADDED for the members already known as soon as its own informers synced, more ADDED as candidates sync, and SYNCED once every candidate synced or failed. A member found by both a metadata and a full informer uses the full Summary; the switch is sent as MODIFIED.
+
+**Link Relations** (`links.go`) are objects linked by names in specs. `links_table.go` declares them per kind, and it is the only file to edit to give another kind linked objects:
+- `refs`: a function that reads the references of a spec (`backends`, `gateways`). An object that has the same Relation is followed too.
+- `policies`: a list of (targets, policy kinds). The targets are the object itself or one of its `refs` Relations. For a route: SecurityPolicy, BackendTrafficPolicy and EnvoyExtensionPolicy on the route; the same plus ClientTrafficPolicy on its Gateways; BackendTLSPolicy and BackendTrafficPolicy on its backends. Another controller's policies are more kinds in these lists.
+
+Rules:
+- *Attachment* (`attachment.go`, no kind in it): `spec.targetRefs`, the older `spec.targetRef`, and `spec.targetSelectors` (labels). A policy is looked for in its target's namespace only: a `targetSelectors[].namespaces` that reaches other namespaces is not followed. A policy on a listener the route doesn't use (`parentRefs[].sectionName`) is left out.
+- *Via*: why a policy is there, in the `via` field of the Summaries this Watch sends (copies: the cached ones are shared). `RelationInfo.columns` declares it, and the Frontend shows these columns with the kind's own. A policy with several targets is one row with several reasons.
+- *Status*: from the policy's `status.ancestors[].conditions`, the worst one (`Accepted=False` or `ResolvedRefs=False` → its reason; `Overridden`, `Warning`; `Accepted`). KETUI doesn't work out which policy wins.
+- *Loading*: only while a Pane shows them, one informer per kind and namespace concerned, or the kind's own when it already runs. Core kinds (Services) use theirs.
+- *Missing data*: all of it is best-effort. A policy kind the cluster doesn't have is skipped. A kind that can't be listed, or a named object that doesn't exist, is a line in `StreamStatus.notices`, which the Pane shows above its rows; the status stays OK.
+
+The graph doesn't follow link Relations.
 
 **`owner` through unwatched kinds**: the owner's kind (resolved from the ownerReference) gets a lazy full informer. If its list is denied, the owner is fetched with one GET instead, cached for 1 minute.
 

@@ -89,6 +89,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 | ConfigMap / Secret | Pods mounting it |
 | PVC | Pods mounting it → PV |
 | Job / CronJob | Jobs / Pods → Events |
+| HTTPRoute / GRPCRoute / TLSRoute | Policies → Backends → Events |
 | Any other kind (incl. custom resources) | Owned resources → Events |
 
 **US-5.3** Selection chains: if I focus the Pods Linked Pane and select a pod, the Events pane switches to that pod's events. Moving focus back to the Primary Pane goes back to the deployment's events.
@@ -106,6 +107,12 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.8** Layouts are fully customisable: see §16.
 **US-5.9** `Shift+H` (`Alt+H` while typing, or "history" in the Command Bar) opens the page history in a side panel: every page I have shown in a Primary Pane, across Tabs and Contexts, most recent first. A page is a kind in a Context and Namespace Scope; each entry shows the resource I had selected, the filter I had typed, the namespaces, the Context when it is not the Tab's, and how long ago. Revisiting a page moves it to the top and keeps its latest filter and selected row. I type to search (every word must match the page, namespace, filter, resource name or Context), `Enter` reopens the page in the current Tab with that filter and row (`Esc` then goes back), `Alt+Enter` opens it in a new Tab, and a page from another Context always opens in a new Tab. The cursor starts on the previous page, so `Shift+H` `Enter` jumps back one page even across Tabs. `Shift+Del` forgets an entry. The history is kept across restarts (the last 200 pages).
 **US-5.10 Preview panes in the dock**: `y`, `d`, `x` and the logs of one pod (`l`) open a **preview** pane: its title is in italics, and the next one of the same type replaces it in place. Browsing with `y`, `Esc`, `j`, `y` therefore keeps one YAML pane instead of piling them up. The pin button on its tab, `Shift+P` in the dock or a double-click on the tab pins the pane, and the next preview then opens beside it. Edits, shells, command output and the logs of a Selection are always pinned.
+**US-5.11 Policies of a route**: selecting an HTTPRoute, a GRPCRoute or a TLSRoute lists the policies that affect it, live: those of Envoy Gateway (SecurityPolicy, BackendTrafficPolicy, ClientTrafficPolicy, EnvoyExtensionPolicy) and BackendTLSPolicy.
+- The **Via** column says why each one is there: `this httproute` (with the rule, if it targets one), `gateway/public` for one inherited from its Gateway (with the listener), `service/api` for one on a backend. A policy that applies for several reasons is one row that names them all.
+- The status is the one the policy's controller reports: Accepted, Overridden, Conflicted, Invalid… KETUI doesn't work out which policy wins.
+- **Backends** lists where the route sends requests, and **Gateways** (to add in Edit Layout) what it is attached to.
+- The usual keys work on these rows (`y`, `d`, `e`, `Enter`…).
+- A policy kind the cluster doesn't have is skipped. One I'm not allowed to list, or a backend that doesn't exist, is said above the rows, so an empty list means there is no policy. One exception: a policy that selects its targets by label from another namespace (`targetSelectors[].namespaces`) is not found.
 
 ---
 
