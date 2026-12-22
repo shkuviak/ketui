@@ -50,12 +50,13 @@ type Manager interface {
 	// Clients returns the rate-limited clients of a Context, building them on first use.
 	Clients(contextName string) (*Clients, error)
 
-	// Kinds lists the Context's kinds from discovery, with Column definitions filled in
-	// (typed columns for known kinds, additionalPrinterColumns for custom resources).
+	// Kinds lists the Context's kinds from discovery, with the columns of the kinds KETUI knows. A
+	// custom kind has its additionalPrinterColumns once ResolveKind or a Watch has read them.
 	Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kind, error)
 	// BuiltinKinds lists the kinds KETUI knows without asking a cluster, as Kinds describes them.
 	BuiltinKinds() []*ketuiv1.Kind
-	// ResolveKind fills in the version/resource of a KindRef (preferred version if Version is empty).
+	// ResolveKind fills in the version/resource of a KindRef (preferred version if Version is empty)
+	// and its columns. It asks the cluster about that kind only, so it doesn't wait for discovery.
 	ResolveKind(ctx context.Context, contextName string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error)
 
 	// Relations lists the Relations that apply to a kind.

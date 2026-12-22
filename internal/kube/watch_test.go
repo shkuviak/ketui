@@ -141,6 +141,7 @@ func TestWatchLabelSelector(t *testing.T) {
 	e := newTestEnv(t, realClock{}, Options{},
 		runningPod(withLabels(om("a", "x", "x"), "app", "web"), "n1"),
 		runningPod(withLabels(om("a", "y", "y"), "app", "db"), "n1"))
+	e.warm(t) // the fake client loses changes made while an informer starts
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req := kindWatch(testCtx, kindRefOf("", "Pod"))

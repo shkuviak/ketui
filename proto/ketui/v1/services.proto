@@ -91,6 +91,9 @@ service ResourceService {
   // The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
   // Panes don't wait for discovery.
   rpc ListBuiltinKinds(ListBuiltinKindsRequest) returns (ListBuiltinKindsResponse);
+  // One kind with all of its columns, without waiting for discovery. Ask for it when a kind that isn't
+  // built in is opened: ListKinds only knows the columns of the custom kinds already asked for.
+  rpc GetKind(GetKindRequest) returns (GetKindResponse);
   rpc ListRelations(ListRelationsRequest) returns (ListRelationsResponse);
 
   // Snapshot then changes, for one Pane. See WatchEvent for the order of events.
@@ -134,6 +137,12 @@ message ListKindsResponse { repeated Kind kinds = 1; }
 
 message ListBuiltinKindsRequest {}
 message ListBuiltinKindsResponse { repeated Kind kinds = 1; }
+
+message GetKindRequest {
+  string context = 1;
+  KindRef kind = 2; // empty version = the preferred one
+}
+message GetKindResponse { Kind kind = 1; }
 
 message ListRelationsRequest { KindRef kind = 1; }
 message ListRelationsResponse { repeated RelationInfo relations = 1; }

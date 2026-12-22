@@ -2,12 +2,13 @@ package kube
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -53,7 +54,22 @@ func (r slowNamespace) List(ctx context.Context, opts metav1.ListOptions) (*unst
 	if opts.ResourceVersion == "0" || opts.Limit == 0 {
 		<-r.open
 	}
-	return r.ResourceInterface.List(ctx, opts)
+	list, err := r.ResourceInterface.List(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return paged(list, opts), nil
+}
+
+// paged cuts a list as an API server does; the fake client ignores limit and continue.
+func paged(list *unstructured.UnstructuredList, opts metav1.ListOptions) *unstructured.UnstructuredList {
+	from, _ := strconv.Atoi(opts.Continue)
+	list.Items = list.Items[min(from, len(list.Items)):]
+	if n := int(opts.Limit); n > 0 && len(list.Items) > n && opts.ResourceVersion != "0" {
+		list.Items = list.Items[:n]
+		list.SetContinue(strconv.Itoa(from + n))
+	}
+	return list
 }
 
 // slowDiscovery is a discovery client that answers once open is closed.
@@ -137,12 +153,31 @@ func TestFirstPageArrivesWhileKindAndDiscoveryLoad(t *testing.T) {
 		t.Fatal("discovery was meant to be still running")
 	default:
 	}
-	expectNone(t, ch, 200*time.Millisecond) // no SYNCED before the full list
-
-	load()
-	if again := flat(snapshot(t, ch)); len(again) != 0 {
-		t.Errorf("rows already sent came again: %v", uids(again))
+	// Every object of these namespaces is there: no need to wait for the rest of the cluster.
+	if ev := next(t, ch); ev.Type != evSynced {
+		t.Fatalf("want SYNCED, got %v", ev)
 	}
+	load()
+	expectNone(t, ch, 200*time.Millisecond) // the full list changes nothing
+}
+
+func TestEveryPageOfANamespaceArrivesWhileKindLoads(t *testing.T) {
+	var pods []runtime.Object
+	for i := range firstPageLimit + 5 {
+		name := fmt.Sprintf("p%03d", i)
+		pods = append(pods, runningPod(om("a", name, name), "n1"))
+	}
+	e, _ := newSlowEnv(t, pods...)
+	if got := flat(snapshot(t, watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Pod"), "a")))); len(got) != len(pods) {
+		t.Errorf("%d rows in one namespace, want %d", len(got), len(pods))
+	}
+
+	// All namespaces: the informer is reading the rest already, so only one page comes early.
+	ch := watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Pod")))
+	if ev := next(t, ch); ev.Type != evAdded || len(ev.Summaries) != firstPageLimit {
+		t.Fatalf("want one page, got %v rows", len(ev.Summaries))
+	}
+	expectNone(t, ch, 200*time.Millisecond)
 }
 
 func TestFullListCorrectsFirstPage(t *testing.T) {
@@ -151,8 +186,8 @@ func TestFullListCorrectsFirstPage(t *testing.T) {
 		runningPod(om("a", "gone", "a-2"), "n1"),
 		runningPod(om("a", "same", "a-3"), "n1"))
 	ch := watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Pod")))
-	if ev := next(t, ch); ev.Type != evAdded || len(ev.Summaries) != 3 {
-		t.Fatalf("want the first page, got %v", ev)
+	if early := flat(snapshot(t, ch)); len(early) != 3 {
+		t.Fatalf("want the first page, got %v", early)
 	}
 	changed := runningPod(om("a", "changed", "a-1"), "n1")
 	changed.ResourceVersion = "2"
@@ -164,7 +199,7 @@ func TestFullListCorrectsFirstPage(t *testing.T) {
 	for _, want := range []struct {
 		typ ketuiv1.WatchEvent_Type
 		uid string
-	}{{evAdded, "a-4"}, {evModified, "a-1"}, {evDeleted, "a-2"}, {evSynced, ""}} {
+	}{{evAdded, "a-4"}, {evModified, "a-1"}, {evDeleted, "a-2"}} {
 		ev := next(t, ch)
 		got := ""
 		if len(ev.Summaries) == 1 {
@@ -192,7 +227,7 @@ func TestSecretsAndConfigMapsAreListedAsMetadata(t *testing.T) {
 	e := newTestEnv(t, realClock{}, Options{}, configMap(om("a", "cm", "cm1")), secret(om("a", "sec", "s1")))
 	cs := e.warm(t)
 	for gvr, want := range map[schema.GroupVersionResource]string{gvrConfigMaps: "cm1", gvrSecrets: "s1"} {
-		page, err := cs.listFirst(context.Background(), builtinByGVR(gvr), "a", labels.Everything())
+		page, _, err := cs.listEarly(context.Background(), builtinByGVR(gvr), "a", metav1.ListOptions{Limit: 1})
 		if err != nil {
 			t.Fatal(err)
 		}

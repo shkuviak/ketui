@@ -66,6 +66,8 @@ const (
 	// ResourceServiceListBuiltinKindsProcedure is the fully-qualified name of the ResourceService's
 	// ListBuiltinKinds RPC.
 	ResourceServiceListBuiltinKindsProcedure = "/ketui.v1.ResourceService/ListBuiltinKinds"
+	// ResourceServiceGetKindProcedure is the fully-qualified name of the ResourceService's GetKind RPC.
+	ResourceServiceGetKindProcedure = "/ketui.v1.ResourceService/GetKind"
 	// ResourceServiceListRelationsProcedure is the fully-qualified name of the ResourceService's
 	// ListRelations RPC.
 	ResourceServiceListRelationsProcedure = "/ketui.v1.ResourceService/ListRelations"
@@ -137,6 +139,7 @@ var (
 	resourceServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
 	resourceServiceListKindsMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
 	resourceServiceListBuiltinKindsMethodDescriptor = resourceServiceServiceDescriptor.Methods().ByName("ListBuiltinKinds")
+	resourceServiceGetKindMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("GetKind")
 	resourceServiceListRelationsMethodDescriptor    = resourceServiceServiceDescriptor.Methods().ByName("ListRelations")
 	resourceServiceWatchMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Watch")
 	resourceServiceWatchGraphMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
@@ -421,6 +424,9 @@ type ResourceServiceClient interface {
 	// The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
 	// Panes don't wait for discovery.
 	ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error)
+	// One kind with all of its columns, without waiting for discovery. Ask for it when a kind that isn't
+	// built in is opened: ListKinds only knows the columns of the custom kinds already asked for.
+	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
 	ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error)
 	// Snapshot then changes, for one Pane. See WatchEvent for the order of events.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.WatchEvent], error)
@@ -471,6 +477,12 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResourceServiceListBuiltinKindsProcedure,
 			connect.WithSchema(resourceServiceListBuiltinKindsMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		getKind: connect.NewClient[v1.GetKindRequest, v1.GetKindResponse](
+			httpClient,
+			baseURL+ResourceServiceGetKindProcedure,
+			connect.WithSchema(resourceServiceGetKindMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		listRelations: connect.NewClient[v1.ListRelationsRequest, v1.ListRelationsResponse](
@@ -564,6 +576,7 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 type resourceServiceClient struct {
 	listKinds        *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
 	listBuiltinKinds *connect.Client[v1.ListBuiltinKindsRequest, v1.ListBuiltinKindsResponse]
+	getKind          *connect.Client[v1.GetKindRequest, v1.GetKindResponse]
 	listRelations    *connect.Client[v1.ListRelationsRequest, v1.ListRelationsResponse]
 	watch            *connect.Client[v1.WatchRequest, v1.WatchEvent]
 	watchGraph       *connect.Client[v1.WatchGraphRequest, v1.Graph]
@@ -588,6 +601,11 @@ func (c *resourceServiceClient) ListKinds(ctx context.Context, req *connect.Requ
 // ListBuiltinKinds calls ketui.v1.ResourceService.ListBuiltinKinds.
 func (c *resourceServiceClient) ListBuiltinKinds(ctx context.Context, req *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error) {
 	return c.listBuiltinKinds.CallUnary(ctx, req)
+}
+
+// GetKind calls ketui.v1.ResourceService.GetKind.
+func (c *resourceServiceClient) GetKind(ctx context.Context, req *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error) {
+	return c.getKind.CallUnary(ctx, req)
 }
 
 // ListRelations calls ketui.v1.ResourceService.ListRelations.
@@ -667,6 +685,9 @@ type ResourceServiceHandler interface {
 	// The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
 	// Panes don't wait for discovery.
 	ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error)
+	// One kind with all of its columns, without waiting for discovery. Ask for it when a kind that isn't
+	// built in is opened: ListKinds only knows the columns of the custom kinds already asked for.
+	GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error)
 	ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error)
 	// Snapshot then changes, for one Pane. See WatchEvent for the order of events.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.WatchEvent]) error
@@ -713,6 +734,12 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		ResourceServiceListBuiltinKindsProcedure,
 		svc.ListBuiltinKinds,
 		connect.WithSchema(resourceServiceListBuiltinKindsMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceGetKindHandler := connect.NewUnaryHandler(
+		ResourceServiceGetKindProcedure,
+		svc.GetKind,
+		connect.WithSchema(resourceServiceGetKindMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	resourceServiceListRelationsHandler := connect.NewUnaryHandler(
@@ -805,6 +832,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceListKindsHandler.ServeHTTP(w, r)
 		case ResourceServiceListBuiltinKindsProcedure:
 			resourceServiceListBuiltinKindsHandler.ServeHTTP(w, r)
+		case ResourceServiceGetKindProcedure:
+			resourceServiceGetKindHandler.ServeHTTP(w, r)
 		case ResourceServiceListRelationsProcedure:
 			resourceServiceListRelationsHandler.ServeHTTP(w, r)
 		case ResourceServiceWatchProcedure:
@@ -848,6 +877,10 @@ func (UnimplementedResourceServiceHandler) ListKinds(context.Context, *connect.R
 
 func (UnimplementedResourceServiceHandler) ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.ListBuiltinKinds is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) GetKind(context.Context, *connect.Request[v1.GetKindRequest]) (*connect.Response[v1.GetKindResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.GetKind is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error) {

@@ -39,6 +39,7 @@ type cachedInformer struct {
 	// Lifecycle, guarded by cs.mu.
 	refs       int
 	started    bool
+	noColumns  bool // some Summaries were made before the kind's printer columns were read
 	stopped    bool
 	startTimer Timer
 	idleTimer  Timer
@@ -55,8 +56,9 @@ type cachedInformer struct {
 }
 
 func newCachedInformer(cs *ctxState, key informerKey, ki *kindInfo, core bool) *cachedInformer {
+	_, _, read := ki.printer.get()
 	return &cachedInformer{
-		cs: cs, key: key, ki: ki, core: core,
+		cs: cs, key: key, ki: ki, core: core, noColumns: !read,
 		syncedCh:  make(chan struct{}),
 		summaries: map[types.UID]*ketuiv1.Summary{},
 	}
@@ -138,6 +140,13 @@ func (ci *cachedInformer) summaryOf(obj any) *ketuiv1.Summary {
 		return nil
 	}
 	return s
+}
+
+// resummarize makes the Summaries again, now that the printer columns are known.
+func (ci *cachedInformer) resummarize() {
+	for _, obj := range ci.informer.GetStore().List() {
+		ci.upsert(obj)
+	}
 }
 
 // start builds and runs the informer. Called with cs.mu held.
@@ -230,15 +239,23 @@ func (ci *cachedInformer) onUpsert(old, obj any) {
 			}
 		}
 	}
+	if ci.upsert(obj) {
+		ci.clearStatus()
+	}
+}
+
+// upsert keeps the Summary of an object and tells the Watches.
+func (ci *cachedInformer) upsert(obj any) bool {
 	s, err := summarize(ci.cs.name, ci.ki, obj)
 	if err != nil {
-		return
+		return false
 	}
+	uid := types.UID(s.GetRef().GetUid())
 	ci.mu.Lock()
 	ci.summaries[uid] = s
 	ci.mu.Unlock()
-	ci.clearStatus()
 	ci.cs.publish(change{typ: changeObject, key: ci.key, uid: uid, sum: s})
+	return true
 }
 
 func (ci *cachedInformer) onDelete(obj any) {
@@ -575,8 +592,8 @@ func (cs *ctxState) stopAllLocked() {
 	}
 }
 
-// acquireKey takes a lease on an informer. A core informer starts at once if its turn hadn't come
-// yet (loadCoreLocked), and runs while the Context is warm; other (lazy) informers start LazyKindDelay after their first lease, if
+// acquireKey takes a lease on an informer. A core informer whose turn hasn't come yet
+// (loadCoreLocked) starts LazyKindDelay later, and runs while the Context is warm; other (lazy) informers start LazyKindDelay after their first lease, if
 // still leased then, and stop LazyKindIdle after their last lease.
 func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 	cs.mu.Lock()
@@ -591,9 +608,7 @@ func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 		cs.informers[key] = ci
 	}
 	if ci.core {
-		if cs.warm && cs.cl != nil {
-			ci.startLocked(cs.cl)
-		}
+		cs.startSoonLocked(ci)
 		return ci
 	}
 	ci.refs++
@@ -601,25 +616,38 @@ func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 		ci.idleTimer.Stop()
 		ci.idleTimer = nil
 	}
-	if !ci.started && ci.startTimer == nil && cs.warm {
-		ci.startTimer = cs.m.clock.AfterFunc(cs.m.lazyDelay, func() {
-			cs.mu.Lock()
-			defer cs.mu.Unlock()
-			ci.startTimer = nil
-			if cs.informers[key] == ci && ci.refs > 0 && !ci.started && cs.cl != nil {
-				ci.startLocked(cs.cl)
-			}
-		})
-	}
+	cs.startSoonLocked(ci)
 	return ci
+}
+
+// startSoonLocked starts an informer after LazyKindDelay, if it is still wanted then. The early rows
+// of a Watch go first: on a busy API server they would wait behind the list of the whole cluster.
+func (cs *ctxState) startSoonLocked(ci *cachedInformer) {
+	if ci.started || ci.startTimer != nil || !cs.warm {
+		return
+	}
+	ci.startTimer = cs.m.clock.AfterFunc(cs.m.lazyDelay, func() {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		ci.startTimer = nil
+		if cs.informers[ci.key] == ci && (ci.core || ci.refs > 0) && cs.cl != nil {
+			ci.startLocked(cs.cl)
+		}
+	})
 }
 
 // acquireKind leases an informer, using a specific kindInfo (with printer columns).
 func (cs *ctxState) acquireKind(ki *kindInfo, ns string) *cachedInformer {
 	key := informerKey{gvr: ki.gvr, ns: ns}
 	cs.mu.Lock()
-	if cs.informers[key] == nil {
+	ci := cs.informers[key]
+	if ci == nil {
 		cs.informers[key] = newCachedInformer(cs, key, ki, false)
+	} else if _, _, read := ci.ki.printer.get(); read && ci.noColumns {
+		ci.noColumns = false
+		if ci.started {
+			go ci.resummarize()
+		}
 	}
 	cs.mu.Unlock()
 	return cs.acquireKey(key)

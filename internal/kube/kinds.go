@@ -3,13 +3,13 @@ package kube
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 
@@ -23,8 +23,19 @@ const discoveryTTL = 10 * time.Minute
 type kindInfo struct {
 	gvr     schema.GroupVersionResource
 	gvk     schema.GroupVersionKind
-	kind    *ketuiv1.Kind // immutable once built
-	printer []*printerColumn
+	kind    *ketuiv1.Kind   // immutable once built; read it with its columns through message
+	printer *printerColumns // custom kinds only (nil for the others)
+}
+
+// message is the kind as Frontends see it: with the printer columns read so far.
+func (k *kindInfo) message() *ketuiv1.Kind {
+	_, columns, _ := k.printer.get()
+	if columns == nil {
+		return k.kind
+	}
+	out := cloneKind(k.kind)
+	out.Columns = columns
+	return out
 }
 
 func (k *kindInfo) ref() *ketuiv1.KindRef {
@@ -103,7 +114,7 @@ func builtinKindInfo(b builtin) *kindInfo {
 		kind: &ketuiv1.Kind{
 			Group: b.gvr.Group, Version: b.gvr.Version, Kind: b.kind, Resource: b.gvr.Resource,
 			Namespaced: b.namespaced, ShortNames: b.short, Verbs: allVerbs, Core: b.core,
-			Columns:      columnsFor(gvk.GroupKind(), nil),
+			Columns:      columnsFor(gvk.GroupKind()),
 			Capabilities: capabilitiesOf(gvk.GroupKind(), builtinSubresources[gvk.GroupKind()]),
 		},
 	}
@@ -136,12 +147,9 @@ func builtinByGVK(gvk schema.GroupVersionKind) *kindInfo {
 	return nil
 }
 
-func columnsFor(gk schema.GroupKind, crd []*ketuiv1.Column) []*ketuiv1.Column {
+func columnsFor(gk schema.GroupKind) []*ketuiv1.Column {
 	if c, ok := typedColumns[gk]; ok {
 		return c
-	}
-	if crd != nil {
-		return crd
 	}
 	return []*ketuiv1.Column{ageCol()}
 }
@@ -155,6 +163,34 @@ type kindCache struct {
 	mu      sync.Mutex
 	fetched time.Time
 	kinds   []*kindInfo
+	single  []*kindInfo // looked up one by one (lookupKind) before discovery answered
+}
+
+func (kc *kindCache) lookedUp() []*kindInfo {
+	kc.mu.Lock()
+	defer kc.mu.Unlock()
+	return kc.single
+}
+
+// keep remembers a kind that was looked up. It returns the one to use: the first kept wins, so that
+// its columns are read once.
+func (kc *kindCache) keep(ki *kindInfo) *kindInfo {
+	kc.mu.Lock()
+	defer kc.mu.Unlock()
+	if known := byGVR(append(slices.Clone(kc.kinds), kc.single...), ki.gvr); known != nil {
+		return known
+	}
+	kc.single = append(slices.Clone(kc.single), ki)
+	return ki
+}
+
+func byGVR(kinds []*kindInfo, gvr schema.GroupVersionResource) *kindInfo {
+	for _, ki := range kinds {
+		if ki.gvr == gvr {
+			return ki
+		}
+	}
+	return nil
 }
 
 func (kc *kindCache) last() (kinds []*kindInfo, fetched time.Time) {
@@ -163,29 +199,43 @@ func (kc *kindCache) last() (kinds []*kindInfo, fetched time.Time) {
 	return kc.kinds, kc.fetched
 }
 
+// store keeps the results of discovery. Columns read before stay with their kind.
 func (kc *kindCache) store(kinds []*kindInfo, fetched time.Time) {
 	kc.mu.Lock()
 	defer kc.mu.Unlock()
+	read := map[schema.GroupVersionResource]*printerColumns{}
+	for _, ki := range append(slices.Clone(kc.kinds), kc.single...) {
+		read[ki.gvr] = ki.printer
+	}
+	for _, ki := range kinds {
+		if p := read[ki.gvr]; p != nil {
+			ki.printer = p
+		}
+	}
 	kc.kinds, kc.fetched = kinds, fetched
 }
 
-// discoverKinds runs discovery (plus a CRD list for printer columns).
-func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
-	crds := make(chan map[schema.GroupVersionKind][]crdColumn, 1)
-	go func() { crds <- listCRDColumns(ctx, cl) }()
+// discoverKinds lists every kind of the cluster. It waits for all of its API groups.
+func discoverKinds(cl *ctxClients) ([]*kindInfo, error) {
 	lists, err := discovery.ServerPreferredResources(cl.pub.Discovery)
 	if len(lists) == 0 && err != nil {
 		return nil, err
 	}
-	crdCols := <-crds
-	subresources := listSubresources(cl.pub.Discovery)
+	// ServerPreferredResources drops subresources, so they come from the full listing, which the
+	// memory-cached discovery client has already fetched. Failed groups are skipped.
+	_, all, _ := cl.pub.Discovery.ServerGroupsAndResources()
+	return kindsIn(lists, subresourcesOf(all)), nil
+}
+
+// kindsIn are the kinds of some API resource lists, by group and kind.
+func kindsIn(lists []*metav1.APIResourceList, subresources map[schema.GroupResource]map[string]bool) []*kindInfo {
 	var out []*kindInfo
 	for _, l := range lists {
 		if l == nil {
 			continue
 		}
-		gv, perr := schema.ParseGroupVersion(l.GroupVersion)
-		if perr != nil {
+		gv, err := schema.ParseGroupVersion(l.GroupVersion)
+		if err != nil {
 			continue
 		}
 		for _, r := range l.APIResources {
@@ -201,16 +251,14 @@ func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
 			}
 			gvr := schema.GroupVersionResource{Group: g, Version: v, Resource: r.Name}
 			gvk := gvr.GroupVersion().WithKind(r.Kind)
-			ki := &kindInfo{gvr: gvr, gvk: gvk}
-			var cols []*ketuiv1.Column
-			if pc, ok := crdCols[gvk]; ok {
-				ki.printer, cols = compilePrinterColumns(pc)
-			}
-			ki.kind = &ketuiv1.Kind{
+			ki := &kindInfo{gvr: gvr, gvk: gvk, kind: &ketuiv1.Kind{
 				Group: g, Version: v, Kind: r.Kind, Resource: r.Name, Namespaced: r.Namespaced,
 				ShortNames: r.ShortNames, Verbs: []string(r.Verbs), Core: coreGVRs[gvr],
-				Columns:      columnsFor(gvk.GroupKind(), cols),
+				Columns:      columnsFor(gvk.GroupKind()),
 				Capabilities: capabilitiesOf(gvk.GroupKind(), subresources[gvr.GroupResource()]),
+			}}
+			if mayHaveCRD(ki) {
+				ki.printer = &printerColumns{}
 			}
 			out = append(out, ki)
 		}
@@ -221,15 +269,12 @@ func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
 		}
 		return out[i].gvk.Kind < out[j].gvk.Kind
 	})
-	return out, nil
+	return out
 }
 
-// listSubresources maps each resource to its subresources ("deployments" → {"scale", "status"}).
-// ServerPreferredResources drops subresources, so they come from the full listing, which the
-// memory-cached discovery client has already fetched. Failed groups are skipped.
-func listSubresources(d discovery.DiscoveryInterface) map[schema.GroupResource]map[string]bool {
+// subresourcesOf maps each resource to its subresources ("deployments" → {"scale", "status"}).
+func subresourcesOf(lists []*metav1.APIResourceList) map[schema.GroupResource]map[string]bool {
 	out := map[schema.GroupResource]map[string]bool{}
-	_, lists, _ := d.ServerGroupsAndResources()
 	for _, l := range lists {
 		if l == nil {
 			continue
@@ -253,46 +298,20 @@ func listSubresources(d discovery.DiscoveryInterface) map[schema.GroupResource]m
 	return out
 }
 
-// listCRDColumns reads additionalPrinterColumns of every CRD version. Failures (e.g. RBAC) are
-// ignored: custom resources then only get the age column.
-func listCRDColumns(ctx context.Context, cl *ctxClients) map[schema.GroupVersionKind][]crdColumn {
-	out := map[schema.GroupVersionKind][]crdColumn{}
-	list, err := cl.pub.Dynamic.Resource(gvrCRDs).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return out
-	}
-	for _, item := range list.Items {
-		group, _, _ := unstructured.NestedString(item.Object, "spec", "group")
-		kind, _, _ := unstructured.NestedString(item.Object, "spec", "names", "kind")
-		versions, _, _ := unstructured.NestedSlice(item.Object, "spec", "versions")
-		for _, v := range versions {
-			vm, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			name, _ := vm["name"].(string)
-			var cols []crdColumn
-			raw, _ := vm["additionalPrinterColumns"].([]any)
-			for _, c := range raw {
-				cm, ok := c.(map[string]any)
-				if !ok {
-					continue
-				}
-				cc := crdColumn{}
-				cc.Name, _ = cm["name"].(string)
-				cc.Type, _ = cm["type"].(string)
-				cc.JSONPath, _ = cm["jsonPath"].(string)
-				cc.Priority = int32(toInt64(cm["priority"]))
-				cols = append(cols, cc)
-			}
-			out[schema.GroupVersionKind{Group: group, Version: name, Kind: kind}] = cols
+// kindsOf returns the Context's kinds. Results older than the TTL are still returned, and refreshed
+// in the background; force waits for a new discovery.
+func (cs *ctxState) kindsOf(force bool) ([]*kindInfo, error) {
+	if last, fetched := cs.kinds.last(); last != nil && !force {
+		if cs.m.clock.Now().Sub(fetched) >= discoveryTTL {
+			go func() { _, _ = cs.discover(false) }()
 		}
+		return last, nil
 	}
-	return out
+	return cs.discover(force)
 }
 
-// kindsOf returns the Context's kinds, refreshing discovery when the TTL expired.
-func (cs *ctxState) kindsOf(ctx context.Context, force bool) ([]*kindInfo, error) {
+// discover runs discovery unless another run has just refreshed the kinds.
+func (cs *ctxState) discover(force bool) ([]*kindInfo, error) {
 	kc := &cs.kinds
 	kc.fetching.Lock()
 	defer kc.fetching.Unlock()
@@ -308,7 +327,7 @@ func (cs *ctxState) kindsOf(ctx context.Context, force bool) ([]*kindInfo, error
 	if last != nil || force {
 		cl.pub.Discovery.Invalidate()
 	}
-	kinds, err := discoverKinds(ctx, cl)
+	kinds, err := discoverKinds(cl)
 	if err != nil {
 		if last != nil {
 			return last, nil // keep stale results over none
@@ -368,7 +387,26 @@ func findKindAnyVersion(kinds []*kindInfo, k *ketuiv1.KindRef) *kindInfo {
 	return nil
 }
 
-// resolve finds a kind by KindRef. Built-in kinds resolve at once: only the others need discovery.
+// findCustom finds a kind that isn't built in: in the last discovery, else by asking for it alone,
+// else in a new discovery (a kind asked by a short name, or a CRD added since).
+func (cs *ctxState) findCustom(cl *ctxClients, k *ketuiv1.KindRef) (*kindInfo, error) {
+	if cs.cachedKinds() != nil {
+		kinds, _ := cs.kindsOf(false) // refreshes them when they are old
+		if ki := findKindAnyVersion(kinds, k); ki != nil {
+			return ki, nil
+		}
+	}
+	if ki := cs.lookupKind(cl, k); ki != nil {
+		return ki, nil
+	}
+	kinds, err := cs.kindsOf(cs.cachedKinds() != nil)
+	if err != nil {
+		return nil, err
+	}
+	return findKindAnyVersion(kinds, k), nil
+}
+
+// resolve finds a kind by KindRef, with its columns. Built-in kinds resolve at once.
 func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo, error) {
 	if k == nil || k.GetKind() == "" {
 		return nil, fmt.Errorf("%w: empty kind", ErrInvalidRequest)
@@ -376,17 +414,14 @@ func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo,
 	if ki := findKind(builtinKinds(), k); ki != nil {
 		return ki, nil
 	}
-	kinds, err := cs.kindsOf(ctx, false)
-	if err == nil {
-		if ki := findKindAnyVersion(kinds, k); ki != nil {
-			return ki, nil
-		}
-		// A CRD may have been added since the last discovery.
-		if kinds, err = cs.kindsOf(ctx, true); err == nil {
-			if ki := findKindAnyVersion(kinds, k); ki != nil {
-				return ki, nil
-			}
-		}
+	cl, err := cs.clients()
+	if err != nil {
+		return nil, err
+	}
+	ki, err := cs.findCustom(cl, k)
+	if ki != nil {
+		cs.readColumns(ctx, cl, ki)
+		return ki, nil
 	}
 	// Discovery failed (cluster unreachable?): another version of a built-in kind still resolves.
 	if ki := findKindAnyVersion(builtinKinds(), k); ki != nil {
@@ -404,6 +439,9 @@ func withVersion(ki *kindInfo, version string) *kindInfo {
 	cp.gvk.Version = version
 	cp.kind = cloneKind(ki.kind)
 	cp.kind.Version = version
+	if ki.printer != nil {
+		cp.printer = &printerColumns{} // each version has its own
+	}
 	return &cp
 }
 
@@ -422,7 +460,7 @@ func (cs *ctxState) kindByGVK(ctx context.Context, gvk schema.GroupVersionKind) 
 	}
 	kinds := cs.cachedKinds()
 	if kinds == nil {
-		kinds, _ = cs.kindsOf(ctx, false)
+		kinds, _ = cs.kindsOf(false)
 	}
 	for _, ki := range kinds {
 		if ki.gvk.Group == gvk.Group && ki.gvk.Kind == gvk.Kind {
@@ -437,10 +475,11 @@ func (cs *ctxState) kindByGVK(ctx context.Context, gvk schema.GroupVersionKind) 
 
 // kindByGVR finds a kind by resource, preferring discovery (printer columns) over builtins.
 func (cs *ctxState) kindByGVR(gvr schema.GroupVersionResource) *kindInfo {
-	for _, ki := range cs.cachedKinds() {
-		if ki.gvr == gvr {
-			return ki
-		}
+	if ki := byGVR(cs.cachedKinds(), gvr); ki != nil {
+		return ki
+	}
+	if ki := byGVR(cs.kinds.lookedUp(), gvr); ki != nil {
+		return ki
 	}
 	return builtinByGVR(gvr)
 }

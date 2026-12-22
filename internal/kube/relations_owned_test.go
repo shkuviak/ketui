@@ -183,7 +183,7 @@ func TestOwnedLearnedOwnerKinds(t *testing.T) {
 func TestOwnedCandidateRules(t *testing.T) {
 	e := newTestEnv(t, realClock{}, Options{LazyKindDelayMs: 1}, ownedFixture()...)
 	cs := e.warm(t)
-	if _, err := cs.kindsOf(context.Background(), false); err != nil {
+	if _, err := cs.kindsOf(false); err != nil {
 		t.Fatal(err)
 	}
 	from := func(gvr schema.GroupVersionResource, ns, name string) node {

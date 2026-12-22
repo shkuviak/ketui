@@ -233,7 +233,8 @@ func (fc *fakeCluster) factory(name string) (*ctxClients, error) {
 			Dynamic:   fc.dyn,
 			Discovery: memory.NewMemCacheClient(fc.disc),
 		},
-		meta: fc.meta,
+		meta:   fc.meta,
+		direct: fc.disc,
 	}, nil
 }
 

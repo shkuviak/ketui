@@ -9,15 +9,15 @@ import (
 	ketuiv1 "ketui/gen/ketui/v1"
 )
 
-// kindStream serves a KindSelector: incremental updates from the kind's informer(s), after a first
-// page of rows when the informer is still loading.
+// kindStream serves a KindSelector: incremental updates from the kind's informer(s), after early
+// rows when the informer is still loading.
 type kindStream struct {
 	*stream
 	ki         *kindInfo
 	namespaces map[string]bool // empty = all namespaces
 	sel        labels.Selector
 
-	first   *firstPage // nil when the kind was already loaded
+	early   *earlyRows // nil once the informer has its list
 	started time.Time
 }
 
@@ -33,8 +33,9 @@ func (s *stream) runKind(ki *kindInfo, namespaces []string, sel labels.Selector)
 	k := &kindStream{stream: s, ki: ki, namespaces: namespaceSet(ki, namespaces), sel: sel, started: s.m.clock.Now()}
 	unsub = k.follow(keys)
 	if !s.leases.synced() {
-		k.first = s.cs.startFirstPage(s.ctx, ki, k.listNamespaces(), sel, s.poke)
-		defer k.first.stop()
+		early := s.cs.startEarlyRows(s.ctx, ki, k.listNamespaces(), sel, s.poke)
+		defer early.stop()
+		k.early = early
 	}
 	s.loop(k.prepare, k.flush)
 }
@@ -104,36 +105,41 @@ func (k *kindStream) lookup(uid types.UID) *ketuiv1.Summary {
 	return nil
 }
 
-// prepare sends the first page while the informer loads. Once it is loaded, it sends what the full
-// list changes (the page may be older or newer than it), then SYNCED.
+// prepare makes the snapshot: the early rows when they complete the scope, else the informer's list.
 func (k *kindStream) prepare() bool {
-	if !k.leases.synced() {
-		k.sendFirstPage()
+	if k.leases.synced() {
+		return k.sendFullList() && k.sendSynced()
+	}
+	if k.early == nil {
 		return false
 	}
-	k.takeDirty() // the full list below covers them
-	if !k.replace(k.members()) || !k.sendSynced() {
+	rows, complete := k.early.take()
+	wasEmpty := len(k.sent) == 0
+	if !k.diff(byUID(rows)) {
 		return false
 	}
-	if k.first != nil {
-		k.first.stop()
-		k.logLoad("kind synced")
+	if wasEmpty && len(k.sent) > 0 {
+		k.logLoad("first rows sent")
 	}
+	if !complete || !k.sendSynced() {
+		return false
+	}
+	k.logLoad("scope listed")
 	return true
 }
 
-func (k *kindStream) sendFirstPage() {
-	if k.first == nil {
-		return
+// sendFullList sends what the informer's list changes in the early rows: they may be older or newer.
+func (k *kindStream) sendFullList() bool {
+	k.takeDirty() // the list covers them
+	if !k.replace(k.members()) {
+		return false
 	}
-	rows := byUID(k.first.take())
-	if len(rows) == 0 {
-		return
+	if k.early != nil {
+		k.early.stop()
+		k.early = nil
+		k.logLoad("kind synced")
 	}
-	wasEmpty := len(k.sent) == 0
-	if k.diff(rows) && wasEmpty {
-		k.logLoad("first rows sent")
-	}
+	return true
 }
 
 // logLoad says how long a kind that wasn't loaded yet has taken so far.
@@ -154,7 +160,11 @@ func (k *kindStream) members() map[types.UID]*ketuiv1.Summary {
 	return set
 }
 
+// flush sends the changes. After early rows, there are none until the informer has its list.
 func (k *kindStream) flush() bool {
+	if k.early != nil {
+		return !k.leases.synced() || k.sendFullList()
+	}
 	dirty := k.takeDirty()
 	next := make(map[types.UID]*ketuiv1.Summary, len(dirty))
 	for uid := range dirty {

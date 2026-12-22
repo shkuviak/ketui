@@ -1,8 +1,9 @@
 package kube
 
 // backgroundLoads is how many kinds may load at once before the next core kind starts. Core kinds
-// nobody looks at yet must not slow down the ones a Watch waits for.
-const backgroundLoads = 2
+// nobody looks at yet must not slow down the ones a Watch waits for: a big list keeps a small API
+// server busy for seconds (`task perf` measures it).
+const backgroundLoads = 1
 
 // loadCoreLocked starts the next core kinds, in the order of builtins, while few kinds are loading.
 // It runs again whenever a kind stops loading. Called with cs.mu held.

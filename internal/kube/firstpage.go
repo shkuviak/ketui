@@ -4,75 +4,87 @@ import (
 	"context"
 	"sync"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
 
-// firstPageLimit is how many objects of each namespace a first page holds: more than a Pane shows.
-const firstPageLimit = 100
+const (
+	// firstPageLimit is how many objects the first page of a namespace holds: more than a Pane shows,
+	// and quick on a slow link.
+	firstPageLimit = 100
+	// nextPageLimit is the size of the pages after it.
+	nextPageLimit = 500
+)
 
-// firstPage lists the first objects of a kind in a Watch's scope while the kind's informer is still
-// loading the whole cluster, so the Pane has rows early. It is best-effort: an error leaves the
-// rows, and the error's STATUS, to the informer.
-type firstPage struct {
+// earlyRows lists the objects in a Watch's scope while the kind's informer is still loading the whole
+// cluster: every object of the namespaces in scope, or one page when the scope is all namespaces (the
+// informer is already reading the rest). It is best-effort: an error leaves the rows, and the
+// error's STATUS, to the informer.
+type earlyRows struct {
 	cancel context.CancelFunc
 
-	mu   sync.Mutex
-	rows []*ketuiv1.Summary
+	mu       sync.Mutex
+	rows     []*ketuiv1.Summary
+	complete bool
 }
 
-// startFirstPage lists in the background, one namespace after the other ("" = all namespaces), and
+// startEarlyRows lists in the background, one namespace after the other ("" = all namespaces), and
 // calls ready whenever rows can be taken.
-func (cs *ctxState) startFirstPage(ctx context.Context, ki *kindInfo, namespaces []string, sel labels.Selector, ready func()) *firstPage {
+func (cs *ctxState) startEarlyRows(ctx context.Context, ki *kindInfo, namespaces []string, sel labels.Selector, ready func()) *earlyRows {
 	ctx, cancel := context.WithCancel(ctx)
-	p := &firstPage{cancel: cancel}
+	e := &earlyRows{cancel: cancel}
 	go func() {
-		for _, ns := range namespaces {
-			rows, err := cs.listFirst(ctx, ki, ns, sel)
-			if err != nil {
-				return
+		for i, ns := range namespaces {
+			opts := metav1.ListOptions{Limit: firstPageLimit, LabelSelector: sel.String()}
+			for more := true; more; {
+				rows, next, err := cs.listEarly(ctx, ki, ns, opts)
+				if err != nil {
+					return
+				}
+				more = next != "" && ns != ""
+				e.put(rows, next == "" && i == len(namespaces)-1)
+				ready()
+				opts.Limit, opts.Continue = nextPageLimit, next
 			}
-			p.put(rows)
-			ready()
 		}
 	}()
-	return p
+	return e
 }
 
 // stop ends the listing. Safe to call more than once.
-func (p *firstPage) stop() { p.cancel() }
+func (e *earlyRows) stop() { e.cancel() }
 
-func (p *firstPage) put(rows []*ketuiv1.Summary) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.rows = append(p.rows, rows...)
+func (e *earlyRows) put(rows []*ketuiv1.Summary, complete bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.rows = append(e.rows, rows...)
+	e.complete = complete
 }
 
-// take returns the rows listed since the last call.
-func (p *firstPage) take() []*ketuiv1.Summary {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	rows := p.rows
-	p.rows = nil
-	return rows
+// take returns the rows listed since the last call, and whether they complete the scope.
+func (e *earlyRows) take() (rows []*ketuiv1.Summary, complete bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	rows, e.rows = e.rows, nil
+	return rows, e.complete
 }
 
-// listFirst reads the first objects of a kind in one namespace, as Summaries.
-func (cs *ctxState) listFirst(ctx context.Context, ki *kindInfo, ns string, sel labels.Selector) ([]*ketuiv1.Summary, error) {
+// listEarly reads one page of a kind in one namespace, as Summaries.
+func (cs *ctxState) listEarly(ctx context.Context, ki *kindInfo, ns string, opts metav1.ListOptions) (rows []*ketuiv1.Summary, next string, err error) {
 	cl, err := cs.clients()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	objs, err := cl.listPage(ctx, ki.gvr, ns, sel, firstPageLimit)
+	objs, next, err := cl.listPage(ctx, ki.gvr, ns, opts)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	rows := make([]*ketuiv1.Summary, 0, len(objs))
 	for _, obj := range objs {
 		if s, err := summarize(cs.name, ki, obj); err == nil {
 			rows = append(rows, s)
 		}
 	}
-	return rows, nil
+	return rows, next, nil
 }

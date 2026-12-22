@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -339,13 +340,15 @@ func TestSecretSummaryHasNoData(t *testing.T) {
 }
 
 func TestGenericSummary(t *testing.T) {
-	printer, cols := compilePrinterColumns([]crdColumn{
+	printer := &printerColumns{}
+	printer.set([]crdColumn{
 		{Name: "Size", Type: "integer", JSONPath: ".spec.size"},
 		{Name: "Color", Type: "string", JSONPath: ".spec.color", Priority: 1},
 		{Name: "Ports", Type: "string", JSONPath: ".spec.ports[*].port"},
 		{Name: "Missing", Type: "string", JSONPath: ".status.nothing"},
 		{Name: "Age", Type: "date", JSONPath: ".metadata.creationTimestamp"},
-	})
+	}, time.Now())
+	_, cols, _ := printer.get()
 	if len(cols) != 5 || cols[0].Key != "size" || cols[0].Type != tNum || cols[1].Priority != 1 || cols[4].Key != "age" {
 		t.Fatalf("bad columns %v", cols)
 	}
@@ -389,7 +392,10 @@ func TestManagerSummarizeTypedAndOwners(t *testing.T) {
 	if len(s.Owners) != 1 || s.Owners[0].Kind.Group != "apps" || s.Owners[0].Kind.Kind != "ReplicaSet" || !s.Owners[0].Controller || s.Owners[0].Uid != "rs1" {
 		t.Errorf("bad owners %v", s.Owners)
 	}
-	// Custom resources use the CRD's printer columns (through discovery).
+	// Custom resources use the CRD's printer columns, once their kind was opened.
+	if _, _, err := e.m.ResolveKind(context.Background(), testCtx, kindRefOf("example.com", "Widget")); err != nil {
+		t.Fatal(err)
+	}
 	s, err = e.m.Summarize(testCtx, widget(om("ns", "w", "w1"), "True"))
 	if err != nil {
 		t.Fatal(err)

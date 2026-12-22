@@ -11,6 +11,8 @@ import { useCommands } from './commands'
 
 export type BackendStatus = 'connecting' | 'up' | 'down'
 
+type OpenedKinds = Record<string, Kind | null>
+
 interface ClusterState {
   backend: BackendStatus
   backendVersion: string
@@ -21,6 +23,11 @@ interface ClusterState {
   kinds: Record<string, Kind[]>
   /** The kinds the Backend knows without asking a cluster: the same for every Context. */
   builtinKinds: Kind[] | undefined
+  /**
+   * Kinds opened in a Pane, by Context and `kindKey`, with all of their columns (`loadKind`). null =
+   * could not be read: what discovery says will do.
+   */
+  openedKinds: Record<string, OpenedKinds>
   kindsError: Record<string, string>
   namespaces: Record<string, string[]>
   relations: Record<string, RelationInfo[]>
@@ -37,6 +44,7 @@ export const useCluster = create<ClusterState>(() => ({
   contextsLoaded: false,
   kinds: {},
   builtinKinds: undefined,
+  openedKinds: {},
   kindsError: {},
   namespaces: {},
   relations: {},
@@ -44,20 +52,40 @@ export const useCluster = create<ClusterState>(() => ({
   layoutsError: '',
 }))
 
-type KindsState = Pick<ClusterState, 'kinds' | 'kindsError' | 'builtinKinds'>
+type KindsState = Pick<ClusterState, 'kinds' | 'kindsError' | 'builtinKinds' | 'openedKinds'>
 
-/** What is known of a Context's kinds so far: the built-in ones until its discovery answers. */
-export function knownKinds(s: Pick<KindsState, 'kinds' | 'builtinKinds'>, context: string): Kind[] | undefined {
-  return s.kinds[context] ?? s.builtinKinds
+/** Results of `withOpened`, so that the same state gives the same array. */
+const merged = new WeakMap<OpenedKinds, { base: Kind[]; kinds: Kind[] }>()
+
+function withOpened(base: Kind[], opened: OpenedKinds): Kind[] {
+  const last = merged.get(opened)
+  if (last?.base === base) return last.kinds
+  const kinds = [...base.filter((k) => !opened[kindKey(k)]), ...Object.values(opened).filter((k) => k !== null)]
+  merged.set(opened, { base, kinds })
+  return kinds
+}
+
+/** What is known of a Context's kinds so far: until its discovery answers, the built-in and the opened ones. */
+export function knownKinds(s: Pick<KindsState, 'kinds' | 'builtinKinds' | 'openedKinds'>, context: string): Kind[] | undefined {
+  const base = s.kinds[context] ?? s.builtinKinds
+  const opened = s.openedKinds[context]
+  return base && opened ? withOpened(base, opened) : base
 }
 
 /**
  * Whether all there is to know about a kind in a Context has arrived: at once for a built-in kind,
- * else with discovery (a failed one counts). `kind` undefined = rows of any kind.
+ * with `loadKind` for any other. `kind` undefined = rows of any kind: with discovery (a failed one counts).
  */
 export function kindSettled(s: KindsState, context: string, kind: KindId | undefined): boolean {
-  if (s.kinds[context] || s.kindsError[context]) return true
-  return !!kind && !!s.builtinKinds?.some((k) => sameKind(k, kind))
+  const discovered = !!s.kinds[context] || !!s.kindsError[context]
+  if (!kind) return discovered
+  if (isBuiltin(s, kind)) return true
+  const opened = s.openedKinds[context]?.[kindKey(kind)]
+  return opened === null ? discovered : !!opened
+}
+
+function isBuiltin(s: Pick<KindsState, 'builtinKinds'>, kind: KindId): boolean {
+  return !!s.builtinKinds?.some((k) => sameKind(k, kind))
 }
 
 const inflight = new Map<string, Promise<unknown>>()
@@ -108,6 +136,22 @@ export async function loadBuiltinKinds(): Promise<void> {
     } catch {
       // The next connection to the Backend asks again.
     }
+  })
+}
+
+/** Loads one kind with its columns, without waiting for discovery. Built-in kinds are known already. */
+export async function loadKind(context: string, kind: KindId): Promise<void> {
+  const key = kindKey(kind)
+  const s = useCluster.getState()
+  if (isBuiltin(s, kind) || s.openedKinds[context]?.[key]) return
+  await once(`kind:${context}|${key}`, async () => {
+    let opened: Kind | null = null
+    try {
+      opened = (await api().resources.getKind({ context, kind: toKindRef(kind) })).kind ?? null
+    } catch {
+      // Discovery still describes it, without its own columns; opening it again asks again.
+    }
+    useCluster.setState((s) => ({ openedKinds: { ...s.openedKinds, [context]: { ...s.openedKinds[context], [key]: opened } } }))
   })
 }
 

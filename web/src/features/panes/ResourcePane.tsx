@@ -5,10 +5,10 @@ import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
 import { useMetrics } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
-import { kindSettled, useCluster } from '@/store/cluster'
+import { kindSettled, loadKind, useCluster } from '@/store/cluster'
 import { ui } from '@/store/ui'
 import { cn, clamp } from '@/lib/utils'
-import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
+import { isPod, NODE, resourceKey, sameKind, kindKey, type KindId } from '@/lib/k8s'
 import type { FeedStatus } from '@/store/feedReducer'
 import { ResourceTable, ROW_HEIGHT } from '@/features/table/ResourceTable'
 import { computeRows, defaultSort, isLabelFilter } from '@/features/table/rows'
@@ -34,6 +34,8 @@ export interface ResourcePaneProps {
   /** The watches the Pane shows: none (placeholder), one, or one per Context (fleet Tab). */
   feeds: FeedSpec[]
   kind?: Kind
+  /** The kind asked for: `kind` is undefined until the Backend has described it. */
+  kindId?: KindId
   /** Kind used for columns when `kind` is unknown (mixed relation results). */
   mixedKinds: boolean
   showNamespace: boolean
@@ -95,7 +97,13 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   // Rows wait until their kind is known in their Contexts: their columns and actions follow it.
   // Rows of mixed kinds may be of any kind.
-  const rowKind = p.mixedKinds ? undefined : p.kind
+  const rowKind = p.mixedKinds ? undefined : (p.kind ?? p.kindId)
+  const rowKindKey = kindKey(rowKind)
+  useEffect(() => {
+    // A fleet's Contexts may prefer different versions: each one's own.
+    if (rowKind) for (const c of contexts) void loadKind(c, fleet ? { group: rowKind.group, kind: rowKind.kind } : rowKind)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contexts, fleet, rowKindKey])
   const kindsReady = useCluster((s) => contexts.every((c) => kindSettled(s, c, rowKind)))
 
   // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).

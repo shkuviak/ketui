@@ -309,7 +309,7 @@ func (m *manager) Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kin
 	if err != nil {
 		return nil, err
 	}
-	kinds, err := cs.kindsOf(ctx, false)
+	kinds, err := cs.kindsOf(false)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +321,7 @@ func (m *manager) BuiltinKinds() []*ketuiv1.Kind { return kindMessages(builtinKi
 func kindMessages(kinds []*kindInfo) []*ketuiv1.Kind {
 	out := make([]*ketuiv1.Kind, len(kinds))
 	for i, k := range kinds {
-		out[i] = k.kind
+		out[i] = k.message()
 	}
 	return out
 }
@@ -335,7 +335,7 @@ func (m *manager) ResolveKind(ctx context.Context, contextName string, k *ketuiv
 	if err != nil {
 		return schema.GroupVersionResource{}, nil, err
 	}
-	return ki.gvr, ki.kind, nil
+	return ki.gvr, ki.message(), nil
 }
 
 func (m *manager) Relations(k *ketuiv1.KindRef) []*ketuiv1.RelationInfo {

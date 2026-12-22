@@ -113,7 +113,8 @@ func baseSummary(contextName string, ki *kindInfo, obj metav1.Object) *ketuiv1.S
 // status from that condition or status.phase, fields from additionalPrinterColumns.
 func summarizeGeneric(s *ketuiv1.Summary, ki *kindInfo, u *unstructured.Unstructured) {
 	s.Health, s.Status = genericHealth(u.Object)
-	for _, pc := range ki.printer {
+	printer, _, _ := ki.printer.get()
+	for _, pc := range printer {
 		s.Fields[pc.key] = pc.eval(u.Object)
 	}
 }
@@ -192,6 +193,6 @@ func genericKindInfo(gvk schema.GroupVersionKind, obj any) *kindInfo {
 		gvk: gvk,
 		gvr: gvk.GroupVersion().WithResource(""),
 		kind: &ketuiv1.Kind{Group: gvk.Group, Version: gvk.Version, Kind: gvk.Kind, Namespaced: namespaced,
-			Columns: columnsFor(gvk.GroupKind(), nil)},
+			Columns: columnsFor(gvk.GroupKind())},
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
@@ -22,24 +21,26 @@ import (
 type ctxClients struct {
 	pub  *Clients
 	meta metadata.Interface
+	// direct asks the cluster at each call; pub.Discovery always fetches every group.
+	direct discovery.DiscoveryInterface
 }
 
-// listPage reads the first objects of a resource (ns "" = all namespaces), in the form its informer
-// holds: metadata for the metadataOnly kinds, else unstructured.
-func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, sel labels.Selector, limit int64) ([]any, error) {
-	opts := metav1.ListOptions{Limit: limit, LabelSelector: sel.String()}
+// listPage reads a page of a resource's objects (ns "" = all namespaces), in the form its informer
+// holds: metadata for the metadataOnly kinds, else unstructured. next is the token of the next page
+// ("" = this was the last).
+func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, opts metav1.ListOptions) (objs []any, next string, err error) {
 	if metadataOnly[gvr] {
 		list, err := cl.meta.Resource(gvr).Namespace(ns).List(ctx, opts)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return pointers(list.Items), nil
+		return pointers(list.Items), list.Continue, nil
 	}
 	list, err := cl.pub.Dynamic.Resource(gvr).Namespace(ns).List(ctx, opts)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return pointers(list.Items), nil
+	return pointers(list.Items), list.GetContinue(), nil
 }
 
 func pointers[T any](items []T) []any {
@@ -120,7 +121,8 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 			Dynamic:   dyn,
 			Discovery: memory.NewMemCacheClient(disc),
 		},
-		meta: meta,
+		meta:   meta,
+		direct: disc,
 	}, nil
 }
 

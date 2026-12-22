@@ -212,6 +212,7 @@ function PrimaryLeaf({ pane, focused }: { pane: LayoutPane; focused: boolean }) 
       title={primaryKind ? kindLabel(primaryKind) : kindLabel(tab.primary.kind)}
       feeds={ctx.primaryFeeds}
       kind={primaryKind}
+      kindId={tab.primary.kind}
       mixedKinds={false}
       showNamespace={showNs}
       focused={focused}

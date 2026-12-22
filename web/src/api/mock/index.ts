@@ -298,6 +298,14 @@ export function createMockTransport(): Transport {
       async listBuiltinKinds() {
         return { kinds: listBuiltinKinds() };
       },
+      async getKind(req, ctx) {
+        await latency(ctx.signal);
+        getCtx(req.context);
+        const def = resolveKind(req.kind);
+        const kind = listKinds().find((k) => k.kind === def?.kind && k.group === def.group);
+        if (!kind) throw new ConnectError(`kind not found: ${req.kind?.kind ?? ""}`, Code.NotFound);
+        return { kind };
+      },
       async listRelations(req, ctx) {
         await latency(ctx.signal);
         const def = resolveKind(req.kind);

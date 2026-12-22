@@ -26,7 +26,7 @@ describe('startup while discovery is still running', () => {
   })
   afterEach(cleanup)
 
-  it('shows the rows, columns and actions of a built-in kind; a custom kind waits', async () => {
+  it('shows the rows, columns and actions of a built-in kind and of a custom one', async () => {
     render(<App />)
     await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 5000 })
     const { context } = useTabs.getState().tabs[0]
@@ -35,7 +35,7 @@ describe('startup while discovery is still running', () => {
     expect(can({ context, kind: { group: '', kind: 'Pod' } }, Capability.EXEC)).toBe(true)
 
     act(() => tabActions.setPrimaryKind(useTabs.getState().tabs[0].id, { group: 'cert-manager.io', version: 'v1', kind: 'Certificate' }))
-    await waitFor(() => expect(screen.getAllByText('connecting…').length).toBeGreaterThan(0))
-    expect(rows().length).toBe(0)
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 5000 })
+    expect(screen.getAllByText('Secret').length).toBeGreaterThan(0)
   }, 20_000)
 })

@@ -184,9 +184,10 @@ func TestLargeClusterEventsPerNamespace(t *testing.T) {
 	if got := uids(flat(snapshot(t, ch))); !reflect.DeepEqual(got, []string{"ea"}) {
 		t.Fatalf("events snapshot %v", got)
 	}
-	if _, running := informerState(cs, informerKey{gvr: gvrEvents, ns: "a"}); !running {
-		t.Fatal("no per-namespace events informer")
-	}
+	eventually(t, "a per-namespace events informer", func() bool {
+		_, running := informerState(cs, informerKey{gvr: gvrEvents, ns: "a"})
+		return running
+	})
 	rel, err := e.m.Watch(ctx, relWatch(&ketuiv1.ResourceRef{Kind: kindRefOf("", "Pod"), Namespace: "b", Name: "p3"}, relEvents))
 	if err != nil {
 		t.Fatal(err)

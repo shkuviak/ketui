@@ -31,7 +31,13 @@ func TestKindsFromDiscovery(t *testing.T) {
 	if pv := byKind["/PersistentVolume"]; pv == nil || pv.Core {
 		t.Errorf("PersistentVolume must be a lazy kind: %v", pv)
 	}
-	w := byKind["example.com/Widget"]
+	if w := byKind["example.com/Widget"]; w == nil || len(w.Columns) != 1 {
+		t.Fatalf("a custom kind only has its age before it is opened: %v", w)
+	}
+	_, w, err := e.m.ResolveKind(context.Background(), testCtx, kindRefOf("example.com", "Widget"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w == nil || w.Core || w.Resource != "widgets" || w.ShortNames[0] != "wd" {
 		t.Fatalf("bad Widget kind: %v", w)
 	}

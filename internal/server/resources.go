@@ -71,6 +71,14 @@ func (s *Server) ListBuiltinKinds(context.Context, *connect.Request[ketuiv1.List
 	return connect.NewResponse(&ketuiv1.ListBuiltinKindsResponse{Kinds: s.opts.Manager.BuiltinKinds()}), nil
 }
 
+func (s *Server) GetKind(ctx context.Context, req *connect.Request[ketuiv1.GetKindRequest]) (*connect.Response[ketuiv1.GetKindResponse], error) {
+	_, kind, err := s.opts.Manager.ResolveKind(ctx, req.Msg.GetContext(), req.Msg.GetKind())
+	if err != nil {
+		return nil, toConnect(err)
+	}
+	return connect.NewResponse(&ketuiv1.GetKindResponse{Kind: kind}), nil
+}
+
 func (s *Server) ListRelations(_ context.Context, req *connect.Request[ketuiv1.ListRelationsRequest]) (*connect.Response[ketuiv1.ListRelationsResponse], error) {
 	return connect.NewResponse(&ketuiv1.ListRelationsResponse{Relations: s.opts.Manager.Relations(req.Msg.GetKind())}), nil
 }

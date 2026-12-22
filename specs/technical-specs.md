@@ -212,22 +212,25 @@ The contract is `internal/kube/contract.go`.
   - Refreshed credentials are persisted to the Context's own file, unless its user was renamed.
 - Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
 - Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter. Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
-- Discovery is cached in memory with a 10-minute TTL. It runs once at a time per Context, and nothing but a kind that needs it waits for it:
-  - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it, so their Watches start at once.
-  - `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
-- **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once their kind is known in its Contexts, so a row's actions are known as soon as it is shown: at once for a built-in kind (`ListBuiltinKinds`), with discovery for any other and for rows of mixed kinds (`kindSettled`, `store/cluster.ts`).
+- Discovery is cached in memory with a 10-minute TTL; older results are used while a new run goes on in the background. It waits for every API group, so nothing that opens a kind waits for it:
+  - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it. `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
+  - **Any other kind** is looked up alone (`kindlookup.go`): its API group, then its CRD for the `additionalPrinterColumns` (`kindcolumns.go`). `ResourceService.GetKind` sends it, and the Frontend asks for it when a Pane opens the kind (`loadKind`).
+  - The CRDs are never all listed: with their schemas they can be tens of MB. So `ListKinds` has only the age column for the custom kinds not opened yet.
+- **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once their kind is known in its Contexts, so a row's actions are known as soon as it is shown: at once for a built-in kind (`ListBuiltinKinds`), with `GetKind` for any other, with discovery for rows of mixed kinds (`kindSettled`, `store/cluster.ts`).
 
 ### 6.2 Cache
 - There's one **dynamic informer** per (Context, GVR), watching all namespaces. The namespace scope is applied in memory.
   - Exception: on large clusters (more than `LargeClusterPods` pods), `events` gets one informer per namespace in scope. So it does until the pods are counted, so that a Watch of events doesn't wait for them.
 - Informers use client-go's default initial list and a resync of 0.
-- **First page** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the first 100 objects of each namespace in scope (label selector included) and sends them as ADDED.
-  - Once the informer syncs, the Watch sends only what differs from that page (ADDED, MODIFIED, DELETED), then SYNCED.
-  - It is best-effort: when it fails, the rows and the STATUS come from the informer. Related Watches have no first page.
-- **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent` and `kind synced`, each with `took`.
+- **Early rows** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the objects in its scope (label selector included), page by page, and sends them as ADDED.
+  - Namespaces in scope: every page (100 objects, then 500 at a time). The Watch then sends SYNCED without waiting for the rest of the cluster.
+  - All namespaces: the first 100 objects only, as the informer is already reading the rest. SYNCED comes with the informer, or at once if there are no more.
+  - Once the informer syncs, the Watch sends only what differs from the early rows (ADDED, MODIFIED, DELETED), then changes as they happen.
+  - They are best-effort: when a page fails, the rows and the STATUS come from the informer. Related Watches have none.
+- **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent`, `scope listed` and `kind synced`, each with `took`.
 - **Core kinds**, loaded in the background once a Context is warm (on its first Watch):
-  - Pods start at once. The others follow in the order of `builtins`, while fewer than 2 kinds are loading (`coreload.go`).
-  - A core kind that a Watch asks for starts at once, before its turn.
+  - Pods start at once. The others follow in the order of `builtins`, while no other kind is loading (`coreload.go`).
+  - A core kind that a Watch asks for starts `LazyKindDelayMs` later, before its turn: the early rows go first.
   - The kinds are:
     - pods, events (core `v1` Events), nodes, namespaces, services, configmaps and secrets (metadata only), persistentvolumeclaims
     - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs
@@ -682,6 +685,7 @@ web/src/
 - Every binding is registered with a description, and the `?` overlay is generated from those registrations.
 
 ## 9. Testing
+- **kube, performance** (`task perf`, build tag `perf`): opens kinds on a simulated big cluster (slow link, busy API server, one API group that answers late) and fails when the first rows are late.
 - **kube**: unit tests with `k8s.io/client-go/dynamic/fake` and fake informers covering Summaries, health, Relations, graph, and the eager/lazy/idle lifecycle (with a fake clock).
 - **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, the exec WebSocket framing (against a fake executor), and port-forward resolution, reconnects, failure and stop (against a fake `PFDialer`).
 - **daemon**: launcher reuse/restart logic against a fake Backend.
