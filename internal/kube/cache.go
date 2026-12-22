@@ -473,7 +473,8 @@ func (cs *ctxState) warmLocked(cl *ctxClients) {
 		cs.informers[key] = newCachedInformer(cs, key, cs.kindByGVR(b.gvr), true)
 	}
 	pods := cs.informers[informerKey{gvr: gvrPods}]
-	pods.startLocked(cl) // always: their count decides how events are watched
+	pods.startLocked(cl)                                          // always: their count decides how events are watched
+	cs.informers[informerKey{gvr: gvrNamespaces}].startLocked(cl) // few, and needed to change scope
 	cs.loadCoreLocked()
 	go cs.decideLarge(cs.warmGen, pods, cs.largeDecided, cl)
 }
@@ -583,6 +584,7 @@ func (cs *ctxState) stopAllLocked() {
 		ci.stopLocked()
 		delete(cs.informers, k)
 	}
+	cs.pages.clear()
 	cs.warm = false
 	cs.warmGen++
 	cs.large = largeUnknown
@@ -640,14 +642,8 @@ func (cs *ctxState) startSoonLocked(ci *cachedInformer) {
 func (cs *ctxState) acquireKind(ki *kindInfo, ns string) *cachedInformer {
 	key := informerKey{gvr: ki.gvr, ns: ns}
 	cs.mu.Lock()
-	ci := cs.informers[key]
-	if ci == nil {
+	if cs.informers[key] == nil {
 		cs.informers[key] = newCachedInformer(cs, key, ki, false)
-	} else if _, _, read := ci.ki.printer.get(); read && ci.noColumns {
-		ci.noColumns = false
-		if ci.started {
-			go ci.resummarize()
-		}
 	}
 	cs.mu.Unlock()
 	return cs.acquireKey(key)

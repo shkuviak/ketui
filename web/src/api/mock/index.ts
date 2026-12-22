@@ -306,6 +306,9 @@ export function createMockTransport(): Transport {
         if (!kind) throw new ConnectError(`kind not found: ${req.kind?.kind ?? ""}`, Code.NotFound);
         return { kind };
       },
+      async prefetch() {
+        return {};
+      },
       async listRelations(req, ctx) {
         await latency(ctx.signal);
         const def = resolveKind(req.kind);

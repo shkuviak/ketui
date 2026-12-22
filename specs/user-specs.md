@@ -68,7 +68,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 
 ## 4. Namespace Scope
 
-**US-4.1** `n` opens a namespace picker for the current Tab. I can pick one namespace, several (`Space` toggles), or "all". Each change of scope (picker, `:pods kube-system`, the Command Bar's namespaces) is a step of the back history: `Esc` brings the previous scope back.
+**US-4.1** `n` opens a namespace picker for the current Tab. I can pick one namespace, several (`Space` toggles), or "all". The list is there as soon as the picker opens (the last one seen, brought up to date), and I can type the name of a namespace it doesn't have. Each change of scope (picker, `:pods kube-system`, the Command Bar's namespaces) is a step of the back history: `Esc` brings the previous scope back.
 **US-4.2** All Panes in the Tab follow the Tab's scope, unless a Pane has been overridden. An overridden Pane shows a small "ns: …" badge in its header.
 **US-4.3** When a Relation leads to a resource outside the scope, for example a ConfigMap in `shared`, that resource is still shown but dimmed and labelled with its namespace.
 **US-4.4** Cluster-scoped kinds (Nodes, Namespaces, PersistentVolumes, CRDs…) ignore the namespace scope.

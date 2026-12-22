@@ -32,8 +32,11 @@ func (s *stream) runKind(ki *kindInfo, namespaces []string, sel labels.Selector)
 	}
 	k := &kindStream{stream: s, ki: ki, namespaces: namespaceSet(ki, namespaces), sel: sel, started: s.m.clock.Now()}
 	unsub = k.follow(keys)
+	if cl, err := s.cs.clients(); err == nil {
+		go s.cs.readColumns(s.ctx, cl, ki)
+	}
 	if !s.leases.synced() {
-		early := s.cs.startEarlyRows(s.ctx, ki, k.listNamespaces(), sel, s.poke)
+		early := s.cs.startEarlyRows(s.ctx, ki, listNamespaces(k.namespaces), sel, s.poke)
 		defer early.stop()
 		k.early = early
 	}
@@ -55,11 +58,11 @@ func namespaceSet(ki *kindInfo, namespaces []string) map[string]bool {
 }
 
 // listNamespaces are the namespaces to list for the scope: "" lists them all.
-func (k *kindStream) listNamespaces() []string {
-	if len(k.namespaces) == 0 {
+func listNamespaces(scope map[string]bool) []string {
+	if len(scope) == 0 {
 		return []string{""}
 	}
-	return sortedKeys(k.namespaces)
+	return sortedKeys(scope)
 }
 
 // follow leases the informers of keys and marks the stream dirty when they change.
@@ -115,7 +118,11 @@ func (k *kindStream) prepare() bool {
 	}
 	rows, complete := k.early.take()
 	wasEmpty := len(k.sent) == 0
-	if !k.diff(byUID(rows)) {
+	apply := k.diff
+	if complete {
+		apply = k.replace // rows of a remembered page may be gone
+	}
+	if !apply(byUID(rows)) {
 		return false
 	}
 	if wasEmpty && len(k.sent) > 0 {

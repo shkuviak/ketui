@@ -88,6 +88,25 @@ var builtins = []builtin{
 	{gvrCronJobs, "CronJob", true, []string{"cj"}, true},
 	{gvrPVs, "PersistentVolume", false, []string{"pv"}, false},
 	{gvrIngresses, "Ingress", true, []string{"ing"}, false},
+	standard("autoscaling", "v2", "horizontalpodautoscalers", "HorizontalPodAutoscaler", true, "hpa"),
+	standard("networking.k8s.io", "v1", "networkpolicies", "NetworkPolicy", true, "netpol"),
+	standard("networking.k8s.io", "v1", "ingressclasses", "IngressClass", false),
+	standard("policy", "v1", "poddisruptionbudgets", "PodDisruptionBudget", true, "pdb"),
+	standard("", "v1", "serviceaccounts", "ServiceAccount", true, "sa"),
+	standard("", "v1", "resourcequotas", "ResourceQuota", true, "quota"),
+	standard("", "v1", "limitranges", "LimitRange", true, "limits"),
+	standard("discovery.k8s.io", "v1", "endpointslices", "EndpointSlice", true),
+	standard("rbac.authorization.k8s.io", "v1", "roles", "Role", true),
+	standard("rbac.authorization.k8s.io", "v1", "rolebindings", "RoleBinding", true),
+	standard("rbac.authorization.k8s.io", "v1", "clusterroles", "ClusterRole", false),
+	standard("rbac.authorization.k8s.io", "v1", "clusterrolebindings", "ClusterRoleBinding", false),
+	standard("storage.k8s.io", "v1", "storageclasses", "StorageClass", false, "sc"),
+}
+
+// standard is a kind every supported cluster serves (Kubernetes 1.23 and later), so opening it needs
+// no lookup. It is lazy, and has no typed Summary.
+func standard(group, version, resource, kind string, namespaced bool, short ...string) builtin {
+	return builtin{schema.GroupVersionResource{Group: group, Version: version, Resource: resource}, kind, namespaced, short, false}
 }
 
 // metadataOnly are the kinds only ever listed and watched as metadata, never their content: Secrets
@@ -408,10 +427,22 @@ func (cs *ctxState) findCustom(cl *ctxClients, k *ketuiv1.KindRef) (*kindInfo, e
 
 // resolve finds a kind by KindRef, with its columns. Built-in kinds resolve at once.
 func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo, error) {
+	ki, err := cs.find(k)
+	if err != nil {
+		return nil, err
+	}
+	if cl, err := cs.clients(); err == nil {
+		cs.readColumns(ctx, cl, ki)
+	}
+	return ki, nil
+}
+
+// find is resolve without the columns of a custom kind: they may not be read yet.
+func (cs *ctxState) find(k *ketuiv1.KindRef) (*kindInfo, error) {
 	if k == nil || k.GetKind() == "" {
 		return nil, fmt.Errorf("%w: empty kind", ErrInvalidRequest)
 	}
-	if ki := findKind(builtinKinds(), k); ki != nil {
+	if ki := findKind(builtinKinds(), k); ki != nil && cs.serves(ki) {
 		return ki, nil
 	}
 	cl, err := cs.clients()
@@ -420,7 +451,6 @@ func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo,
 	}
 	ki, err := cs.findCustom(cl, k)
 	if ki != nil {
-		cs.readColumns(ctx, cl, ki)
 		return ki, nil
 	}
 	// Discovery failed (cluster unreachable?): another version of a built-in kind still resolves.
@@ -431,6 +461,13 @@ func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo,
 		return nil, err
 	}
 	return nil, fmt.Errorf("%w: %s", ErrKindNotFound, kindString(k))
+}
+
+// serves reports whether the cluster has a built-in kind in that version. It is assumed to, until
+// discovery says that it only has another one (an old cluster).
+func (cs *ctxState) serves(ki *kindInfo) bool {
+	kinds := cs.cachedKinds()
+	return byGVR(kinds, ki.gvr) != nil || findKind(kinds, &ketuiv1.KindRef{Group: ki.gvk.Group, Kind: ki.gvk.Kind}) == nil
 }
 
 func withVersion(ki *kindInfo, version string) *kindInfo {

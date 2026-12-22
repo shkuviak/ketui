@@ -2,12 +2,10 @@ package server
 
 import (
 	"context"
-	"sort"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 	"ketui/internal/config"
@@ -76,11 +74,7 @@ func (s *Server) SetProtection(_ context.Context, req *connect.Request[ketuiv1.S
 }
 
 func (s *Server) ListNamespaces(ctx context.Context, req *connect.Request[ketuiv1.ListNamespacesRequest]) (*connect.Response[ketuiv1.ListNamespacesResponse], error) {
-	cl, err := s.opts.Manager.Clients(req.Msg.GetContext())
-	if err != nil {
-		return nil, toConnect(err)
-	}
-	list, err := cl.Typed.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+	names, err := s.opts.Manager.Namespaces(ctx, req.Msg.GetContext())
 	if err != nil {
 		// Without permission to list namespaces, offer the Context's default namespace.
 		if apierrors.IsForbidden(err) {
@@ -96,10 +90,5 @@ func (s *Server) ListNamespaces(ctx context.Context, req *connect.Request[ketuiv
 		}
 		return nil, toConnect(err)
 	}
-	out := make([]string, 0, len(list.Items))
-	for _, n := range list.Items {
-		out = append(out, n.Name)
-	}
-	sort.Strings(out)
-	return connect.NewResponse(&ketuiv1.ListNamespacesResponse{Namespaces: out}), nil
+	return connect.NewResponse(&ketuiv1.ListNamespacesResponse{Namespaces: names}), nil
 }

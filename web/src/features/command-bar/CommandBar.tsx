@@ -11,7 +11,8 @@ import { errorMessage } from '@/api/errors'
 import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { findSummaryInFeeds } from '@/store/feed'
-import { loadNamespaces, useCluster } from '@/store/cluster'
+import { prefetchKinds } from '@/features/panes/usePrefetch'
+import { loadKind, loadNamespaces, useCluster } from '@/store/cluster'
 import { activeTab, tabActions, useActiveTab, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { kindLabel, summaryKey, toKindId } from '@/lib/k8s'
@@ -103,6 +104,9 @@ async function setProtection(context: string, on: boolean, readOnly: boolean) {
   }
 }
 
+/** How long a kind stays highlighted before it is made ready: moving through the list asks nothing. */
+const PREPARE_MS = 150
+
 export function CommandBar() {
   const overlay = useUi((s) => s.overlay)
   const open = overlay?.type === 'command'
@@ -155,6 +159,10 @@ export function CommandBar() {
         keywords: [k.resource, k.kind, ...k.shortNames],
         hint: k.shortNames[0] ? `:${k.shortNames[0]}` : undefined,
         run: () => tabActions.setPrimaryKind(tab.id, toKindId(k), { pushHistory: true }),
+        prepare: () => {
+          prefetchKinds(scope.contexts, tab.namespaces, () => [toKindId(k)])
+          for (const c of scope.contexts) void loadKind(c, scope.fleet ? { group: k.group, kind: k.kind } : toKindId(k))
+        },
       })
     }
     // k9s `:kind ns`
@@ -251,6 +259,16 @@ export function CommandBar() {
     return rankItems(pool, parsed.type === 'context' || (parsed.type === 'layout' && !parsed.arg) ? '' : q, recents).filter((r) => r.score > -1e5)
   }, [items, query, parsed, recents])
 
+  // The highlighted kind gets ready while the user is still choosing.
+  const [highlighted, setHighlighted] = useState('')
+  const prepare = useRef<(() => void) | undefined>(undefined)
+  prepare.current = items.find((i) => i.id === highlighted)?.prepare
+  useEffect(() => {
+    if (!open || !highlighted) return
+    const t = setTimeout(() => prepare.current?.(), PREPARE_MS)
+    return () => clearTimeout(t)
+  }, [open, highlighted])
+
   const run = (item: PaletteItem) => {
     const next = touchRecent(recents, item.id)
     setRecents(next)
@@ -300,7 +318,7 @@ export function CommandBar() {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && ui.close()} scope="overlay:command" top label="Command Bar" className="w-[min(640px,calc(100vw-32px))]">
-      <Command shouldFilter={false} loop className="flex max-h-[min(520px,70vh)] flex-col" label="Command Bar">
+      <Command shouldFilter={false} loop onValueChange={setHighlighted} className="flex max-h-[min(520px,70vh)] flex-col" label="Command Bar">
         <div className="flex items-center gap-2 border-b border-border px-3.5">
           <span className="mono text-sm text-fg-subtle">:</span>
           <Command.Input

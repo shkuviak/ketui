@@ -214,6 +214,7 @@ The contract is `internal/kube/contract.go`.
 - Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter. Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
 - Discovery is cached in memory with a 10-minute TTL; older results are used while a new run goes on in the background. It waits for every API group, so nothing that opens a kind waits for it:
   - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it. `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
+  - They include the standard kinds of Kubernetes 1.23 and later (HorizontalPodAutoscaler, NetworkPolicy, RBAC…). Once discovery says that a cluster only serves another version, that one is used.
   - **Any other kind** is looked up alone (`kindlookup.go`): its API group, then its CRD for the `additionalPrinterColumns` (`kindcolumns.go`). `ResourceService.GetKind` sends it, and the Frontend asks for it when a Pane opens the kind (`loadKind`).
   - The CRDs are never all listed: with their schemas they can be tens of MB. So `ListKinds` has only the age column for the custom kinds not opened yet.
 - **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once their kind is known in its Contexts, so a row's actions are known as soon as it is shown: at once for a built-in kind (`ListBuiltinKinds`), with `GetKind` for any other, with discovery for rows of mixed kinds (`kindSettled`, `store/cluster.ts`).
@@ -227,9 +228,13 @@ The contract is `internal/kube/contract.go`.
   - All namespaces: the first 100 objects only, as the informer is already reading the rest. SYNCED comes with the informer, or at once if there are no more.
   - Once the informer syncs, the Watch sends only what differs from the early rows (ADDED, MODIFIED, DELETED), then changes as they happen.
   - They are best-effort: when a page fails, the rows and the STATUS come from the informer. Related Watches have none.
+- **Prefetch** (`prefetch.go`, `ResourceService.Prefetch`): the last first page of each kind and scope is remembered for 5 minutes, and a Watch that has to load its kind shows it at once, then corrects it before SYNCED.
+  - Once a Tab shows its rows, the Frontend (`usePrefetch.ts`) names the kinds opened lately in that Context, then the built-in ones; the Command Bar names the highlighted kind.
+  - The Backend reads their first pages one request at a time, without starting an informer, for up to 40 kinds and 3 namespaces, and never on a cold Context.
+- **Namespaces** (`namespaces.go`) come from their informer, which starts with the pods' one. The Frontend asks for them when a Tab opens and keeps the last list in the browser's storage.
 - **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent`, `scope listed` and `kind synced`, each with `took`.
 - **Core kinds**, loaded in the background once a Context is warm (on its first Watch):
-  - Pods start at once. The others follow in the order of `builtins`, while no other kind is loading (`coreload.go`).
+  - Pods and namespaces start at once. The others follow in the order of `builtins`, while no other kind is loading (`coreload.go`).
   - A core kind that a Watch asks for starts `LazyKindDelayMs` later, before its turn: the early rows go first.
   - The kinds are:
     - pods, events (core `v1` Events), nodes, namespaces, services, configmaps and secrets (metadata only), persistentvolumeclaims

@@ -55,9 +55,15 @@ type Manager interface {
 	Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kind, error)
 	// BuiltinKinds lists the kinds KETUI knows without asking a cluster, as Kinds describes them.
 	BuiltinKinds() []*ketuiv1.Kind
+	// Prefetch reads, in the background, the first rows of kinds that may be opened next in a
+	// Namespace Scope, so that their Watch has rows at once. A cold Context is left alone.
+	Prefetch(contextName string, namespaces []string, kinds []*ketuiv1.KindRef) error
 	// ResolveKind fills in the version/resource of a KindRef (preferred version if Version is empty)
 	// and its columns. It asks the cluster about that kind only, so it doesn't wait for discovery.
 	ResolveKind(ctx context.Context, contextName string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error)
+
+	// Namespaces lists the names of a Context's namespaces, sorted.
+	Namespaces(ctx context.Context, contextName string) ([]string, error)
 
 	// Relations lists the Relations that apply to a kind.
 	Relations(k *ketuiv1.KindRef) []*ketuiv1.RelationInfo

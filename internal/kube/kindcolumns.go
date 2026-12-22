@@ -9,6 +9,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
@@ -50,7 +51,7 @@ func (p *printerColumns) set(cols []crdColumn, at time.Time) {
 // mayHaveCRD reports whether a kind can come from a CRD: their groups are domain names.
 func mayHaveCRD(ki *kindInfo) bool {
 	_, typed := typedColumns[ki.gvk.GroupKind()]
-	return !typed && strings.Contains(ki.gvk.Group, ".")
+	return !typed && builtinByGVK(ki.gvk) == nil && strings.Contains(ki.gvk.Group, ".")
 }
 
 // readColumns reads the printer columns of a custom kind unless they are known. A kind whose CRD
@@ -69,8 +70,23 @@ func (cs *ctxState) readColumns(ctx context.Context, cl *ctxClients, ki *kindInf
 	switch {
 	case err == nil:
 		p.set(crdColumns(crd, ki.gvr.Version), cs.m.clock.Now())
+		cs.columnsRead(ki.gvr)
 	case apierrors.IsNotFound(err), apierrors.IsForbidden(err):
 		p.set(nil, cs.m.clock.Now())
+	}
+}
+
+// columnsRead completes the Summaries that informers of a kind made before its columns were read.
+func (cs *ctxState) columnsRead(gvr schema.GroupVersionResource) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for key, ci := range cs.informers {
+		if key.gvr == gvr && !key.meta && ci.noColumns {
+			ci.noColumns = false
+			if ci.started {
+				go ci.resummarize()
+			}
+		}
 	}
 }
 

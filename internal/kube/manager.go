@@ -29,7 +29,10 @@ type ctxState struct {
 	cl   *ctxClients // written under clMu and mu
 
 	kinds kindCache
-	owned ownedState // learned owner kinds, denied lists, owner GET cache (relations_owned.go)
+	pages firstPages
+	// prefetching is held by the running Prefetch, so that one runs at a time.
+	prefetching sync.Mutex
+	owned       ownedState // learned owner kinds, denied lists, owner GET cache (relations_owned.go)
 
 	mu           sync.Mutex
 	warm         bool

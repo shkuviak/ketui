@@ -24,14 +24,14 @@ func TestWatchedKindLoadsBeforeBackgroundKinds(t *testing.T) {
 	e, load := newSlowEnv(t, runningPod(om("a", "p", "p"), "n1"))
 	watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Pod")))
 	cs, _ := e.m.ctxState(testCtx)
-	if n := runningCoreKinds(cs); n != backgroundLoads {
-		t.Fatalf("%d kinds load at once, want %d", n, backgroundLoads)
+	if n := runningCoreKinds(cs); n != 2 {
+		t.Fatalf("%d kinds load at first, want only pods and namespaces", n)
 	}
 
 	cronJobs := informerKey{gvr: gvrCronJobs} // the last in line
 	watchKind(t, e, kindWatch(testCtx, kindRefOf("batch", "CronJob")))
 	eventually(t, "the watched kind to start", func() bool { _, running := informerState(cs, cronJobs); return running })
-	if n := runningCoreKinds(cs); n != backgroundLoads+1 {
+	if n := runningCoreKinds(cs); n != 3 {
 		t.Errorf("%d kinds load, want the background ones and the watched one", n)
 	}
 

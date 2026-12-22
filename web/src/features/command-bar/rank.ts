@@ -17,6 +17,8 @@ export interface PaletteItem {
   /** Static boost (e.g. exact k9s command match). */
   boost?: number
   run: () => void
+  /** Called when the item is highlighted: gets ready what `run` will show. */
+  prepare?: () => void
 }
 
 export interface Ranked {

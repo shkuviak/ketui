@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,10 +24,11 @@ const (
 // informer is already reading the rest). It is best-effort: an error leaves the rows, and the
 // error's STATUS, to the informer.
 type earlyRows struct {
-	cancel context.CancelFunc
+	cancel     context.CancelFunc
+	remembered []*ketuiv1.Summary // the last first page, to show until the live one arrives
 
 	mu       sync.Mutex
-	rows     []*ketuiv1.Summary
+	rows     []*ketuiv1.Summary // every row so far
 	complete bool
 }
 
@@ -35,13 +37,24 @@ type earlyRows struct {
 func (cs *ctxState) startEarlyRows(ctx context.Context, ki *kindInfo, namespaces []string, sel labels.Selector, ready func()) *earlyRows {
 	ctx, cancel := context.WithCancel(ctx)
 	e := &earlyRows{cancel: cancel}
+	key := pageKeyOf(ki, namespaces)
+	if last, ok := cs.pages.get(key, cs.m.clock.Now(), firstPageTTL); ok && sel.Empty() {
+		e.remembered = last
+	}
 	go func() {
+		var first []*ketuiv1.Summary
 		for i, ns := range namespaces {
 			opts := metav1.ListOptions{Limit: firstPageLimit, LabelSelector: sel.String()}
 			for more := true; more; {
 				rows, next, err := cs.listEarly(ctx, ki, ns, opts)
 				if err != nil {
 					return
+				}
+				if opts.Continue == "" {
+					first = append(first, rows...)
+				}
+				if last := i == len(namespaces)-1; last && opts.Continue == "" && sel.Empty() {
+					cs.pages.put(key, first, cs.m.clock.Now())
 				}
 				more = next != "" && ns != ""
 				e.put(rows, next == "" && i == len(namespaces)-1)
@@ -63,12 +76,15 @@ func (e *earlyRows) put(rows []*ketuiv1.Summary, complete bool) {
 	e.complete = complete
 }
 
-// take returns the rows listed since the last call, and whether they complete the scope.
+// take returns the rows listed so far (the remembered ones before that), and whether they are the
+// whole scope.
 func (e *earlyRows) take() (rows []*ketuiv1.Summary, complete bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	rows, e.rows = e.rows, nil
-	return rows, e.complete
+	if e.rows == nil && !e.complete {
+		return e.remembered, false
+	}
+	return slices.Clone(e.rows), e.complete
 }
 
 // listEarly reads one page of a kind in one namespace, as Summaries.
@@ -81,6 +97,7 @@ func (cs *ctxState) listEarly(ctx context.Context, ki *kindInfo, ns string, opts
 	if err != nil {
 		return nil, "", err
 	}
+	cs.readColumns(ctx, cl, ki)
 	for _, obj := range objs {
 		if s, err := summarize(cs.name, ki, obj); err == nil {
 			rows = append(rows, s)

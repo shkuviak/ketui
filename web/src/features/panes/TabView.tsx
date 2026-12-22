@@ -9,7 +9,7 @@ import { kindKey } from '@/lib/k8s'
 import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
-import { knownKinds, loadKinds, loadRelations, useCluster } from '@/store/cluster'
+import { knownKinds, loadKinds, loadNamespaces, loadRelations, useCluster } from '@/store/cluster'
 import { tabActions, type PaneId, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { Split } from '@/components/Split'
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Dock } from '@/features/dock/Dock'
 import { primaryViewOf } from './primaryViews'
 import { LayoutView } from '@/features/layout/LayoutView'
+import { usePrefetch } from './usePrefetch'
 import { EditBar, EditKeys } from '@/features/layout/EditMode'
 import { cyclePreset, paneKey, resolveLayout, startEdit } from '@/features/layout/state'
 import { leaves, mkPane, validate } from '@/features/layout/tree'
@@ -46,8 +47,12 @@ export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
 
   // Every member of a fleet: rows' actions follow their own Context's kinds.
   useEffect(() => {
-    for (const c of scope.contexts) void loadKinds(c)
+    for (const c of scope.contexts) {
+      void loadKinds(c)
+      void loadNamespaces(c, true) // ready before the picker opens
+    }
   }, [scope])
+  usePrefetch(tab.id, scope, tab.namespaces, active)
 
   // A Primary view (Problems, Timeline, Port-forwards) replaces the Primary Pane's table (primaryViews.tsx).
   const view = primaryViewOf(tab.primary.kind)

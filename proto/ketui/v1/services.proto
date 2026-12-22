@@ -94,6 +94,9 @@ service ResourceService {
   // One kind with all of its columns, without waiting for discovery. Ask for it when a kind that isn't
   // built in is opened: ListKinds only knows the columns of the custom kinds already asked for.
   rpc GetKind(GetKindRequest) returns (GetKindResponse);
+  // Says which kinds the user may open next, the likeliest first. The Backend reads their first rows
+  // in the background, so that a Watch of them has rows at once. Answers without waiting.
+  rpc Prefetch(PrefetchRequest) returns (PrefetchResponse);
   rpc ListRelations(ListRelationsRequest) returns (ListRelationsResponse);
 
   // Snapshot then changes, for one Pane. See WatchEvent for the order of events.
@@ -143,6 +146,13 @@ message GetKindRequest {
   KindRef kind = 2; // empty version = the preferred one
 }
 message GetKindResponse { Kind kind = 1; }
+
+message PrefetchRequest {
+  string context = 1;
+  repeated string namespaces = 2; // empty = all namespaces (Namespace Scope)
+  repeated KindRef kinds = 3;
+}
+message PrefetchResponse {}
 
 message ListRelationsRequest { KindRef kind = 1; }
 message ListRelationsResponse { repeated RelationInfo relations = 1; }

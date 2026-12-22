@@ -8,6 +8,7 @@ import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
 import { kindKey, sameKind, toKindRef, type KindId } from '@/lib/k8s'
 import { restartAllFeeds } from './feed'
 import { useCommands } from './commands'
+import { rememberedNamespaces, rememberNamespaces } from './namespaceMemory'
 
 export type BackendStatus = 'connecting' | 'up' | 'down'
 
@@ -46,7 +47,7 @@ export const useCluster = create<ClusterState>(() => ({
   builtinKinds: undefined,
   openedKinds: {},
   kindsError: {},
-  namespaces: {},
+  namespaces: rememberedNamespaces(),
   relations: {},
   layouts: [],
   layoutsError: '',
@@ -163,6 +164,7 @@ export function loadNamespaces(context: string, force = false): Promise<string[]
       const res = await api().contexts.listNamespaces({ context })
       const list = [...res.namespaces].sort()
       useCluster.setState((s) => ({ namespaces: { ...s.namespaces, [context]: list } }))
+      rememberNamespaces(context, list)
       return list
     } catch {
       return have ?? []

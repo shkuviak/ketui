@@ -115,6 +115,10 @@ func (f *fakeManager) BuiltinKinds() []*ketuiv1.Kind {
 	return out
 }
 
+func (f *fakeManager) Namespaces(context.Context, string) ([]string, error) { return nil, nil }
+
+func (f *fakeManager) Prefetch(string, []string, []*ketuiv1.KindRef) error { return nil }
+
 func (f *fakeManager) ResolveKind(_ context.Context, _ string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error) {
 	e, ok := fakeKinds[k.GetGroup()+"/"+k.GetKind()]
 	if !ok {

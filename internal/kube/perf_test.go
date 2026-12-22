@@ -55,17 +55,18 @@ func slowBigCluster() *simCluster {
 		perObject: 300 * time.Microsecond, slowGroup: 5 * time.Second, workers: make(chan struct{}, 2),
 		bodies: map[string][]byte{},
 		kinds: map[string]simKind{
-			"pods":        {"v1", "Pod", 6000, 7000},
-			"replicasets": {"apps/v1", "ReplicaSet", 8000, 4000},
-			"deployments": {"apps/v1", "Deployment", 1500, 5000},
-			"services":    {"v1", "Service", 1500, 1500},
-			"jobs":        {"batch/v1", "Job", 3000, 4000},
-			"events":      {"v1", "Event", 8000, 800},
-			"nodes":       {"v1", "Node", 200, 15000},
-			"ingresses":   {"networking.k8s.io/v1", "Ingress", 600, 2500},
-			"secrets":     {"v1", "Secret", 4000, 500},
-			"configmaps":  {"v1", "ConfigMap", 4000, 500},
-			"things":      {"g7.io/v1", "Thing", 400, 2000},
+			"pods":                     {"v1", "Pod", 6000, 7000},
+			"replicasets":              {"apps/v1", "ReplicaSet", 8000, 4000},
+			"deployments":              {"apps/v1", "Deployment", 1500, 5000},
+			"services":                 {"v1", "Service", 1500, 1500},
+			"jobs":                     {"batch/v1", "Job", 3000, 4000},
+			"events":                   {"v1", "Event", 8000, 800},
+			"nodes":                    {"v1", "Node", 200, 15000},
+			"ingresses":                {"networking.k8s.io/v1", "Ingress", 600, 2500},
+			"secrets":                  {"v1", "Secret", 4000, 500},
+			"configmaps":               {"v1", "ConfigMap", 4000, 500},
+			"horizontalpodautoscalers": {"autoscaling/v2", "HorizontalPodAutoscaler", 800, 1500},
+			"things":                   {"g7.io/v1", "Thing", 400, 2000},
 		},
 	}
 }
@@ -388,5 +389,45 @@ func (c *simCluster) warmUp() {
 	c.bodies = map[string][]byte{}
 	for k, b := range warmBodies {
 		c.bodies[k] = b
+	}
+}
+
+// TestPerfFarCluster opens kinds on a cluster that takes long to answer anything: what counts is the
+// number of requests made one after the other.
+func TestPerfFarCluster(t *testing.T) {
+	const rtt = 700 * time.Millisecond
+	for _, k := range []struct {
+		group, kind string
+		prefetch    bool
+		max         time.Duration
+	}{
+		{"apps", "Deployment", false, 2 * rtt},
+		{"autoscaling", "HorizontalPodAutoscaler", false, 2 * rtt},
+		{"autoscaling", "HorizontalPodAutoscaler", true, rtt / 4},
+		{"g7.io", "Thing", false, 5 * rtt},
+		{"g7.io", "Thing", true, rtt / 4},
+	} {
+		c := slowBigCluster()
+		c.warmUp()
+		c.latency = rtt
+		t.Run(fmt.Sprintf("%s/prefetch=%v", k.kind, k.prefetch), func(t *testing.T) {
+			m := c.open(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go func() { _, _ = m.Kinds(ctx, "sim") }()
+			go openKind(t, m, "", "Pod", time.Minute, "team-07")
+			time.Sleep(500 * time.Millisecond)
+			if k.prefetch {
+				if err := m.Prefetch("sim", []string{"team-07"}, []*ketuiv1.KindRef{kindRefOf(k.group, k.kind)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			time.Sleep(4 * time.Second)
+			o := openKind(t, m, k.group, k.kind, 15*time.Second, "team-07")
+			if o.first == 0 || o.first > k.max {
+				t.Errorf("first rows after %v, want at most %v", o.first, k.max)
+			}
+			t.Logf("PERF far %-10s first=%5dms synced=%5dms prefetch=%v", k.kind, o.first.Milliseconds(), o.synced.Milliseconds(), k.prefetch)
+		})
 	}
 }

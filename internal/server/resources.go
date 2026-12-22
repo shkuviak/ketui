@@ -79,6 +79,13 @@ func (s *Server) GetKind(ctx context.Context, req *connect.Request[ketuiv1.GetKi
 	return connect.NewResponse(&ketuiv1.GetKindResponse{Kind: kind}), nil
 }
 
+func (s *Server) Prefetch(_ context.Context, req *connect.Request[ketuiv1.PrefetchRequest]) (*connect.Response[ketuiv1.PrefetchResponse], error) {
+	if err := s.opts.Manager.Prefetch(req.Msg.GetContext(), req.Msg.GetNamespaces(), req.Msg.GetKinds()); err != nil {
+		return nil, toConnect(err)
+	}
+	return connect.NewResponse(&ketuiv1.PrefetchResponse{}), nil
+}
+
 func (s *Server) ListRelations(_ context.Context, req *connect.Request[ketuiv1.ListRelationsRequest]) (*connect.Response[ketuiv1.ListRelationsResponse], error) {
 	return connect.NewResponse(&ketuiv1.ListRelationsResponse{Relations: s.opts.Manager.Relations(req.Msg.GetKind())}), nil
 }

@@ -55,6 +55,9 @@ export function NamespacePicker() {
     })
 
   const list = all ?? []
+  // A namespace that isn't listed (still loading, or no permission to list them) can be typed.
+  const typed = query.trim()
+  const other = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(typed) && !list.includes(typed) ? typed : ''
   return (
     <Dialog open={open} onOpenChange={(o) => !o && ui.close()} scope="overlay:namespaces" top label="Namespace Scope" className="w-[min(460px,calc(100vw-32px))]">
       <Command
@@ -62,7 +65,7 @@ export function NamespacePicker() {
         value={cursor}
         onValueChange={setCursor}
         onKeyDown={(e) => {
-          if (e.key === ' ' && cursor && cursor !== '__all') {
+          if (e.key === ' ' && cursor && !cursor.startsWith('__')) {
             e.preventDefault()
             toggle(cursor)
           } else if (e.key === 'Enter' && picked.size > 0 && !(picked.size === 1 && picked.has(cursor)) && (e.metaKey || e.ctrlKey)) {
@@ -74,7 +77,7 @@ export function NamespacePicker() {
       >
         <Command.Input data-autofocus value={query} onValueChange={setQuery} placeholder={`Namespaces of ${scope.contexts.join(', ')}…`} className={inputCls} />
         <Command.List className={listCls}>
-          <Command.Empty className="py-6 text-center text-sm text-fg-muted">No namespace matches</Command.Empty>
+          <Command.Empty className="py-6 text-center text-sm text-fg-muted">{all ? 'No namespace matches' : 'Loading namespaces…'}</Command.Empty>
           <Command.Item value="__all" keywords={['all', '*']} onSelect={() => apply([])} className={itemCls}>
             <span className="flex w-4 justify-center">{tab?.namespaces.length === 0 && <Check className="size-3.5 text-accent" />}</span>
             <span className="font-medium">All namespaces</span>
@@ -114,6 +117,15 @@ export function NamespacePicker() {
               </Command.Item>
             ))}
           </Command.Group>
+          {other && (
+            <Command.Item value={`__other ${other}`} keywords={[other]} onSelect={() => apply([other])} className={itemCls}>
+              <span className="w-4" />
+              <span>
+                Go to <span className="mono">{other}</span>
+              </span>
+              <span className="text-xs text-fg-subtle">{all ? 'not in the list' : 'the list is loading'}</span>
+            </Command.Item>
+          )}
         </Command.List>
         <DialogFooter
           hint={

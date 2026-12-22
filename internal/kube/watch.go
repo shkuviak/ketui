@@ -374,7 +374,7 @@ func (m *manager) Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-chan 
 	}
 	switch sel := req.GetSelector().(type) {
 	case *ketuiv1.WatchRequest_Kind:
-		ki, err := cs.resolve(ctx, sel.Kind.GetKind())
+		ki, err := cs.find(sel.Kind.GetKind()) // its columns are read along with the first rows
 		if err != nil {
 			return nil, err
 		}

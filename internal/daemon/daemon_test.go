@@ -267,6 +267,8 @@ func (*idleManager) BuiltinKinds() []*ketuiv1.Kind           { return nil }
 func (m *idleManager) Kinds(context.Context, string) ([]*ketuiv1.Kind, error) {
 	return nil, nil
 }
+func (*idleManager) Namespaces(context.Context, string) ([]string, error) { return nil, nil }
+func (*idleManager) Prefetch(string, []string, []*ketuiv1.KindRef) error  { return nil }
 func (m *idleManager) ResolveKind(context.Context, string, *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error) {
 	return schema.GroupVersionResource{}, nil, errors.New("none")
 }
