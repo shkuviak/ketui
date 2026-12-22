@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"regexp"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -11,22 +12,36 @@ import (
 	"ketui/internal/config"
 )
 
-// contexts returns the Manager's Contexts with protection flags merged in from config.
+// contexts returns the Manager's Contexts with the user's settings merged in from config.
 func (s *Server) contexts() []*ketuiv1.ContextInfo {
 	in := s.opts.Manager.Contexts()
 	out := make([]*ketuiv1.ContextInfo, 0, len(in))
 	for _, c := range in {
 		c = proto.Clone(c).(*ketuiv1.ContextInfo)
-		if s.opts.Config != nil {
-			c.Protected, c.ReadOnly = s.opts.Config.Protection(c.Name)
-		}
+		s.addSettings(c)
 		out = append(out, c)
 	}
 	return out
 }
 
+func (s *Server) addSettings(c *ketuiv1.ContextInfo) {
+	if s.opts.Config == nil {
+		return
+	}
+	c.Protected, c.ReadOnly = s.opts.Config.Protection(c.Name)
+	c.Accent = s.opts.Config.Accent(c.Name)
+}
+
+func (s *Server) contextList() *ketuiv1.ListContextsResponse {
+	res := &ketuiv1.ListContextsResponse{Contexts: s.contexts()}
+	if s.opts.Config != nil {
+		res.ProtectPattern = s.opts.Config.ProtectPattern()
+	}
+	return res
+}
+
 func (s *Server) ListContexts(context.Context, *connect.Request[ketuiv1.ListContextsRequest]) (*connect.Response[ketuiv1.ListContextsResponse], error) {
-	return connect.NewResponse(&ketuiv1.ListContextsResponse{Contexts: s.contexts()}), nil
+	return connect.NewResponse(s.contextList()), nil
 }
 
 func (s *Server) WatchContexts(ctx context.Context, _ *connect.Request[ketuiv1.WatchContextsRequest], stream *connect.ServerStream[ketuiv1.ListContextsResponse]) error {
@@ -38,7 +53,7 @@ func (s *Server) WatchContexts(ctx context.Context, _ *connect.Request[ketuiv1.W
 		cfgCh = s.opts.Config.Subscribe(ctx, config.TopicConfig)
 	}
 	for {
-		if err := stream.Send(&ketuiv1.ListContextsResponse{Contexts: s.contexts()}); err != nil {
+		if err := stream.Send(s.contextList()); err != nil {
 			return err
 		}
 		select {
@@ -53,24 +68,39 @@ func (s *Server) WatchContexts(ctx context.Context, _ *connect.Request[ketuiv1.W
 	}
 }
 
-func (s *Server) SetProtection(_ context.Context, req *connect.Request[ketuiv1.SetProtectionRequest]) (*connect.Response[ketuiv1.SetProtectionResponse], error) {
-	name := req.Msg.GetContext()
-	if name == "" {
+func (s *Server) UpdateContext(_ context.Context, req *connect.Request[ketuiv1.UpdateContextRequest]) (*connect.Response[ketuiv1.UpdateContextResponse], error) {
+	m := req.Msg
+	if m.GetContext() == "" {
 		return nil, invalidArg("context is required")
 	}
 	if s.opts.Config == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, nil)
 	}
-	if err := s.opts.Config.SetProtection(name, req.Msg.GetProtected(), req.Msg.GetReadOnly()); err != nil {
+	patch := config.ContextPatch{Protected: m.Protected, ReadOnly: m.ReadOnly, Accent: m.Accent}
+	if err := s.opts.Config.UpdateContext(m.GetContext(), patch); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	for _, c := range s.contexts() {
-		if c.Name == name {
-			return connect.NewResponse(&ketuiv1.SetProtectionResponse{Context: c}), nil
+		if c.Name == m.GetContext() {
+			return connect.NewResponse(&ketuiv1.UpdateContextResponse{Context: c}), nil
 		}
 	}
-	p, ro := s.opts.Config.Protection(name)
-	return connect.NewResponse(&ketuiv1.SetProtectionResponse{Context: &ketuiv1.ContextInfo{Name: name, Protected: p, ReadOnly: ro}}), nil
+	c := &ketuiv1.ContextInfo{Name: m.GetContext()}
+	s.addSettings(c)
+	return connect.NewResponse(&ketuiv1.UpdateContextResponse{Context: c}), nil
+}
+
+func (s *Server) SetProtectPattern(_ context.Context, req *connect.Request[ketuiv1.SetProtectPatternRequest]) (*connect.Response[ketuiv1.SetProtectPatternResponse], error) {
+	if s.opts.Config == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, nil)
+	}
+	if _, err := regexp.Compile(req.Msg.GetPattern()); err != nil {
+		return nil, invalidArg(err.Error())
+	}
+	if err := s.opts.Config.SetProtectPattern(req.Msg.GetPattern()); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&ketuiv1.SetProtectPatternResponse{}), nil
 }
 
 func (s *Server) ListNamespaces(ctx context.Context, req *connect.Request[ketuiv1.ListNamespacesRequest]) (*connect.Response[ketuiv1.ListNamespacesResponse], error) {

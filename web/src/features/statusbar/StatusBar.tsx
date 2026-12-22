@@ -14,6 +14,7 @@ import { selectionKey, useMarkedCount } from '@/features/table/selection'
 import { ProblemsBadge } from '@/features/problems/ProblemsBadge'
 import { PortForwardsBadge } from '@/features/portforward/PortForwardsBadge'
 import { useProtection } from '@/features/actions/protection'
+import { contextTone } from '@/features/contexts/accent'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 
 const statusText: Record<string, { label: string; cls: string; dot: string }> = {
@@ -46,6 +47,7 @@ export function StatusBar() {
   const selReadOnly = useProtection(sel?.context ?? tab?.context ?? '').readOnly
   if (!tab || !info) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />
   const prot = info.protected
+  const tone = contextTone(info, 'text-fg')
   let s = statusText[st?.status ?? 'connecting']
   if (info.state === ConnectionState.DEGRADED) s = statusText.reconnecting
   if (info.state === ConnectionState.AUTH_ERROR) s = statusText.auth
@@ -53,16 +55,17 @@ export function StatusBar() {
   const runnable = commandsFor(commands, sel?.kind, selReadOnly).length
   return (
     <div
+      data-accent={info.accent}
       className={cn(
         'relative flex h-6 shrink-0 items-center gap-2.5 border-t px-3 text-xs text-fg-muted',
-        prot ? 'border-protected/40 bg-protected-soft' : 'border-border bg-bg-subtle',
+        info.accent ? 'border-accent/40 bg-accent-soft' : prot ? 'border-protected/40 bg-protected-soft' : 'border-border bg-bg-subtle',
       )}
     >
-      {prot && <span className="absolute bottom-0 left-0 h-6 w-[3px] bg-protected" />}
-      <span className={cn('mono flex items-center gap-1 font-medium', prot ? 'text-protected' : 'text-fg')} title={scope.title}>
-        {prot && <ShieldAlert className="size-3.5" />}
+      {(prot || info.accent) && <span className={cn('absolute bottom-0 left-0 h-6 w-[3px]', info.accent ? 'bg-accent' : 'bg-protected')} />}
+      <span {...tone} className={cn('mono flex items-center gap-1 font-medium', tone.className)} title={scope.title}>
+        {prot && <ShieldAlert className="size-3.5 text-protected" />}
         {info.label}
-        {info.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs">read-only</span>}
+        {info.readOnly && <span className="ml-1 rounded bg-protected/15 px-1 text-2xs text-protected">read-only</span>}
       </span>
       <Sep />
       <span>

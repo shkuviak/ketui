@@ -48,6 +48,9 @@ interface Ctx {
   current: boolean;
   protected: boolean;
   readOnly: boolean;
+  /** Its own setting; undefined: the pattern decides. */
+  ownProtected?: boolean;
+  accent?: string;
   state: ConnectionState;
   error: string;
   metrics: boolean;
@@ -66,14 +69,17 @@ const CONTEXTS: Ctx[] = [
   },
 ];
 
+let protectPattern = "prod";
+const applyProtection = () => CONTEXTS.forEach((c) => (c.protected = c.readOnly || (c.ownProtected ?? (!!protectPattern && new RegExp(protectPattern).test(c.name)))));
+
 const ctxListeners = new Set<() => void>();
 const notifyContexts = () => ctxListeners.forEach((l) => l());
 
 function contextInfo(c: Ctx): ContextInfo {
-  return create(ContextInfoSchema, { name: c.name, cluster: c.cluster, user: c.user, defaultNamespace: c.defaultNamespace, current: c.current, protected: c.protected, readOnly: c.readOnly, state: c.state, error: c.error });
+  return create(ContextInfoSchema, { name: c.name, cluster: c.cluster, user: c.user, defaultNamespace: c.defaultNamespace, current: c.current, protected: c.protected, readOnly: c.readOnly, accent: c.accent ?? "", state: c.state, error: c.error });
 }
 function contextList(): ListContextsResponse {
-  return create(ListContextsResponseSchema, { contexts: CONTEXTS.map(contextInfo) });
+  return create(ListContextsResponseSchema, { contexts: CONTEXTS.map(contextInfo), protectPattern });
 }
 
 function getCtx(name: string): Ctx {
@@ -253,7 +259,7 @@ export function createMockTransport(): Transport {
     system: {
       async hello() {
         await latency();
-        return { backendVersion: "mock", compatible: true, protocol: 2 };
+        return { backendVersion: "mock", compatible: true, protocol: 3 };
       },
       // The Backend gives login codes on its unix socket only; the browser never asks.
       async newLoginCode() {
@@ -274,13 +280,27 @@ export function createMockTransport(): Transport {
         ch.push(contextList());
         for await (const v of ch) yield v;
       },
-      async setProtection(req, ctx) {
+      async updateContext(req, ctx) {
         await latency(ctx.signal);
         const c = getCtx(req.context);
-        c.protected = req.protected;
-        c.readOnly = req.protected && req.readOnly;
+        c.ownProtected = req.protected ?? c.ownProtected;
+        c.readOnly = req.readOnly ?? c.readOnly;
+        c.accent = req.accent ?? c.accent;
+        applyProtection();
         notifyContexts();
         return { context: contextInfo(c) };
+      },
+      async setProtectPattern(req, ctx) {
+        await latency(ctx.signal);
+        try {
+          new RegExp(req.pattern);
+        } catch (e) {
+          throw new ConnectError(String(e), Code.InvalidArgument);
+        }
+        protectPattern = req.pattern;
+        applyProtection();
+        notifyContexts();
+        return {};
       },
       async listNamespaces(req, ctx) {
         await latency(ctx.signal);

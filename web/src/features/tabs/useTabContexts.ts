@@ -3,6 +3,7 @@ import { scopeOf } from '@/store/scope'
 import { ConnectionState, type ContextInfo } from '@/gen/ketui/v1/services_pb'
 import { useCluster } from '@/store/cluster'
 import type { Tab } from '@/store/tabs'
+import { commonAccent, type Accent } from '@/features/contexts/accent'
 
 /** What the chrome (tab bar, status bar, banners) shows about a Tab's Context(s). */
 export interface TabContextsInfo {
@@ -13,6 +14,8 @@ export interface TabContextsInfo {
   protected: boolean
   /** Every member is read-only. */
   readOnly: boolean
+  /** The accent colour, when every member has the same one. */
+  accent: Accent | undefined
   /** The worst member connection state (auth error, then unreachable, then connecting). */
   state: ConnectionState | undefined
   /** Members in that worst state with their errors, for banners. */
@@ -36,6 +39,7 @@ export function tabContextsInfo(tab: Pick<Tab, 'context' | 'fleet'>, all: readon
     contexts,
     protected: infos.some((c) => c.protected),
     readOnly: infos.length > 0 && infos.length === contexts.length && infos.every((c) => c.readOnly),
+    accent: commonAccent(infos),
     state: troubled[0]?.state ?? infos[0]?.state,
     troubled,
   }

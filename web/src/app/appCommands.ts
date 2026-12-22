@@ -60,6 +60,16 @@ const BASE: AppCommand[] = [
     keywords: ['history', 'recent pages', 'visited'],
     run: () => ui.open({ type: 'history' }),
   },
+  {
+    id: 'settings',
+    label: 'Settings',
+    keys: ['ctrl+,', 'meta+,'],
+    inputKeys: ['ctrl+,', 'meta+,'],
+    aliases: ['settings', 'preferences'],
+    keywords: ['settings', 'preferences', 'config', 'accent color', 'read-only contexts'],
+    run: () => ui.open({ type: 'settings' }),
+    onKey: () => ui.open({ type: 'settings' }), // also without a Tab
+  },
   { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
   { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },

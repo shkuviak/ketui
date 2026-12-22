@@ -7,7 +7,6 @@ import { Box, Command as CommandIcon, CornerDownLeft, Globe, LayoutPanelLeft, La
 import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { api } from '@/api/client'
-import { errorMessage } from '@/api/errors'
 import { Dialog } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { findSummaryInFeeds } from '@/store/feed'
@@ -16,6 +15,7 @@ import { loadKind, loadNamespaces, useCluster } from '@/store/cluster'
 import { activeTab, tabActions, useActiveTab, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { kindLabel, summaryKey, toKindId } from '@/lib/k8s'
+import { updateContext, type ContextPatch } from '@/features/contexts/contextSettings'
 import { cn } from '@/lib/utils'
 import { HealthDot } from '@/components/HealthDot'
 import { healthName } from '@/lib/k8s'
@@ -95,13 +95,8 @@ function runOnSelection(id: ActionId) {
   runAction(id, tab, s)
 }
 
-async function setProtection(context: string, on: boolean, readOnly: boolean) {
-  try {
-    await api().contexts.setProtection({ context, protected: on, readOnly })
-    toast.success(on ? `${context} is now protected${readOnly ? ' (read-only)' : ''}` : `${context} is no longer protected`)
-  } catch (e) {
-    toast.error('Could not change protection', { description: errorMessage(e) })
-  }
+async function setProtection(context: string, patch: ContextPatch, done: string) {
+  if (await updateContext(context, patch)) toast.success(done)
 }
 
 /** How long a kind stays highlighted before it is made ready: moving through the list asks nothing. */
@@ -224,11 +219,10 @@ export function CommandBar() {
     if (hasView(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary'))) {
       out.push(cmd('copy-markdown', 'Copy view as Markdown', () => copyViewMarkdown(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary')), ['markdown', 'export', 'copy table', 'report'], 'M'))
     }
-    const prot = contexts.find((c) => c.name === ctx)
     out.push(
-      cmd('protect', `Protect ${ctx}`, () => void setProtection(ctx, true, !!prot?.readOnly), ['protect'], ':protect', parsed.type === 'protect' && parsed.on && !parsed.readOnly ? 5000 : 0),
-      cmd('protect-ro', `Make ${ctx} read-only`, () => void setProtection(ctx, true, true), ['protect read-only', 'readonly'], undefined, parsed.type === 'protect' && parsed.on && parsed.readOnly ? 5000 : 0),
-      cmd('unprotect', `Unprotect ${ctx}`, () => void setProtection(ctx, false, false), ['unprotect'], ':unprotect', parsed.type === 'protect' && !parsed.on ? 5000 : 0),
+      cmd('protect', `Protect ${ctx}`, () => void setProtection(ctx, { protected: true }, `${ctx} is now protected`), ['protect'], ':protect', parsed.type === 'protect' && parsed.on && !parsed.readOnly ? 5000 : 0),
+      cmd('protect-ro', `Make ${ctx} read-only`, () => void setProtection(ctx, { readOnly: true }, `${ctx} is now read-only`), ['protect read-only', 'readonly'], undefined, parsed.type === 'protect' && parsed.on && parsed.readOnly ? 5000 : 0),
+      cmd('unprotect', `Unprotect ${ctx}`, () => void setProtection(ctx, { protected: false, readOnly: false }, `${ctx} is no longer protected`), ['unprotect'], ':unprotect', parsed.type === 'protect' && !parsed.on ? 5000 : 0),
     )
     if (parsed.type === 'rename') {
       out.push(cmd('rename-now', `Rename Tab to “${parsed.name}”`, () => tabActions.rename(tab.id, parsed.name), [query.replace(/^:/, '')], undefined, 6000))

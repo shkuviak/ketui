@@ -20,6 +20,8 @@ interface ClusterState {
   backendError: string
   contexts: ContextInfo[]
   contextsLoaded: boolean
+  /** Regex on Context names: the ones it matches are Protected unless their own setting says otherwise. */
+  protectPattern: string
   /** Kinds by Context, from its discovery. Read them through `knownKinds` unless only discovery's will do. */
   kinds: Record<string, Kind[]>
   /** The kinds the Backend knows without asking a cluster: the same for every Context. */
@@ -43,6 +45,7 @@ export const useCluster = create<ClusterState>(() => ({
   backendError: '',
   contexts: [],
   contextsLoaded: false,
+  protectPattern: '',
   kinds: {},
   builtinKinds: undefined,
   openedKinds: {},
@@ -227,7 +230,7 @@ async function contextsLoop(signal: AbortSignal) {
       }
       attempt = 0
       for await (const res of api().contexts.watchContexts({}, { signal })) {
-        useCluster.setState({ contexts: res.contexts, contextsLoaded: true })
+        useCluster.setState({ contexts: res.contexts, contextsLoaded: true, protectPattern: res.protectPattern })
       }
     } catch (e) {
       if (signal.aborted || isAbort(e)) return

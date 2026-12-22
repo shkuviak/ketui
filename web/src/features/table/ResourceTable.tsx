@@ -9,6 +9,7 @@ import { healthTextClass } from '@/lib/health'
 import { fuzzyIndices } from '@/lib/fuzzy'
 import { formatBytes, formatCpu, healthName } from '@/lib/k8s'
 import { rowId } from './selection'
+import { contextTone } from '@/features/contexts/accent'
 import { useCluster } from '@/store/cluster'
 import { formatAge, parseTime, tsToMs } from '@/lib/time'
 import { useAgeClock } from '@/lib/clock'
@@ -90,10 +91,17 @@ function Marker({ on, partial }: { on: boolean; partial?: boolean }) {
 }
 
 
-/** A row's Context, tinted like the Context itself when Protected. */
+/** A row's Context, in its colour. */
 function ContextCell({ context }: { context: string }) {
-  const prot = useCluster((s) => s.contexts.find((c) => c.name === context)?.protected)
-  return <span className={cn('mono truncate', prot ? 'text-protected' : 'text-fg-muted')}>{context}</span>
+  const tone = contextTone(
+    useCluster((s) => s.contexts.find((c) => c.name === context)),
+    'text-fg-muted',
+  )
+  return (
+    <span {...tone} className={cn('mono truncate', tone.className)}>
+      {context}
+    </span>
+  )
 }
 
 function useNow(ms: number) {

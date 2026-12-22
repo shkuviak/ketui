@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { scopeOf } from '@/store/scope'
-import { Monitor, Moon, Plus, ShieldAlert, Sun, X } from 'lucide-react'
+import { Monitor, Moon, Plus, Settings, ShieldAlert, Sun, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { tabActions, useTabs, type Tab } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
@@ -8,6 +8,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
 import { ConnectionState } from '@/gen/ketui/v1/services_pb'
 import { closeTabWithConfirm } from './tabCommands'
+import { contextTone } from '@/features/contexts/accent'
 import { useTabContexts } from './useTabContexts'
 
 function scopeText(t: Tab) {
@@ -20,6 +21,8 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
   const info = useTabContexts(t)
   const [editing, setEditing] = useState(false)
   const prot = !!info?.protected
+  const accent = info?.accent
+  const tone = contextTone(info)
   const state = info?.state
   const stateDot =
     state === ConnectionState.AUTH_ERROR ? 'bg-error' : state === ConnectionState.DEGRADED ? 'bg-warning' : state === ConnectionState.CONNECTING ? 'bg-progressing animate-pulse-soft' : null
@@ -47,7 +50,9 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         active ? 'border-border bg-bg text-fg' : 'border-transparent text-fg-muted hover:bg-bg-muted/60 hover:text-fg',
       )}
     >
-      {active && <span className={cn('absolute inset-x-2 top-0 h-[2px] rounded-b', prot ? 'bg-protected' : 'bg-accent')} />}
+      {(active || accent) && (
+        <span data-accent={accent} className={cn('absolute inset-x-2 top-0 h-[2px] rounded-b', prot && !accent ? 'bg-protected' : 'bg-accent', !active && 'opacity-50')} />
+      )}
       {prot && <ShieldAlert className="size-3.5 shrink-0 text-protected" aria-label="Protected Context" />}
       {stateDot && <span className={cn('size-1.5 shrink-0 rounded-full', stateDot)} />}
       {editing ? (
@@ -67,7 +72,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         />
       ) : (
         <>
-          <span className={cn('mono truncate font-medium', prot && 'text-protected')} title={scopeOf(t).title}>
+          <span {...tone} className={cn('mono truncate font-medium', tone.className)} title={scopeOf(t).title}>
             {t.name || label}
           </span>
           <span className="truncate text-fg-subtle">{t.name ? `${label} · ${scopeText(t)}` : scopeText(t)}</span>
@@ -117,6 +122,11 @@ export function TabBar() {
           Search or run a command
           <Kbd>⌘K</Kbd>
         </button>
+        <Tip content={<span className="flex items-center gap-1">Settings <Kbd className="border-bg/30 bg-transparent text-bg/80">Ctrl ,</Kbd></span>}>
+          <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-bg-muted hover:text-fg" onClick={() => ui.open({ type: 'settings' })} aria-label="Settings">
+            <Settings className="size-3.5" />
+          </button>
+        </Tip>
         <Tip content={`Theme: ${theme}`}>
           <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-bg-muted hover:text-fg" onClick={() => ui.cycleTheme()} aria-label="Toggle theme">
             {theme === 'dark' ? <Moon className="size-3.5" /> : theme === 'light' ? <Sun className="size-3.5" /> : <Monitor className="size-3.5" />}

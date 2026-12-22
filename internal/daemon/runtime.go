@@ -67,7 +67,7 @@ func devVersionFrom(settings map[string]string, mtime time.Time) string {
 }
 
 // Protocol is bumped on breaking API changes.
-const Protocol int32 = 2
+const Protocol int32 = 3
 
 const (
 	InfoFile   = "backend.json"

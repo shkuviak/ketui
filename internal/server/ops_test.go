@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -107,17 +108,26 @@ func TestContextsMergeProtection(t *testing.T) {
 	if !stream.Receive() {
 		t.Fatal(stream.Err())
 	}
-	sp, err := c.SetProtection(ctx, connect.NewRequest(&ketuiv1.SetProtectionRequest{Context: "dev", Protected: true}))
+	sp, err := c.UpdateContext(ctx, connect.NewRequest(&ketuiv1.UpdateContextRequest{Context: "dev", Protected: proto.Bool(true), Accent: proto.String("teal")}))
 	if err != nil || !sp.Msg.Context.Protected {
-		t.Fatalf("SetProtection: %v %v", err, sp)
+		t.Fatalf("UpdateContext: %v %v", err, sp)
 	}
 	if !stream.Receive() {
 		t.Fatal(stream.Err())
 	}
 	for _, ci := range stream.Msg().Contexts {
-		if ci.Name == "dev" && !ci.Protected {
-			t.Fatal("WatchContexts did not reflect SetProtection")
+		if ci.Name == "dev" && (!ci.Protected || ci.Accent != "teal") {
+			t.Fatalf("WatchContexts did not reflect UpdateContext: %v", ci)
 		}
+	}
+	if _, err := c.SetProtectPattern(ctx, connect.NewRequest(&ketuiv1.SetProtectPatternRequest{Pattern: "("})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("invalid pattern: %v", err)
+	}
+	if _, err := c.SetProtectPattern(ctx, connect.NewRequest(&ketuiv1.SetProtectPatternRequest{Pattern: "^live-"})); err != nil {
+		t.Fatal(err)
+	}
+	if !stream.Receive() || stream.Msg().ProtectPattern != "^live-" {
+		t.Fatalf("WatchContexts did not reflect SetProtectPattern: %v", stream.Msg())
 	}
 	h.mgr.emitContexts()
 	if !stream.Receive() {

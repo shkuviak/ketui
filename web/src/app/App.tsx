@@ -6,9 +6,11 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { installKeyListener, LEVEL, useKeys, useScope } from '@/keys/keys'
 import { startBackendMonitor, useCluster } from '@/store/cluster'
 import { applyLoadedTheme, loadState, startStateSaver } from '@/store/persist'
-import { newTabState, tabActions, useTabs } from '@/store/tabs'
+import { newTabState, tabActions, useActiveTab, useTabs } from '@/store/tabs'
 import { resolvedDark, useUi } from '@/store/ui'
 import { TabBar, Logo } from '@/features/tabs/TabBar'
+import { useTabContexts } from '@/features/tabs/useTabContexts'
+import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { StatusBar } from '@/features/statusbar/StatusBar'
 import { TabView } from '@/features/panes/TabView'
 import { CommandBar } from '@/features/command-bar/CommandBar'
@@ -37,6 +39,15 @@ function useThemeClass() {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
   return dark
+}
+
+/** Gives the whole page the accent of the active Tab's Context. */
+function useContextAccent() {
+  const accent = useTabContexts(useActiveTab())?.accent
+  useEffect(() => {
+    if (accent) document.documentElement.dataset.accent = accent
+    else delete document.documentElement.dataset.accent
+  }, [accent])
 }
 
 /** Browser tab title: `KETUI - <context>` of the active Tab, so windows on different Contexts are told apart. */
@@ -138,6 +149,7 @@ export default function App() {
   const dark = useThemeClass()
   const hydrated = useBoot()
   useDocumentTitle()
+  useContextAccent()
   const tabs = useTabs((s) => s.tabs)
   const activeId = useTabs((s) => s.activeId)
 
@@ -170,6 +182,7 @@ export default function App() {
       <RunMenu />
       <HelpOverlay />
       <HistoryPanel />
+      <SettingsDialog />
       <Dialogs />
       <BackendOverlay />
       <Toaster

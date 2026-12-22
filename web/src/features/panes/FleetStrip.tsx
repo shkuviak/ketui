@@ -2,6 +2,7 @@ import { cn } from '@/lib/utils'
 import type { MemberState } from '@/store/feed'
 import type { FeedStatus } from '@/store/feedReducer'
 import { useCluster } from '@/store/cluster'
+import { contextTone } from '@/features/contexts/accent'
 
 const LABEL: Record<FeedStatus, string> = {
   connecting: 'connecting',
@@ -38,12 +39,17 @@ export function FleetStrip({ members }: { members: readonly MemberState[] }) {
   return (
     <div data-testid="fleet-strip" className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1 text-xs">
       {members.map((m) => {
-        const prot = contexts.find((c) => c.name === m.context)?.protected
+        const tone = contextTone(
+          contexts.find((c) => c.name === m.context),
+          'text-fg-muted',
+        )
         const label = LABEL[m.status]
         return (
           <span key={m.context} data-testid={`fleet-member-${m.context}`} data-status={m.status} title={m.message || undefined} className="flex min-w-0 items-center gap-1.5">
             <span className={cn('size-1.5 shrink-0 rounded-full', dotClass(m.status))} />
-            <span className={cn('mono truncate', prot ? 'text-protected' : 'text-fg-muted')}>{m.context}</span>
+            <span {...tone} className={cn('mono truncate', tone.className)}>
+              {m.context}
+            </span>
             {m.synced || m.status === 'synced' ? <span className="tabular-nums text-fg-subtle">{m.count}</span> : null}
             {label && <span className={cn(m.status === 'syncing' || m.status === 'connecting' ? 'text-fg-subtle' : 'text-warning')}>{label}</span>}
           </span>

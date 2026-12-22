@@ -46,10 +46,19 @@ const (
 	TopicAll = TopicConfig | TopicLayouts | TopicState | TopicCommands
 )
 
-// ContextSettings are the explicit per-Context settings in config.yaml.
+// ContextSettings are the explicit per-Context settings in config.yaml. Each one stands alone:
+// setting an accent leaves the protection to protectPattern.
 type ContextSettings struct {
-	Protected bool `json:"protected"`
-	ReadOnly  bool `json:"readOnly"`
+	Protected *bool  `json:"protected,omitempty"` // nil: protectPattern decides
+	ReadOnly  bool   `json:"readOnly,omitempty"`
+	Accent    string `json:"accent,omitempty"` // a colour name of the Frontend's palette
+}
+
+// ContextPatch changes some of a Context's settings; nil fields keep their value.
+type ContextPatch struct {
+	Protected *bool
+	ReadOnly  *bool
+	Accent    *string
 }
 
 // Config is the content of config.yaml.
@@ -158,26 +167,72 @@ func (s *Store) ContextIdleSeconds() int {
 	return DefaultContextIdleSeconds
 }
 
-// Protection returns whether a Context is Protected and/or read-only. Explicit entries override
-// protectPattern. A read-only Context is always reported as Protected too.
+// Protection returns whether a Context is Protected and/or read-only. An explicit setting
+// overrides protectPattern. A read-only Context is always reported as Protected too.
 func (s *Store) Protection(contextName string) (protected, readOnly bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if cs, ok := s.cfg.Contexts[contextName]; ok {
-		return cs.Protected || cs.ReadOnly, cs.ReadOnly
+	cs := s.cfg.Contexts[contextName]
+	switch {
+	case cs.ReadOnly:
+		return true, true
+	case cs.Protected != nil:
+		return *cs.Protected, false
+	default:
+		return s.protectRe != nil && s.protectRe.MatchString(contextName), false
 	}
-	if s.protectRe != nil && s.protectRe.MatchString(contextName) {
-		return true, false
-	}
-	return false, false
 }
 
-// SetProtection stores an explicit entry for a Context in config.yaml.
-func (s *Store) SetProtection(contextName string, protected, readOnly bool) error {
+// Accent returns the Context's accent colour name, or "" when none is set.
+func (s *Store) Accent(contextName string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.Contexts[contextName].Accent
+}
+
+// ProtectPattern returns the regex that protects Contexts by name ("" = none).
+func (s *Store) ProtectPattern() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.protectPattern()
+}
+
+// UpdateContext stores a Context's changed settings in config.yaml.
+func (s *Store) UpdateContext(contextName string, p ContextPatch) error {
+	return s.updateConfig(func(c *Config) {
+		cs := c.Contexts[contextName]
+		if p.Protected != nil {
+			cs.Protected = p.Protected
+		}
+		if p.ReadOnly != nil {
+			cs.ReadOnly = *p.ReadOnly
+		}
+		if p.Accent != nil {
+			cs.Accent = *p.Accent
+		}
+		if cs == (ContextSettings{}) {
+			delete(c.Contexts, contextName)
+			return
+		}
+		c.Contexts[contextName] = cs
+	})
+}
+
+// SetProtectPattern stores the regex that protects Contexts by name ("" = none). An invalid one
+// is an error and changes nothing.
+func (s *Store) SetProtectPattern(pattern string) error {
+	if _, err := compilePattern(Config{ProtectPattern: &pattern}); err != nil {
+		return err
+	}
+	return s.updateConfig(func(c *Config) { c.ProtectPattern = &pattern })
+}
+
+// updateConfig changes config.yaml, applies it and tells the subscribers.
+func (s *Store) updateConfig(change func(*Config)) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	c := s.Config()
-	c.Contexts[contextName] = ContextSettings{Protected: protected || readOnly, ReadOnly: readOnly}
+	change(&c)
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
@@ -448,11 +503,15 @@ func (s *Store) reload(name string) (Topic, error) {
 	return 0, nil
 }
 
-func compilePattern(c Config) (*regexp.Regexp, error) {
-	p := DefaultProtectPattern
-	if c.ProtectPattern != nil {
-		p = *c.ProtectPattern
+func (c Config) protectPattern() string {
+	if c.ProtectPattern == nil {
+		return DefaultProtectPattern
 	}
+	return *c.ProtectPattern
+}
+
+func compilePattern(c Config) (*regexp.Regexp, error) {
+	p := c.protectPattern()
 	if p == "" {
 		return nil, nil
 	}

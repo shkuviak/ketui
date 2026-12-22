@@ -18,17 +18,8 @@
   --fg-subtle: oklch(0.62 0.01 270);
   --border: oklch(0.915 0.004 270);
   --border-strong: oklch(0.86 0.006 270);
-  --accent: oklch(0.55 0.19 268);
-  --accent-fg: oklch(0.99 0 0);
-  --accent-soft: oklch(0.55 0.19 268 / 0.1);
   --row-hover: oklch(0.21 0.006 270 / 0.035);
-  /* Selected row: strong accent in the focused Pane, neutral everywhere else. */
   --row-selected: oklch(0.21 0.006 270 / 0.06);
-  --row-selected-focus: oklch(0.55 0.19 268 / 0.15);
-  /* Focused Pane: accent-tinted header and a thin accent frame. */
-  --pane-focus-header: oklch(0.55 0.19 268 / 0.07);
-  --pane-focus-frame: oklch(0.55 0.19 268 / 0.38);
-  --ring: oklch(0.55 0.19 268 / 0.55);
 
   --ok: oklch(0.63 0.15 155);
   --progressing: oklch(0.62 0.16 245);
@@ -52,15 +43,8 @@
   --fg-subtle: oklch(0.55 0.01 270);
   --border: oklch(0.27 0.006 270);
   --border-strong: oklch(0.33 0.008 270);
-  --accent: oklch(0.7 0.15 268);
-  --accent-fg: oklch(0.17 0.004 270);
-  --accent-soft: oklch(0.7 0.15 268 / 0.14);
   --row-hover: oklch(1 0 0 / 0.035);
   --row-selected: oklch(1 0 0 / 0.055);
-  --row-selected-focus: oklch(0.7 0.15 268 / 0.2);
-  --pane-focus-header: oklch(0.7 0.15 268 / 0.08);
-  --pane-focus-frame: oklch(0.7 0.15 268 / 0.4);
-  --ring: oklch(0.7 0.15 268 / 0.6);
 
   --ok: oklch(0.72 0.15 155);
   --progressing: oklch(0.7 0.14 245);
@@ -73,6 +57,50 @@
 
   --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06);
 }
+
+/*
+ * Accent tokens: a hue and a chroma per colour, a lightness per theme. `data-accent` recolours an
+ * element and all it holds: the whole page (the active Tab's Context), or one Context's name.
+ */
+:root {
+  --accent-h: 268;
+  --accent-c: 0.19;
+}
+.dark {
+  --accent-c: 0.15;
+}
+:root,
+[data-accent] {
+  --accent: oklch(0.55 var(--accent-c) var(--accent-h));
+  --accent-fg: oklch(0.99 0 0);
+  --accent-soft: oklch(0.55 var(--accent-c) var(--accent-h) / 0.1);
+  /* Selected row: strong accent in the focused Pane, neutral everywhere else. */
+  --row-selected-focus: oklch(0.55 var(--accent-c) var(--accent-h) / 0.15);
+  /* Focused Pane: accent-tinted header and a thin accent frame. */
+  --pane-focus-header: oklch(0.55 var(--accent-c) var(--accent-h) / 0.07);
+  --pane-focus-frame: oklch(0.55 var(--accent-c) var(--accent-h) / 0.38);
+  --ring: oklch(0.55 var(--accent-c) var(--accent-h) / 0.55);
+}
+.dark,
+.dark [data-accent] {
+  --accent: oklch(0.7 var(--accent-c) var(--accent-h));
+  --accent-fg: oklch(0.17 0.004 270);
+  --accent-soft: oklch(0.7 var(--accent-c) var(--accent-h) / 0.14);
+  --row-selected-focus: oklch(0.7 var(--accent-c) var(--accent-h) / 0.2);
+  --pane-focus-header: oklch(0.7 var(--accent-c) var(--accent-h) / 0.08);
+  --pane-focus-frame: oklch(0.7 var(--accent-c) var(--accent-h) / 0.4);
+  --ring: oklch(0.7 var(--accent-c) var(--accent-h) / 0.6);
+}
+/* The colours of `ACCENTS` (features/contexts/accent.ts); `default` is the app's own. */
+[data-accent='default'] { --accent-h: 268; --accent-c: 0.17; }
+[data-accent='blue'] { --accent-h: 240; --accent-c: 0.14; }
+[data-accent='teal'] { --accent-h: 190; --accent-c: 0.1; }
+[data-accent='green'] { --accent-h: 150; --accent-c: 0.15; }
+[data-accent='amber'] { --accent-h: 75; --accent-c: 0.12; }
+[data-accent='orange'] { --accent-h: 50; --accent-c: 0.14; }
+[data-accent='red'] { --accent-h: 25; --accent-c: 0.18; }
+[data-accent='pink'] { --accent-h: 350; --accent-c: 0.19; }
+[data-accent='purple'] { --accent-h: 305; --accent-c: 0.19; }
 
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;

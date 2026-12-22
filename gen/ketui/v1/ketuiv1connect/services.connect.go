@@ -54,9 +54,12 @@ const (
 	// ContextServiceWatchContextsProcedure is the fully-qualified name of the ContextService's
 	// WatchContexts RPC.
 	ContextServiceWatchContextsProcedure = "/ketui.v1.ContextService/WatchContexts"
-	// ContextServiceSetProtectionProcedure is the fully-qualified name of the ContextService's
-	// SetProtection RPC.
-	ContextServiceSetProtectionProcedure = "/ketui.v1.ContextService/SetProtection"
+	// ContextServiceUpdateContextProcedure is the fully-qualified name of the ContextService's
+	// UpdateContext RPC.
+	ContextServiceUpdateContextProcedure = "/ketui.v1.ContextService/UpdateContext"
+	// ContextServiceSetProtectPatternProcedure is the fully-qualified name of the ContextService's
+	// SetProtectPattern RPC.
+	ContextServiceSetProtectPatternProcedure = "/ketui.v1.ContextService/SetProtectPattern"
 	// ContextServiceListNamespacesProcedure is the fully-qualified name of the ContextService's
 	// ListNamespaces RPC.
 	ContextServiceListNamespacesProcedure = "/ketui.v1.ContextService/ListNamespaces"
@@ -140,7 +143,8 @@ var (
 	contextServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
 	contextServiceListContextsMethodDescriptor      = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
 	contextServiceWatchContextsMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
-	contextServiceSetProtectionMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("SetProtection")
+	contextServiceUpdateContextMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("UpdateContext")
+	contextServiceSetProtectPatternMethodDescriptor = contextServiceServiceDescriptor.Methods().ByName("SetProtectPattern")
 	contextServiceListNamespacesMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("ListNamespaces")
 	resourceServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
 	resourceServiceListKindsMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
@@ -278,9 +282,12 @@ func (UnimplementedSystemServiceHandler) NewLoginCode(context.Context, *connect.
 // ContextServiceClient is a client for the ketui.v1.ContextService service.
 type ContextServiceClient interface {
 	ListContexts(context.Context, *connect.Request[v1.ListContextsRequest]) (*connect.Response[v1.ListContextsResponse], error)
-	// Streams the full list each time kubeconfig or protection settings change.
+	// Streams the full list each time kubeconfig or the Context settings change.
 	WatchContexts(context.Context, *connect.Request[v1.WatchContextsRequest]) (*connect.ServerStreamForClient[v1.ListContextsResponse], error)
-	SetProtection(context.Context, *connect.Request[v1.SetProtectionRequest]) (*connect.Response[v1.SetProtectionResponse], error)
+	// Changes some of a Context's own settings; the fields left out keep their value.
+	UpdateContext(context.Context, *connect.Request[v1.UpdateContextRequest]) (*connect.Response[v1.UpdateContextResponse], error)
+	// Sets which Contexts are Protected by their name. A Context's own setting wins over it.
+	SetProtectPattern(context.Context, *connect.Request[v1.SetProtectPatternRequest]) (*connect.Response[v1.SetProtectPatternResponse], error)
 	// Lists the namespaces of a Context (for the namespace picker).
 	ListNamespaces(context.Context, *connect.Request[v1.ListNamespacesRequest]) (*connect.Response[v1.ListNamespacesResponse], error)
 }
@@ -307,10 +314,16 @@ func NewContextServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(contextServiceWatchContextsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
-		setProtection: connect.NewClient[v1.SetProtectionRequest, v1.SetProtectionResponse](
+		updateContext: connect.NewClient[v1.UpdateContextRequest, v1.UpdateContextResponse](
 			httpClient,
-			baseURL+ContextServiceSetProtectionProcedure,
-			connect.WithSchema(contextServiceSetProtectionMethodDescriptor),
+			baseURL+ContextServiceUpdateContextProcedure,
+			connect.WithSchema(contextServiceUpdateContextMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		setProtectPattern: connect.NewClient[v1.SetProtectPatternRequest, v1.SetProtectPatternResponse](
+			httpClient,
+			baseURL+ContextServiceSetProtectPatternProcedure,
+			connect.WithSchema(contextServiceSetProtectPatternMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		listNamespaces: connect.NewClient[v1.ListNamespacesRequest, v1.ListNamespacesResponse](
@@ -324,10 +337,11 @@ func NewContextServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // contextServiceClient implements ContextServiceClient.
 type contextServiceClient struct {
-	listContexts   *connect.Client[v1.ListContextsRequest, v1.ListContextsResponse]
-	watchContexts  *connect.Client[v1.WatchContextsRequest, v1.ListContextsResponse]
-	setProtection  *connect.Client[v1.SetProtectionRequest, v1.SetProtectionResponse]
-	listNamespaces *connect.Client[v1.ListNamespacesRequest, v1.ListNamespacesResponse]
+	listContexts      *connect.Client[v1.ListContextsRequest, v1.ListContextsResponse]
+	watchContexts     *connect.Client[v1.WatchContextsRequest, v1.ListContextsResponse]
+	updateContext     *connect.Client[v1.UpdateContextRequest, v1.UpdateContextResponse]
+	setProtectPattern *connect.Client[v1.SetProtectPatternRequest, v1.SetProtectPatternResponse]
+	listNamespaces    *connect.Client[v1.ListNamespacesRequest, v1.ListNamespacesResponse]
 }
 
 // ListContexts calls ketui.v1.ContextService.ListContexts.
@@ -340,9 +354,14 @@ func (c *contextServiceClient) WatchContexts(ctx context.Context, req *connect.R
 	return c.watchContexts.CallServerStream(ctx, req)
 }
 
-// SetProtection calls ketui.v1.ContextService.SetProtection.
-func (c *contextServiceClient) SetProtection(ctx context.Context, req *connect.Request[v1.SetProtectionRequest]) (*connect.Response[v1.SetProtectionResponse], error) {
-	return c.setProtection.CallUnary(ctx, req)
+// UpdateContext calls ketui.v1.ContextService.UpdateContext.
+func (c *contextServiceClient) UpdateContext(ctx context.Context, req *connect.Request[v1.UpdateContextRequest]) (*connect.Response[v1.UpdateContextResponse], error) {
+	return c.updateContext.CallUnary(ctx, req)
+}
+
+// SetProtectPattern calls ketui.v1.ContextService.SetProtectPattern.
+func (c *contextServiceClient) SetProtectPattern(ctx context.Context, req *connect.Request[v1.SetProtectPatternRequest]) (*connect.Response[v1.SetProtectPatternResponse], error) {
+	return c.setProtectPattern.CallUnary(ctx, req)
 }
 
 // ListNamespaces calls ketui.v1.ContextService.ListNamespaces.
@@ -353,9 +372,12 @@ func (c *contextServiceClient) ListNamespaces(ctx context.Context, req *connect.
 // ContextServiceHandler is an implementation of the ketui.v1.ContextService service.
 type ContextServiceHandler interface {
 	ListContexts(context.Context, *connect.Request[v1.ListContextsRequest]) (*connect.Response[v1.ListContextsResponse], error)
-	// Streams the full list each time kubeconfig or protection settings change.
+	// Streams the full list each time kubeconfig or the Context settings change.
 	WatchContexts(context.Context, *connect.Request[v1.WatchContextsRequest], *connect.ServerStream[v1.ListContextsResponse]) error
-	SetProtection(context.Context, *connect.Request[v1.SetProtectionRequest]) (*connect.Response[v1.SetProtectionResponse], error)
+	// Changes some of a Context's own settings; the fields left out keep their value.
+	UpdateContext(context.Context, *connect.Request[v1.UpdateContextRequest]) (*connect.Response[v1.UpdateContextResponse], error)
+	// Sets which Contexts are Protected by their name. A Context's own setting wins over it.
+	SetProtectPattern(context.Context, *connect.Request[v1.SetProtectPatternRequest]) (*connect.Response[v1.SetProtectPatternResponse], error)
 	// Lists the namespaces of a Context (for the namespace picker).
 	ListNamespaces(context.Context, *connect.Request[v1.ListNamespacesRequest]) (*connect.Response[v1.ListNamespacesResponse], error)
 }
@@ -378,10 +400,16 @@ func NewContextServiceHandler(svc ContextServiceHandler, opts ...connect.Handler
 		connect.WithSchema(contextServiceWatchContextsMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
-	contextServiceSetProtectionHandler := connect.NewUnaryHandler(
-		ContextServiceSetProtectionProcedure,
-		svc.SetProtection,
-		connect.WithSchema(contextServiceSetProtectionMethodDescriptor),
+	contextServiceUpdateContextHandler := connect.NewUnaryHandler(
+		ContextServiceUpdateContextProcedure,
+		svc.UpdateContext,
+		connect.WithSchema(contextServiceUpdateContextMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	contextServiceSetProtectPatternHandler := connect.NewUnaryHandler(
+		ContextServiceSetProtectPatternProcedure,
+		svc.SetProtectPattern,
+		connect.WithSchema(contextServiceSetProtectPatternMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	contextServiceListNamespacesHandler := connect.NewUnaryHandler(
@@ -396,8 +424,10 @@ func NewContextServiceHandler(svc ContextServiceHandler, opts ...connect.Handler
 			contextServiceListContextsHandler.ServeHTTP(w, r)
 		case ContextServiceWatchContextsProcedure:
 			contextServiceWatchContextsHandler.ServeHTTP(w, r)
-		case ContextServiceSetProtectionProcedure:
-			contextServiceSetProtectionHandler.ServeHTTP(w, r)
+		case ContextServiceUpdateContextProcedure:
+			contextServiceUpdateContextHandler.ServeHTTP(w, r)
+		case ContextServiceSetProtectPatternProcedure:
+			contextServiceSetProtectPatternHandler.ServeHTTP(w, r)
 		case ContextServiceListNamespacesProcedure:
 			contextServiceListNamespacesHandler.ServeHTTP(w, r)
 		default:
@@ -417,8 +447,12 @@ func (UnimplementedContextServiceHandler) WatchContexts(context.Context, *connec
 	return connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ContextService.WatchContexts is not implemented"))
 }
 
-func (UnimplementedContextServiceHandler) SetProtection(context.Context, *connect.Request[v1.SetProtectionRequest]) (*connect.Response[v1.SetProtectionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ContextService.SetProtection is not implemented"))
+func (UnimplementedContextServiceHandler) UpdateContext(context.Context, *connect.Request[v1.UpdateContextRequest]) (*connect.Response[v1.UpdateContextResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ContextService.UpdateContext is not implemented"))
+}
+
+func (UnimplementedContextServiceHandler) SetProtectPattern(context.Context, *connect.Request[v1.SetProtectPatternRequest]) (*connect.Response[v1.SetProtectPatternResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ContextService.SetProtectPattern is not implemented"))
 }
 
 func (UnimplementedContextServiceHandler) ListNamespaces(context.Context, *connect.Request[v1.ListNamespacesRequest]) (*connect.Response[v1.ListNamespacesResponse], error) {

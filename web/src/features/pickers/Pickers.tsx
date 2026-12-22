@@ -9,6 +9,7 @@ import { Dialog, DialogFooter } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { useCluster } from '@/store/cluster'
+import { contextTone } from '@/features/contexts/accent'
 import { tabActions, useActiveTab, useTabs } from '@/store/tabs'
 import { ui, useUi } from '@/store/ui'
 import { newTab, setTabContexts } from '@/features/tabs/tabCommands'
@@ -204,6 +205,7 @@ export function ContextPicker() {
           {sorted.map((c) => {
             const open = tabs.filter((t) => scopeOf(t).contexts.includes(c.name)).length
             const on = marked.includes(c.name)
+            const tone = contextTone(c)
             return (
               <Command.Item
                 key={c.name}
@@ -226,7 +228,9 @@ export function ContextPicker() {
                   {on && <Check className="size-2.5" strokeWidth={3} />}
                 </span>
                 <span className={cn('size-1.5 shrink-0 rounded-full', c.state === ConnectionState.READY ? 'bg-ok' : c.state === ConnectionState.AUTH_ERROR ? 'bg-error' : c.state === ConnectionState.DEGRADED ? 'bg-warning' : 'bg-unknown/60')} />
-                <span className={cn('mono', c.protected && 'text-protected')}>{c.name}</span>
+                <span {...tone} className={cn('mono', tone.className)}>
+                  {c.name}
+                </span>
                 {c.protected && <ShieldAlert className="size-3.5 text-protected" />}
                 {c.readOnly && <span className="rounded bg-protected-soft px-1 text-2xs text-protected">read-only</span>}
                 {c.current && <span className="rounded bg-bg-muted px-1 text-2xs text-fg-muted">current</span>}

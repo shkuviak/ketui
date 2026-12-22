@@ -42,9 +42,12 @@ message HelloResponse {
 
 service ContextService {
   rpc ListContexts(ListContextsRequest) returns (ListContextsResponse);
-  // Streams the full list each time kubeconfig or protection settings change.
+  // Streams the full list each time kubeconfig or the Context settings change.
   rpc WatchContexts(WatchContextsRequest) returns (stream ListContextsResponse);
-  rpc SetProtection(SetProtectionRequest) returns (SetProtectionResponse);
+  // Changes some of a Context's own settings; the fields left out keep their value.
+  rpc UpdateContext(UpdateContextRequest) returns (UpdateContextResponse);
+  // Sets which Contexts are Protected by their name. A Context's own setting wins over it.
+  rpc SetProtectPattern(SetProtectPatternRequest) returns (SetProtectPatternResponse);
   // Lists the namespaces of a Context (for the namespace picker).
   rpc ListNamespaces(ListNamespacesRequest) returns (ListNamespacesResponse);
 }
@@ -59,6 +62,7 @@ message ContextInfo {
   bool read_only = 7;
   ConnectionState state = 8;
   string error = 9;         // last connection error, if any
+  string accent = 10;       // accent colour name, chosen by the user; "" = the app's own
 }
 
 enum ConnectionState {
@@ -70,15 +74,22 @@ enum ConnectionState {
 }
 
 message ListContextsRequest {}
-message ListContextsResponse { repeated ContextInfo contexts = 1; }
+message ListContextsResponse {
+  repeated ContextInfo contexts = 1;
+  string protect_pattern = 2; // regex on Context names; "" = no Context is Protected by its name
+}
 message WatchContextsRequest {}
 
-message SetProtectionRequest {
+message UpdateContextRequest {
   string context = 1;
-  bool protected = 2;
-  bool read_only = 3;
+  optional bool protected = 2;
+  optional bool read_only = 3; // a read-only Context is always Protected too
+  optional string accent = 4;  // a colour name of the Frontend's palette; "" removes it
 }
-message SetProtectionResponse { ContextInfo context = 1; }
+message UpdateContextResponse { ContextInfo context = 1; }
+
+message SetProtectPatternRequest { string pattern = 1; }
+message SetProtectPatternResponse {}
 
 message ListNamespacesRequest { string context = 1; }
 message ListNamespacesResponse { repeated string namespaces = 1; }
