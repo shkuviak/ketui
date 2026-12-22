@@ -223,6 +223,7 @@ The contract is `internal/kube/contract.go`.
   - A request that was sent is never interrupted.
   - An informer moves from background to view when a Watch asks for it, even while its request is waiting.
 - Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
+- **Two connections** (`bulkClients` in `clients.go`): the informers have a connection of their own. HTTP/2 would put every request of a Context on one, and megabytes of a whole-cluster list, already in the socket's buffer, would go before the rows the user waits for.
 - Discovery is cached in memory with a 10-minute TTL; older results are used while a new run goes on in the background. It waits for every API group, so nothing that opens a kind waits for it:
   - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it. `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
   - They include the standard kinds of Kubernetes 1.23 and later (HorizontalPodAutoscaler, NetworkPolicy, RBAC…). Once discovery says that a cluster only serves another version, that one is used.
@@ -236,7 +237,7 @@ The contract is `internal/kube/contract.go`.
 - Informers use client-go's default initial list and a resync of 0.
 - **Early rows** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the objects in its scope (label selector included), page by page, and sends them as ADDED.
   - Namespaces in scope: every page (100 objects, then 500 at a time). The Watch then sends SYNCED without waiting for the rest of the cluster.
-  - All namespaces: the first 100 objects only, as the informer is already reading the rest. SYNCED comes with the informer, or at once if there are no more.
+  - All namespaces: every page too when the API server says that at most 2,000 objects are left after the first 100 (`remainingItemCount`). Else the first 100 only, as the informer is already reading the rest, and SYNCED comes with the informer.
   - Once the informer syncs, the Watch sends only what differs from the early rows (ADDED, MODIFIED, DELETED), then changes as they happen.
   - They are best-effort: when a page fails, the rows and the STATUS come from the informer. Related Watches have none.
 - **Prefetch** (`prefetch.go`, `ResourceService.Prefetch`): the last first page of each kind and scope is remembered for 5 minutes, and a Watch that has to load its kind shows it at once, then corrects it before SYNCED.

@@ -114,6 +114,11 @@ func (c *simCluster) list(resource, ns string, limit, from int) map[string]any {
 			}
 			if limit > 0 && len(items) == limit {
 				meta["continue"] = strconv.Itoa(from + limit)
+				total := k.count
+				if ns != "" {
+					total /= simNamespaces
+				}
+				meta["remainingItemCount"] = total - from - limit
 				return map[string]any{"kind": k.kind + "List", "apiVersion": k.apiVersion, "metadata": meta, "items": items}
 			}
 			items = append(items, c.object(resource, k, i))
@@ -256,21 +261,78 @@ type slowListener struct {
 	c *simCluster
 }
 
+// slowConn sends through a buffer, as a socket does: what is in it goes before any later answer of
+// the same connection.
 type slowConn struct {
 	net.Conn
-	c *simCluster
+	c      *simCluster
+	mu     sync.Mutex
+	cond   *sync.Cond
+	queued []byte
+	closed bool
 }
+
+const (
+	sendBuffer = 4 << 20 // the usual maximum on Linux
+	sendChunk  = 16 << 10
+)
 
 func (l slowListener) Accept() (net.Conn, error) {
 	conn, err := l.Listener.Accept()
-	return slowConn{conn, l.c}, err
+	if err != nil {
+		return nil, err
+	}
+	s := &slowConn{Conn: conn, c: l.c}
+	s.cond = sync.NewCond(&s.mu)
+	go s.drain()
+	return s, nil
 }
 
-func (s slowConn) Write(p []byte) (int, error) {
-	s.c.link.Lock()
-	time.Sleep(time.Duration(len(p)) * time.Second / time.Duration(s.c.bandwidth))
-	s.c.link.Unlock()
-	return s.Conn.Write(p)
+func (s *slowConn) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for !s.closed && len(s.queued) > 0 && len(s.queued)+len(p) > sendBuffer {
+		s.cond.Wait()
+	}
+	if s.closed {
+		return 0, net.ErrClosed
+	}
+	s.queued = append(s.queued, p...)
+	s.cond.Broadcast()
+	return len(p), nil
+}
+
+// drain sends the buffer over the link, taking turns with the other connections.
+func (s *slowConn) drain() {
+	for {
+		s.mu.Lock()
+		for len(s.queued) == 0 && !s.closed {
+			s.cond.Wait()
+		}
+		if s.closed {
+			s.mu.Unlock()
+			return
+		}
+		chunk := s.queued[:min(len(s.queued), sendChunk)]
+		s.queued = s.queued[len(chunk):]
+		s.cond.Broadcast()
+		s.mu.Unlock()
+		s.c.link.Lock()
+		time.Sleep(time.Duration(len(chunk)) * time.Second / time.Duration(s.c.bandwidth))
+		s.c.link.Unlock()
+		if _, err := s.Conn.Write(chunk); err != nil {
+			_ = s.Close()
+			return
+		}
+	}
+}
+
+func (s *slowConn) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	s.cond.Broadcast()
+	s.mu.Unlock()
+	return s.Conn.Close()
 }
 
 // open starts the cluster and a Manager on it.
@@ -503,5 +565,31 @@ func TestPerfFullLimit(t *testing.T) {
 	t.Logf("PERF full limit Ingress first=%5dms", o.first.Milliseconds())
 	if o.first == 0 || o.first > maxFirst {
 		t.Errorf("first rows after %v, want at most %v", o.first, maxFirst)
+	}
+}
+
+// TestPerfFirstStart opens a kind while the pods of the whole cluster download over a slow link, as
+// right after a start: their answer fills the socket's buffer.
+func TestPerfFirstStart(t *testing.T) {
+	const maxFirst, maxSynced = 800 * time.Millisecond, 2500 * time.Millisecond
+	for _, namespaces := range [][]string{{"team-07"}, nil} {
+		for _, after := range []time.Duration{1000, 2500, 4000} {
+			c := slowBigCluster()
+			c.warmUp()
+			c.bandwidth = 1 << 20
+			t.Run(fmt.Sprintf("namespaces=%d/after=%dms", len(namespaces), after), func(t *testing.T) {
+				m := c.open(t)
+				go openKind(t, m, "", "Pod", 20*time.Second, namespaces...)
+				time.Sleep(after * time.Millisecond)
+				o := openKind(t, m, "networking.k8s.io", "Ingress", 12*time.Second, namespaces...)
+				t.Logf("PERF first start Ingress first=%5dms synced=%5dms (%d rows)", o.first.Milliseconds(), o.synced.Milliseconds(), o.rows)
+				if o.first == 0 || o.first > maxFirst {
+					t.Errorf("first rows after %v, want at most %v", o.first, maxFirst)
+				}
+				if o.synced == 0 || o.synced > maxSynced {
+					t.Errorf("synced after %v, want at most %v", o.synced, maxSynced)
+				}
+			})
+		}
 	}
 }

@@ -164,9 +164,9 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	var inf cache.SharedIndexInformer
 	if ci.key.meta || metadataOnly[ci.key.gvr] {
 		// `owned` candidates (key.meta): metadata is all they need.
-		inf = metadatainformer.NewFilteredMetadataInformer(cl.meta, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
+		inf = metadatainformer.NewFilteredMetadataInformer(cl.bulk.meta, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
 	} else {
-		inf = dynamicinformer.NewFilteredDynamicInformer(cl.pub.Dynamic, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
+		inf = dynamicinformer.NewFilteredDynamicInformer(cl.bulk.dynamic, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
 	}
 	_ = inf.SetWatchErrorHandler(func(_ *cache.Reflector, err error) { ci.onWatchError(err) })
 	reg, _ := inf.AddEventHandler(cache.ResourceEventHandlerFuncs{

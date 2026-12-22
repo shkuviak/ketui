@@ -17,11 +17,14 @@ const (
 	firstPageLimit = 100
 	// nextPageLimit is the size of the pages after it.
 	nextPageLimit = 500
+	// maxEarlyRest is how many objects of all namespaces may be left after the first page for the
+	// others to be read too, instead of waiting for the informer.
+	maxEarlyRest = 2000
 )
 
 // earlyRows lists the objects in a Watch's scope while the kind's informer is still loading the whole
-// cluster: every object of the namespaces in scope, or one page when the scope is all namespaces (the
-// informer is already reading the rest). It is best-effort: an error leaves the rows, and the
+// cluster: every object of the namespaces in scope, or, when the scope is all namespaces, every object of a small
+// kind and one page of a big one (the informer is already reading the rest). It is best-effort: an error leaves the rows, and the
 // error's STATUS, to the informer.
 type earlyRows struct {
 	cancel     context.CancelFunc
@@ -46,7 +49,7 @@ func (cs *ctxState) startEarlyRows(ctx context.Context, ki *kindInfo, namespaces
 		for i, ns := range namespaces {
 			opts := metav1.ListOptions{Limit: firstPageLimit, LabelSelector: sel.String()}
 			for more := true; more; {
-				rows, next, err := cs.listEarly(ctx, ki, ns, opts)
+				rows, rest, err := cs.listEarly(ctx, ki, ns, opts)
 				if err != nil {
 					return
 				}
@@ -56,10 +59,10 @@ func (cs *ctxState) startEarlyRows(ctx context.Context, ki *kindInfo, namespaces
 				if last := i == len(namespaces)-1; last && opts.Continue == "" && sel.Empty() {
 					cs.pages.put(key, first, cs.m.clock.Now())
 				}
-				more = next != "" && ns != ""
-				e.put(rows, next == "" && i == len(namespaces)-1)
+				more = rest.next != "" && (ns != "" || rest.left != nil && *rest.left <= maxEarlyRest)
+				e.put(rows, rest.next == "" && i == len(namespaces)-1)
 				ready()
-				opts.Limit, opts.Continue = nextPageLimit, next
+				opts.Limit, opts.Continue = nextPageLimit, rest.next
 			}
 		}
 	}()
@@ -88,14 +91,14 @@ func (e *earlyRows) take() (rows []*ketuiv1.Summary, complete bool) {
 }
 
 // listEarly reads one page of a kind in one namespace, as Summaries.
-func (cs *ctxState) listEarly(ctx context.Context, ki *kindInfo, ns string, opts metav1.ListOptions) (rows []*ketuiv1.Summary, next string, err error) {
+func (cs *ctxState) listEarly(ctx context.Context, ki *kindInfo, ns string, opts metav1.ListOptions) (rows []*ketuiv1.Summary, rest restOfList, err error) {
 	cl, err := cs.clients()
 	if err != nil {
-		return nil, "", err
+		return nil, restOfList{}, err
 	}
-	objs, next, err := cl.listPage(ctx, ki.gvr, ns, opts)
+	objs, rest, err := cl.listPage(ctx, ki.gvr, ns, opts)
 	if err != nil {
-		return nil, "", err
+		return nil, restOfList{}, err
 	}
 	cs.readColumns(ctx, cl, ki)
 	for _, obj := range objs {
@@ -103,5 +106,5 @@ func (cs *ctxState) listEarly(ctx context.Context, ki *kindInfo, ns string, opts
 			rows = append(rows, s)
 		}
 	}
-	return rows, next, nil
+	return rows, rest, nil
 }

@@ -3,6 +3,8 @@ package kube
 import (
 	"context"
 	"fmt"
+	"net"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -23,26 +25,62 @@ type ctxClients struct {
 	meta metadata.Interface
 	// direct asks the cluster at each call; pub.Discovery always fetches every group.
 	direct discovery.DiscoveryInterface
-	// requests orders the requests of pub and meta (nil with fake clients).
+	// bulk is for the informers: their lists of the whole cluster have a connection of their own.
+	bulk bulkClients
+	// requests orders the requests of pub, meta and bulk (nil with fake clients).
 	requests *scheduler
 }
 
+// bulkClients read whole clusters. On the connection of the other clients, megabytes of their answers
+// would be queued in the socket, and what the user opens would wait behind them.
+type bulkClients struct {
+	dynamic dynamic.Interface
+	meta    metadata.Interface
+}
+
+func newBulkClients(cfg *rest.Config) (b bulkClients, err error) {
+	c := rest.CopyConfig(cfg)
+	if c.Dial == nil {
+		// client-go shares a connection between equal configs: a dialer of its own sets this one apart.
+		c.Dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	hc, err := rest.HTTPClientFor(c)
+	if err != nil {
+		return b, err
+	}
+	if b.dynamic, err = dynamic.NewForConfigAndClient(c, hc); err != nil {
+		return b, err
+	}
+	b.meta, err = metadata.NewForConfigAndClient(c, hc)
+	return b, err
+}
+
+// restOfList is what a page leaves to read.
+type restOfList struct {
+	next string // the token of the next page; "" = this was the last one
+	left *int64 // how many objects; nil = the server doesn't say (it can't with a label selector)
+}
+
+func restOf(l metav1.ListInterface) restOfList {
+	return restOfList{next: l.GetContinue(), left: l.GetRemainingItemCount()}
+}
+
 // listPage reads a page of a resource's objects (ns "" = all namespaces), in the form its informer
-// holds: metadata for the metadataOnly kinds, else unstructured. next is the token of the next page
+// holds: metadata for the metadataOnly kinds, else unstructured. rest is what comes after it
 // ("" = this was the last).
-func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, opts metav1.ListOptions) (objs []any, next string, err error) {
+func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, opts metav1.ListOptions) (objs []any, rest restOfList, err error) {
 	if metadataOnly[gvr] {
 		list, err := cl.meta.Resource(gvr).Namespace(ns).List(ctx, opts)
 		if err != nil {
-			return nil, "", err
+			return nil, restOfList{}, err
 		}
-		return pointers(list.Items), list.Continue, nil
+		return pointers(list.Items), restOf(list), nil
 	}
 	list, err := cl.pub.Dynamic.Resource(gvr).Namespace(ns).List(ctx, opts)
 	if err != nil {
-		return nil, "", err
+		return nil, restOfList{}, err
 	}
-	return pointers(list.Items), list.GetContinue(), nil
+	return pointers(list.Items), restOf(list), nil
 }
 
 func pointers[T any](items []T) []any {
@@ -115,6 +153,10 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	if err != nil {
 		return nil, err
 	}
+	bulk, err := newBulkClients(cfg)
+	if err != nil {
+		return nil, err
+	}
 	return &ctxClients{
 		pub: &Clients{
 			Context:   contextName,
@@ -125,6 +167,7 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 		},
 		meta:     meta,
 		direct:   disc,
+		bulk:     bulk,
 		requests: requests,
 	}, nil
 }

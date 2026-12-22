@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	corev1 "k8s.io/api/core/v1"
 	"strconv"
 	"testing"
 	"time"
@@ -24,6 +25,9 @@ type slowLists struct {
 	dynamic.Interface
 	open chan struct{}
 }
+
+// remainingKnown makes paged say how many objects are left, as API servers do.
+var remainingKnown = map[string]bool{"ServiceList": true}
 
 func (c slowLists) IsWatchListSemanticsUnSupported() bool { return true }
 
@@ -66,8 +70,12 @@ func paged(list *unstructured.UnstructuredList, opts metav1.ListOptions) *unstru
 	from, _ := strconv.Atoi(opts.Continue)
 	list.Items = list.Items[min(from, len(list.Items)):]
 	if n := int(opts.Limit); n > 0 && len(list.Items) > n && opts.ResourceVersion != "0" {
+		left := int64(len(list.Items) - n)
 		list.Items = list.Items[:n]
 		list.SetContinue(strconv.Itoa(from + n))
+		if remainingKnown[list.GetKind()] {
+			list.SetRemainingItemCount(&left)
+		}
 	}
 	return list
 }
@@ -100,6 +108,7 @@ func newSlowEnv(t *testing.T, objs ...runtime.Object) (e *testEnv, load func()) 
 			return nil, err
 		}
 		cl.pub.Dynamic = slowLists{cl.pub.Dynamic, open}
+		cl.bulk.dynamic = cl.pub.Dynamic
 		cl.pub.Discovery = slowDiscovery{cl.pub.Discovery, open}
 		return cl, nil
 	}
@@ -172,12 +181,25 @@ func TestEveryPageOfANamespaceArrivesWhileKindLoads(t *testing.T) {
 		t.Errorf("%d rows in one namespace, want %d", len(got), len(pods))
 	}
 
-	// All namespaces: the informer is reading the rest already, so only one page comes early.
+	// All namespaces, and maybe many left: the informer is reading the rest already, so only one page
+	// comes early.
 	ch := watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Pod")))
 	if ev := next(t, ch); ev.Type != evAdded || len(ev.Summaries) != firstPageLimit {
 		t.Fatalf("want one page, got %v rows", len(ev.Summaries))
 	}
 	expectNone(t, ch, 200*time.Millisecond)
+}
+
+func TestSmallKindIsReadToTheEndWhileItLoads(t *testing.T) {
+	var services []runtime.Object
+	for i := range firstPageLimit + 5 {
+		name := fmt.Sprintf("s%03d", i)
+		services = append(services, &corev1.Service{ObjectMeta: om("a", name, name)})
+	}
+	e, _ := newSlowEnv(t, services...)
+	if got := flat(snapshot(t, watchKind(t, e, kindWatch(testCtx, kindRefOf("", "Service"))))); len(got) != len(services) {
+		t.Errorf("%d rows, want %d", len(got), len(services))
+	}
 }
 
 func TestFullListCorrectsFirstPage(t *testing.T) {

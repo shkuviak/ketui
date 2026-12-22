@@ -235,6 +235,7 @@ func (fc *fakeCluster) factory(name string) (*ctxClients, error) {
 		},
 		meta:   fc.meta,
 		direct: fc.disc,
+		bulk:   bulkClients{dynamic: fc.dyn, meta: fc.meta},
 	}, nil
 }
 
