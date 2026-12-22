@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { editorOptions, type monaco } from './monaco'
 import { FieldDocs, useCursorPath } from './FieldDocs'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
-import { useAsync, useMonacoTheme } from './hooks'
+import { useAsync, useKindSchema, useMonacoTheme } from './hooks'
 import { editorScrollBindings, useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
 import { useFlash, useLiveObject, useReloadOnChange } from './live'
@@ -66,6 +66,7 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
   const edit = () => tabActions.openDock(tab.id, { type: 'edit', target, opts: {} })
   // Field docs (US-7.12): kept in the pane's options, like `decode`.
   const docsOpen = !!pane.opts.docs
+  const schema = useKindSchema(target.context, target.kind, docsOpen)
   const toggleDocs = () => tabActions.updateDock(tab.id, pane.id, { docs: docsOpen ? undefined : true })
   const [editor, setEditor] = useState<monaco.editor.ICodeEditor | null>(null)
   const cursorPath = useCursorPath(editor, docsOpen)
@@ -155,7 +156,7 @@ export default function YamlPane({ tab, pane, focused, focusKey = 'dock' }: Dock
             />
           )}
         </div>
-        {docsOpen && obj.data && <FieldDocs schema={obj.data.jsonSchema} kind={target.kind.kind} cursorPath={cursorPath} onClose={toggleDocs} />}
+        {docsOpen && obj.data && <FieldDocs schema={schema} kind={target.kind.kind} cursorPath={cursorPath} onClose={toggleDocs} />}
       </div>
     </div>
   )

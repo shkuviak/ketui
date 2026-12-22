@@ -1,17 +1,20 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"ketui/internal/kube"
 )
 
 const openAPIRefPrefix = "#/components/schemas/"
 
 // jsonSchema returns the kind's OpenAPI v3 schema converted to a JSON Schema document, cached per
-// (Context, GVK). It returns "" on any failure (best effort).
-func (s *Server) jsonSchema(_ context.Context, t *target) string {
-	key := strings.Join([]string{t.clients.Context, t.gvr.Group, t.gvr.Version, t.kind.GetKind()}, "|")
+// (Context, GVK). It returns "" on any failure (best effort), and tries again the next time.
+func (s *Server) jsonSchema(cl *kube.Clients, gvk schema.GroupVersionKind) string {
+	key := strings.Join([]string{cl.Context, gvk.Group, gvk.Version, gvk.Kind}, "|")
 	s.schemaMu.Lock()
 	if v, ok := s.schemaCache[key]; ok {
 		s.schemaMu.Unlock()
@@ -19,24 +22,27 @@ func (s *Server) jsonSchema(_ context.Context, t *target) string {
 	}
 	s.schemaMu.Unlock()
 
-	out := s.buildSchema(t)
+	out := s.buildSchema(cl, gvk)
+	if out == "" {
+		return ""
+	}
 	s.schemaMu.Lock()
 	s.schemaCache[key] = out
 	s.schemaMu.Unlock()
 	return out
 }
 
-func (s *Server) buildSchema(t *target) (out string) {
+func (s *Server) buildSchema(cl *kube.Clients, gvk schema.GroupVersionKind) (out string) {
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Debug("openapi schema conversion panicked", "err", r)
 			out = ""
 		}
 	}()
-	if t.clients.Discovery == nil {
+	if cl.Discovery == nil {
 		return ""
 	}
-	oc := t.clients.Discovery.OpenAPIV3()
+	oc := cl.Discovery.OpenAPIV3()
 	if oc == nil {
 		return ""
 	}
@@ -44,9 +50,9 @@ func (s *Server) buildSchema(t *target) (out string) {
 	if err != nil {
 		return ""
 	}
-	p := "apis/" + t.gvr.Group + "/" + t.gvr.Version
-	if t.gvr.Group == "" {
-		p = "api/" + t.gvr.Version
+	p := "apis/" + gvk.Group + "/" + gvk.Version
+	if gvk.Group == "" {
+		p = "api/" + gvk.Version
 	}
 	gv, ok := paths[p]
 	if !ok {
@@ -56,7 +62,7 @@ func (s *Server) buildSchema(t *target) (out string) {
 	if err != nil {
 		return ""
 	}
-	return convertOpenAPI(raw, t.gvr.Group, t.gvr.Version, t.kind.GetKind())
+	return convertOpenAPI(raw, gvk.Group, gvk.Version, gvk.Kind)
 }
 
 // convertOpenAPI picks the schema of one GVK out of an OpenAPI v3 document and returns a JSON

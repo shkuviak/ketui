@@ -143,8 +143,19 @@ func (s *Server) GetObject(ctx context.Context, req *connect.Request[ketuiv1.Get
 	return connect.NewResponse(&ketuiv1.GetObjectResponse{
 		Yaml:            y,
 		ResourceVersion: obj.GetResourceVersion(),
-		JsonSchema:      s.jsonSchema(ctx, t),
 	}), nil
+}
+
+func (s *Server) GetSchema(ctx context.Context, req *connect.Request[ketuiv1.GetSchemaRequest]) (*connect.Response[ketuiv1.GetSchemaResponse], error) {
+	cl, err := s.opts.Manager.Clients(req.Msg.GetContext())
+	if err != nil {
+		return nil, toConnect(err)
+	}
+	gvr, kind, err := s.opts.Manager.ResolveKind(ctx, req.Msg.GetContext(), req.Msg.GetKind())
+	if err != nil {
+		return nil, toConnect(err)
+	}
+	return connect.NewResponse(&ketuiv1.GetSchemaResponse{JsonSchema: s.jsonSchema(cl, gvr.GroupVersion().WithKind(kind.GetKind()))}), nil
 }
 
 // Search serves the Command Bar's resource search from the warm cache (never starts informers).

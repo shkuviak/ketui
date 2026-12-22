@@ -5,7 +5,7 @@ import { AlertTriangle, BookOpen, Check, CircleX, GitCompare, Loader2, RotateCw,
 import { toast } from 'sonner'
 import { editorOptions, monaco, setModelSchema, clearModelSchema } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
-import { useMonacoTheme } from './hooks'
+import { useKindSchema, useMonacoTheme } from './hooks'
 import { editorScrollBindings, useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
 import { FieldDocs, useCursorPath } from './FieldDocs'
@@ -36,7 +36,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
   const [loadState, setLoadState] = useState<{ loading: boolean; error: string }>({ loading: true, error: '' })
   const [original, setOriginal] = useState('') // the cluster YAML the edit is based on
   const [baseRv, setBaseRv] = useState('')
-  const [schema, setSchema] = useState('')
+  const schema = useKindSchema(target.context, target.kind, true) // validation starts once it is here
   const [text, setText] = useState('')
   const [view, setView] = useState<'edit' | 'diff'>('edit')
   const [diffSeed, setDiffSeed] = useState('')
@@ -68,7 +68,6 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
           setOriginal(res.yaml)
           setText(res.yaml)
           setBaseRv(res.resourceVersion)
-          setSchema(res.jsonSchema)
           setConflict(null)
           setView('edit')
           setLoadState({ loading: false, error: '' })
@@ -82,8 +81,8 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
 
   // ---- schema association ----
   useEffect(() => {
-    setModelSchema(editUri, schema)
-    setModelSchema(diffUri, schema)
+    setModelSchema(editUri, schema ?? '')
+    setModelSchema(diffUri, schema ?? '')
     return () => {
       clearModelSchema(editUri)
       clearModelSchema(diffUri)

@@ -380,8 +380,10 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 - **Port-forward**: §7.1.
 - **GetObject**:
   - strips `metadata.managedFields`
-  - `json_schema` is built from the kind's OpenAPI v3 schema (`/openapi/v3`), converted to JSON Schema and cached per GVK; it is empty if that fails
-  - Secrets are returned as stored, with the data still base64-encoded.
+  - Secrets are returned as stored, with the data still base64-encoded
+  - asks the cluster for the object only, so the YAML shows after one request
+- **GetSchema**: the schema of a kind, asked for by the edit pane, and by the YAML pane once its field docs are open:
+  - `json_schema` is built from the kind's OpenAPI v3 schema (`/openapi/v3`), converted to JSON Schema and cached per GVK; it is empty if that fails, and asked for again the next time
 
 ### 7.1 Port-forward (`PortForwardService`, `proto/ketui/v1/portforward.proto`, `internal/server/portforward*.go`)
 
@@ -657,7 +659,7 @@ web/src/
 - **Toasts**: one per run (success with the last output line; failure with the exit code, error or last line), or `showBulkToast` for several.
 
 ### 8.3.5 Field docs (`features/editor/schemaDocs.ts`, `FieldDocs.tsx`, user-specs US-7.12)
-- **Source**: the `json_schema` of `GetObject` (§7), already fetched by the YAML and edit panes. Nothing new is asked of the Backend.
+- **Source**: the `json_schema` of `GetSchema` (§7), through `useKindSchema`: when the docs open in a YAML pane, or with the edit pane.
 - **Path under the cursor**: `useCursorPath(editor, enabled)` listens to the Monaco editor's cursor, content and model changes (60 ms debounce). `yamlPathAt(text, offset)` parses the text with `yaml` and walks the node ranges down to the pair or item under the cursor. A cursor in a line's indentation, past its end or on a list dash counts as on the line's first key. Broken YAML still gives the path up to the broken node.
 - **Resolution**: `explain(schema, path)` follows `$ref` (`#/definitions/` or `#/components/schemas/`) and merges `allOf`, which is how k8s wraps a ref together with its description and default. A key goes to `properties`, else to `additionalProperties` (map entries); an index goes to `items`.
   - It returns the name, the `kubectl explain` type label, required (from the parent's `required`), description, enum, default (empty objects omitted), format, and the sub-fields. A list shows its items' fields.

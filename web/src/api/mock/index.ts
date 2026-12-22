@@ -448,7 +448,11 @@ export function createMockTransport(): Transport {
         const w = world(c);
         const o = mustFind(w, req.ref);
         if (c.name === "prod-eu" && o.kind === "Secret") throw new ConnectError(`secrets "${o.name}" is forbidden: User "dev@corp" cannot get resource "secrets"`, Code.PermissionDenied);
-        return { yaml: toYaml(w, o), resourceVersion: o.rv, jsonSchema: jsonSchema(o.kind) };
+        return { yaml: toYaml(w, o), resourceVersion: o.rv };
+      },
+      async getSchema(req, ctx) {
+        await latency(ctx.signal);
+        return { jsonSchema: jsonSchema(req.kind?.kind ?? "") };
       },
       async describe(req, ctx) {
         await latency(ctx.signal);

@@ -107,6 +107,9 @@ service ResourceService {
 
   // Full object, fetched on demand.
   rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+  // The schema of a kind, for field docs and editor validation. Slow the first time: the cluster
+  // sends the schemas of the whole API group.
+  rpc GetSchema(GetSchemaRequest) returns (GetSchemaResponse);
   rpc Describe(DescribeRequest) returns (DescribeResponse);
 
   // Mutations. In a Protected Context, `confirm_name` must equal the ref's name.
@@ -215,8 +218,14 @@ message GetObjectRequest { ResourceRef ref = 1; }
 message GetObjectResponse {
   string yaml = 1;              // managedFields stripped
   string resource_version = 2;
-  string json_schema = 3;       // OpenAPI schema of the kind, as JSON, for editor validation (may be empty)
+  reserved 3;                   // json_schema: see GetSchema
 }
+
+message GetSchemaRequest {
+  string context = 1;
+  KindRef kind = 2;
+}
+message GetSchemaResponse { string json_schema = 1; } // from OpenAPI v3; empty if the cluster has none
 
 message DescribeRequest { ResourceRef ref = 1; }
 message DescribeResponse {

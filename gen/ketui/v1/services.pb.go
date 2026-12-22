@@ -1729,7 +1729,6 @@ type GetObjectResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Yaml            string                 `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"` // managedFields stripped
 	ResourceVersion string                 `protobuf:"bytes,2,opt,name=resource_version,json=resourceVersion,proto3" json:"resource_version,omitempty"`
-	JsonSchema      string                 `protobuf:"bytes,3,opt,name=json_schema,json=jsonSchema,proto3" json:"json_schema,omitempty"` // OpenAPI schema of the kind, as JSON, for editor validation (may be empty)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1778,7 +1777,96 @@ func (x *GetObjectResponse) GetResourceVersion() string {
 	return ""
 }
 
-func (x *GetObjectResponse) GetJsonSchema() string {
+type GetSchemaRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Context       string                 `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Kind          *KindRef               `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSchemaRequest) Reset() {
+	*x = GetSchemaRequest{}
+	mi := &file_ketui_v1_services_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSchemaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSchemaRequest) ProtoMessage() {}
+
+func (x *GetSchemaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ketui_v1_services_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSchemaRequest.ProtoReflect.Descriptor instead.
+func (*GetSchemaRequest) Descriptor() ([]byte, []int) {
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *GetSchemaRequest) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
+}
+
+func (x *GetSchemaRequest) GetKind() *KindRef {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+type GetSchemaResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JsonSchema    string                 `protobuf:"bytes,1,opt,name=json_schema,json=jsonSchema,proto3" json:"json_schema,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSchemaResponse) Reset() {
+	*x = GetSchemaResponse{}
+	mi := &file_ketui_v1_services_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSchemaResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSchemaResponse) ProtoMessage() {}
+
+func (x *GetSchemaResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ketui_v1_services_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSchemaResponse.ProtoReflect.Descriptor instead.
+func (*GetSchemaResponse) Descriptor() ([]byte, []int) {
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *GetSchemaResponse) GetJsonSchema() string {
 	if x != nil {
 		return x.JsonSchema
 	}
@@ -1794,7 +1882,7 @@ type DescribeRequest struct {
 
 func (x *DescribeRequest) Reset() {
 	*x = DescribeRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[30]
+	mi := &file_ketui_v1_services_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1806,7 +1894,7 @@ func (x *DescribeRequest) String() string {
 func (*DescribeRequest) ProtoMessage() {}
 
 func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[30]
+	mi := &file_ketui_v1_services_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1819,7 +1907,7 @@ func (x *DescribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeRequest.ProtoReflect.Descriptor instead.
 func (*DescribeRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{30}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DescribeRequest) GetRef() *ResourceRef {
@@ -1838,7 +1926,7 @@ type DescribeResponse struct {
 
 func (x *DescribeResponse) Reset() {
 	*x = DescribeResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[31]
+	mi := &file_ketui_v1_services_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +1938,7 @@ func (x *DescribeResponse) String() string {
 func (*DescribeResponse) ProtoMessage() {}
 
 func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[31]
+	mi := &file_ketui_v1_services_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +1951,7 @@ func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeResponse.ProtoReflect.Descriptor instead.
 func (*DescribeResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{31}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *DescribeResponse) GetText() string {
@@ -1885,7 +1973,7 @@ type ApplyRequest struct {
 
 func (x *ApplyRequest) Reset() {
 	*x = ApplyRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[32]
+	mi := &file_ketui_v1_services_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +1985,7 @@ func (x *ApplyRequest) String() string {
 func (*ApplyRequest) ProtoMessage() {}
 
 func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[32]
+	mi := &file_ketui_v1_services_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +1998,7 @@ func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyRequest.ProtoReflect.Descriptor instead.
 func (*ApplyRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{32}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ApplyRequest) GetRef() *ResourceRef {
@@ -1953,7 +2041,7 @@ type ApplyResponse struct {
 
 func (x *ApplyResponse) Reset() {
 	*x = ApplyResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[33]
+	mi := &file_ketui_v1_services_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1965,7 +2053,7 @@ func (x *ApplyResponse) String() string {
 func (*ApplyResponse) ProtoMessage() {}
 
 func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[33]
+	mi := &file_ketui_v1_services_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1978,7 +2066,7 @@ func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyResponse.ProtoReflect.Descriptor instead.
 func (*ApplyResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{33}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ApplyResponse) GetConflict() bool {
@@ -2019,7 +2107,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[34]
+	mi := &file_ketui_v1_services_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2031,7 +2119,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[34]
+	mi := &file_ketui_v1_services_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2044,7 +2132,7 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{34}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DeleteRequest) GetRef() *ResourceRef {
@@ -2069,7 +2157,7 @@ type DeleteResponse struct {
 
 func (x *DeleteResponse) Reset() {
 	*x = DeleteResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[35]
+	mi := &file_ketui_v1_services_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2081,7 +2169,7 @@ func (x *DeleteResponse) String() string {
 func (*DeleteResponse) ProtoMessage() {}
 
 func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[35]
+	mi := &file_ketui_v1_services_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2094,7 +2182,7 @@ func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{35}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{37}
 }
 
 type ScaleRequest struct {
@@ -2108,7 +2196,7 @@ type ScaleRequest struct {
 
 func (x *ScaleRequest) Reset() {
 	*x = ScaleRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[36]
+	mi := &file_ketui_v1_services_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2120,7 +2208,7 @@ func (x *ScaleRequest) String() string {
 func (*ScaleRequest) ProtoMessage() {}
 
 func (x *ScaleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[36]
+	mi := &file_ketui_v1_services_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2133,7 +2221,7 @@ func (x *ScaleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleRequest.ProtoReflect.Descriptor instead.
 func (*ScaleRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{36}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ScaleRequest) GetRef() *ResourceRef {
@@ -2165,7 +2253,7 @@ type ScaleResponse struct {
 
 func (x *ScaleResponse) Reset() {
 	*x = ScaleResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[37]
+	mi := &file_ketui_v1_services_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2177,7 +2265,7 @@ func (x *ScaleResponse) String() string {
 func (*ScaleResponse) ProtoMessage() {}
 
 func (x *ScaleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[37]
+	mi := &file_ketui_v1_services_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2190,7 +2278,7 @@ func (x *ScaleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleResponse.ProtoReflect.Descriptor instead.
 func (*ScaleResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{37}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{39}
 }
 
 type RestartRequest struct {
@@ -2203,7 +2291,7 @@ type RestartRequest struct {
 
 func (x *RestartRequest) Reset() {
 	*x = RestartRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[38]
+	mi := &file_ketui_v1_services_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2215,7 +2303,7 @@ func (x *RestartRequest) String() string {
 func (*RestartRequest) ProtoMessage() {}
 
 func (x *RestartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[38]
+	mi := &file_ketui_v1_services_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2228,7 +2316,7 @@ func (x *RestartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartRequest.ProtoReflect.Descriptor instead.
 func (*RestartRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{38}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RestartRequest) GetRef() *ResourceRef {
@@ -2253,7 +2341,7 @@ type RestartResponse struct {
 
 func (x *RestartResponse) Reset() {
 	*x = RestartResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[39]
+	mi := &file_ketui_v1_services_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2265,7 +2353,7 @@ func (x *RestartResponse) String() string {
 func (*RestartResponse) ProtoMessage() {}
 
 func (x *RestartResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[39]
+	mi := &file_ketui_v1_services_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2278,7 +2366,7 @@ func (x *RestartResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartResponse.ProtoReflect.Descriptor instead.
 func (*RestartResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{39}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{41}
 }
 
 type RollbackRequest struct {
@@ -2292,7 +2380,7 @@ type RollbackRequest struct {
 
 func (x *RollbackRequest) Reset() {
 	*x = RollbackRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[40]
+	mi := &file_ketui_v1_services_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2304,7 +2392,7 @@ func (x *RollbackRequest) String() string {
 func (*RollbackRequest) ProtoMessage() {}
 
 func (x *RollbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[40]
+	mi := &file_ketui_v1_services_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2317,7 +2405,7 @@ func (x *RollbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackRequest.ProtoReflect.Descriptor instead.
 func (*RollbackRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{40}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *RollbackRequest) GetRef() *ResourceRef {
@@ -2351,7 +2439,7 @@ type RollbackResponse struct {
 
 func (x *RollbackResponse) Reset() {
 	*x = RollbackResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[41]
+	mi := &file_ketui_v1_services_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2363,7 +2451,7 @@ func (x *RollbackResponse) String() string {
 func (*RollbackResponse) ProtoMessage() {}
 
 func (x *RollbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[41]
+	mi := &file_ketui_v1_services_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2376,7 +2464,7 @@ func (x *RollbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackResponse.ProtoReflect.Descriptor instead.
 func (*RollbackResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{41}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RollbackResponse) GetRevision() int64 {
@@ -2402,7 +2490,7 @@ type RolloutHistoryRequest struct {
 
 func (x *RolloutHistoryRequest) Reset() {
 	*x = RolloutHistoryRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[42]
+	mi := &file_ketui_v1_services_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2414,7 +2502,7 @@ func (x *RolloutHistoryRequest) String() string {
 func (*RolloutHistoryRequest) ProtoMessage() {}
 
 func (x *RolloutHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[42]
+	mi := &file_ketui_v1_services_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2427,7 +2515,7 @@ func (x *RolloutHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutHistoryRequest.ProtoReflect.Descriptor instead.
 func (*RolloutHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{42}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RolloutHistoryRequest) GetRef() *ResourceRef {
@@ -2446,7 +2534,7 @@ type RolloutHistoryResponse struct {
 
 func (x *RolloutHistoryResponse) Reset() {
 	*x = RolloutHistoryResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[43]
+	mi := &file_ketui_v1_services_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2458,7 +2546,7 @@ func (x *RolloutHistoryResponse) String() string {
 func (*RolloutHistoryResponse) ProtoMessage() {}
 
 func (x *RolloutHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[43]
+	mi := &file_ketui_v1_services_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2471,7 +2559,7 @@ func (x *RolloutHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutHistoryResponse.ProtoReflect.Descriptor instead.
 func (*RolloutHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{43}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RolloutHistoryResponse) GetRevisions() []*RolloutRevision {
@@ -2496,7 +2584,7 @@ type RolloutRevision struct {
 
 func (x *RolloutRevision) Reset() {
 	*x = RolloutRevision{}
-	mi := &file_ketui_v1_services_proto_msgTypes[44]
+	mi := &file_ketui_v1_services_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2508,7 +2596,7 @@ func (x *RolloutRevision) String() string {
 func (*RolloutRevision) ProtoMessage() {}
 
 func (x *RolloutRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[44]
+	mi := &file_ketui_v1_services_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2521,7 +2609,7 @@ func (x *RolloutRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolloutRevision.ProtoReflect.Descriptor instead.
 func (*RolloutRevision) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{44}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RolloutRevision) GetRevision() int64 {
@@ -2585,7 +2673,7 @@ type SearchRequest struct {
 
 func (x *SearchRequest) Reset() {
 	*x = SearchRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[45]
+	mi := &file_ketui_v1_services_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2685,7 @@ func (x *SearchRequest) String() string {
 func (*SearchRequest) ProtoMessage() {}
 
 func (x *SearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[45]
+	mi := &file_ketui_v1_services_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2698,7 @@ func (x *SearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchRequest.ProtoReflect.Descriptor instead.
 func (*SearchRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{45}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SearchRequest) GetContext() string {
@@ -2650,7 +2738,7 @@ type SearchResponse struct {
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[46]
+	mi := &file_ketui_v1_services_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2662,7 +2750,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[46]
+	mi := &file_ketui_v1_services_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2675,7 +2763,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{46}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SearchResponse) GetSummaries() []*Summary {
@@ -2695,7 +2783,7 @@ type CheckExecRequest struct {
 
 func (x *CheckExecRequest) Reset() {
 	*x = CheckExecRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[47]
+	mi := &file_ketui_v1_services_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2707,7 +2795,7 @@ func (x *CheckExecRequest) String() string {
 func (*CheckExecRequest) ProtoMessage() {}
 
 func (x *CheckExecRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[47]
+	mi := &file_ketui_v1_services_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2720,7 +2808,7 @@ func (x *CheckExecRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckExecRequest.ProtoReflect.Descriptor instead.
 func (*CheckExecRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{47}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CheckExecRequest) GetRef() *ResourceRef {
@@ -2749,7 +2837,7 @@ type CheckExecResponse struct {
 
 func (x *CheckExecResponse) Reset() {
 	*x = CheckExecResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[48]
+	mi := &file_ketui_v1_services_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2761,7 +2849,7 @@ func (x *CheckExecResponse) String() string {
 func (*CheckExecResponse) ProtoMessage() {}
 
 func (x *CheckExecResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[48]
+	mi := &file_ketui_v1_services_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2774,7 +2862,7 @@ func (x *CheckExecResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckExecResponse.ProtoReflect.Descriptor instead.
 func (*CheckExecResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{48}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CheckExecResponse) GetAllowed() bool {
@@ -2821,7 +2909,7 @@ type LogsRequest struct {
 
 func (x *LogsRequest) Reset() {
 	*x = LogsRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[49]
+	mi := &file_ketui_v1_services_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2833,7 +2921,7 @@ func (x *LogsRequest) String() string {
 func (*LogsRequest) ProtoMessage() {}
 
 func (x *LogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[49]
+	mi := &file_ketui_v1_services_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2846,7 +2934,7 @@ func (x *LogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsRequest.ProtoReflect.Descriptor instead.
 func (*LogsRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{49}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *LogsRequest) GetRef() *ResourceRef {
@@ -2915,7 +3003,7 @@ type WatchProblemsRequest struct {
 
 func (x *WatchProblemsRequest) Reset() {
 	*x = WatchProblemsRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[50]
+	mi := &file_ketui_v1_services_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2927,7 +3015,7 @@ func (x *WatchProblemsRequest) String() string {
 func (*WatchProblemsRequest) ProtoMessage() {}
 
 func (x *WatchProblemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[50]
+	mi := &file_ketui_v1_services_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2940,7 +3028,7 @@ func (x *WatchProblemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchProblemsRequest.ProtoReflect.Descriptor instead.
 func (*WatchProblemsRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{50}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *WatchProblemsRequest) GetContext() string {
@@ -2966,7 +3054,7 @@ type WatchProblemsResponse struct {
 
 func (x *WatchProblemsResponse) Reset() {
 	*x = WatchProblemsResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[51]
+	mi := &file_ketui_v1_services_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2978,7 +3066,7 @@ func (x *WatchProblemsResponse) String() string {
 func (*WatchProblemsResponse) ProtoMessage() {}
 
 func (x *WatchProblemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[51]
+	mi := &file_ketui_v1_services_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2991,7 +3079,7 @@ func (x *WatchProblemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchProblemsResponse.ProtoReflect.Descriptor instead.
 func (*WatchProblemsResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{51}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *WatchProblemsResponse) GetProblems() []*Problem {
@@ -3012,7 +3100,7 @@ type LogChunk struct {
 
 func (x *LogChunk) Reset() {
 	*x = LogChunk{}
-	mi := &file_ketui_v1_services_proto_msgTypes[52]
+	mi := &file_ketui_v1_services_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3024,7 +3112,7 @@ func (x *LogChunk) String() string {
 func (*LogChunk) ProtoMessage() {}
 
 func (x *LogChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[52]
+	mi := &file_ketui_v1_services_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3037,7 +3125,7 @@ func (x *LogChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogChunk.ProtoReflect.Descriptor instead.
 func (*LogChunk) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{52}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *LogChunk) GetLines() []*LogLine {
@@ -3073,7 +3161,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_ketui_v1_services_proto_msgTypes[53]
+	mi := &file_ketui_v1_services_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3085,7 +3173,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[53]
+	mi := &file_ketui_v1_services_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3098,7 +3186,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{53}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *LogLine) GetPod() string {
@@ -3140,7 +3228,7 @@ type WatchMetricsRequest struct {
 
 func (x *WatchMetricsRequest) Reset() {
 	*x = WatchMetricsRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[54]
+	mi := &file_ketui_v1_services_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3152,7 +3240,7 @@ func (x *WatchMetricsRequest) String() string {
 func (*WatchMetricsRequest) ProtoMessage() {}
 
 func (x *WatchMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[54]
+	mi := &file_ketui_v1_services_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3165,7 +3253,7 @@ func (x *WatchMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchMetricsRequest.ProtoReflect.Descriptor instead.
 func (*WatchMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{54}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *WatchMetricsRequest) GetContext() string {
@@ -3198,7 +3286,7 @@ type MetricsBatch struct {
 
 func (x *MetricsBatch) Reset() {
 	*x = MetricsBatch{}
-	mi := &file_ketui_v1_services_proto_msgTypes[55]
+	mi := &file_ketui_v1_services_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3210,7 +3298,7 @@ func (x *MetricsBatch) String() string {
 func (*MetricsBatch) ProtoMessage() {}
 
 func (x *MetricsBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[55]
+	mi := &file_ketui_v1_services_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3223,7 +3311,7 @@ func (x *MetricsBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsBatch.ProtoReflect.Descriptor instead.
 func (*MetricsBatch) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{55}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *MetricsBatch) GetSamples() []*MetricSample {
@@ -3241,7 +3329,7 @@ type GetStateRequest struct {
 
 func (x *GetStateRequest) Reset() {
 	*x = GetStateRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[56]
+	mi := &file_ketui_v1_services_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3253,7 +3341,7 @@ func (x *GetStateRequest) String() string {
 func (*GetStateRequest) ProtoMessage() {}
 
 func (x *GetStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[56]
+	mi := &file_ketui_v1_services_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3266,7 +3354,7 @@ func (x *GetStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStateRequest.ProtoReflect.Descriptor instead.
 func (*GetStateRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{56}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{58}
 }
 
 type GetStateResponse struct {
@@ -3278,7 +3366,7 @@ type GetStateResponse struct {
 
 func (x *GetStateResponse) Reset() {
 	*x = GetStateResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[57]
+	mi := &file_ketui_v1_services_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3290,7 +3378,7 @@ func (x *GetStateResponse) String() string {
 func (*GetStateResponse) ProtoMessage() {}
 
 func (x *GetStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[57]
+	mi := &file_ketui_v1_services_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3303,7 +3391,7 @@ func (x *GetStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStateResponse.ProtoReflect.Descriptor instead.
 func (*GetStateResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{57}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetStateResponse) GetUiStateJson() string {
@@ -3322,7 +3410,7 @@ type SaveStateRequest struct {
 
 func (x *SaveStateRequest) Reset() {
 	*x = SaveStateRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[58]
+	mi := &file_ketui_v1_services_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3334,7 +3422,7 @@ func (x *SaveStateRequest) String() string {
 func (*SaveStateRequest) ProtoMessage() {}
 
 func (x *SaveStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[58]
+	mi := &file_ketui_v1_services_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3347,7 +3435,7 @@ func (x *SaveStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveStateRequest.ProtoReflect.Descriptor instead.
 func (*SaveStateRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{58}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *SaveStateRequest) GetUiStateJson() string {
@@ -3365,7 +3453,7 @@ type SaveStateResponse struct {
 
 func (x *SaveStateResponse) Reset() {
 	*x = SaveStateResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[59]
+	mi := &file_ketui_v1_services_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3377,7 +3465,7 @@ func (x *SaveStateResponse) String() string {
 func (*SaveStateResponse) ProtoMessage() {}
 
 func (x *SaveStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[59]
+	mi := &file_ketui_v1_services_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3390,7 +3478,7 @@ func (x *SaveStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveStateResponse.ProtoReflect.Descriptor instead.
 func (*SaveStateResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{59}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{61}
 }
 
 // One Pane of a Layout (a leaf of the Layout tree). See GLOSSARY: Layout, Pane View.
@@ -3411,7 +3499,7 @@ type LayoutPane struct {
 
 func (x *LayoutPane) Reset() {
 	*x = LayoutPane{}
-	mi := &file_ketui_v1_services_proto_msgTypes[60]
+	mi := &file_ketui_v1_services_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3423,7 +3511,7 @@ func (x *LayoutPane) String() string {
 func (*LayoutPane) ProtoMessage() {}
 
 func (x *LayoutPane) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[60]
+	mi := &file_ketui_v1_services_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3436,7 +3524,7 @@ func (x *LayoutPane) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LayoutPane.ProtoReflect.Descriptor instead.
 func (*LayoutPane) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{60}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *LayoutPane) GetRelation() string {
@@ -3512,7 +3600,7 @@ type LayoutSort struct {
 
 func (x *LayoutSort) Reset() {
 	*x = LayoutSort{}
-	mi := &file_ketui_v1_services_proto_msgTypes[61]
+	mi := &file_ketui_v1_services_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3524,7 +3612,7 @@ func (x *LayoutSort) String() string {
 func (*LayoutSort) ProtoMessage() {}
 
 func (x *LayoutSort) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[61]
+	mi := &file_ketui_v1_services_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3537,7 +3625,7 @@ func (x *LayoutSort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LayoutSort.ProtoReflect.Descriptor instead.
 func (*LayoutSort) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{61}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *LayoutSort) GetColumn() string {
@@ -3565,7 +3653,7 @@ type LayoutSplit struct {
 
 func (x *LayoutSplit) Reset() {
 	*x = LayoutSplit{}
-	mi := &file_ketui_v1_services_proto_msgTypes[62]
+	mi := &file_ketui_v1_services_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3577,7 +3665,7 @@ func (x *LayoutSplit) String() string {
 func (*LayoutSplit) ProtoMessage() {}
 
 func (x *LayoutSplit) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[62]
+	mi := &file_ketui_v1_services_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3590,7 +3678,7 @@ func (x *LayoutSplit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LayoutSplit.ProtoReflect.Descriptor instead.
 func (*LayoutSplit) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{62}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *LayoutSplit) GetDirection() SplitDirection {
@@ -3627,7 +3715,7 @@ type LayoutNode struct {
 
 func (x *LayoutNode) Reset() {
 	*x = LayoutNode{}
-	mi := &file_ketui_v1_services_proto_msgTypes[63]
+	mi := &file_ketui_v1_services_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3639,7 +3727,7 @@ func (x *LayoutNode) String() string {
 func (*LayoutNode) ProtoMessage() {}
 
 func (x *LayoutNode) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[63]
+	mi := &file_ketui_v1_services_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3652,7 +3740,7 @@ func (x *LayoutNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LayoutNode.ProtoReflect.Descriptor instead.
 func (*LayoutNode) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{63}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *LayoutNode) GetNode() isLayoutNode_Node {
@@ -3708,7 +3796,7 @@ type LayoutPreset struct {
 
 func (x *LayoutPreset) Reset() {
 	*x = LayoutPreset{}
-	mi := &file_ketui_v1_services_proto_msgTypes[64]
+	mi := &file_ketui_v1_services_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3720,7 +3808,7 @@ func (x *LayoutPreset) String() string {
 func (*LayoutPreset) ProtoMessage() {}
 
 func (x *LayoutPreset) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[64]
+	mi := &file_ketui_v1_services_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3733,7 +3821,7 @@ func (x *LayoutPreset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LayoutPreset.ProtoReflect.Descriptor instead.
 func (*LayoutPreset) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{64}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *LayoutPreset) GetName() string {
@@ -3775,7 +3863,7 @@ type Layout struct {
 
 func (x *Layout) Reset() {
 	*x = Layout{}
-	mi := &file_ketui_v1_services_proto_msgTypes[65]
+	mi := &file_ketui_v1_services_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3787,7 +3875,7 @@ func (x *Layout) String() string {
 func (*Layout) ProtoMessage() {}
 
 func (x *Layout) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[65]
+	mi := &file_ketui_v1_services_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3800,7 +3888,7 @@ func (x *Layout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Layout.ProtoReflect.Descriptor instead.
 func (*Layout) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{65}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Layout) GetKind() *KindRef {
@@ -3835,7 +3923,7 @@ type SaveLayoutPresetRequest struct {
 
 func (x *SaveLayoutPresetRequest) Reset() {
 	*x = SaveLayoutPresetRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[66]
+	mi := &file_ketui_v1_services_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3847,7 +3935,7 @@ func (x *SaveLayoutPresetRequest) String() string {
 func (*SaveLayoutPresetRequest) ProtoMessage() {}
 
 func (x *SaveLayoutPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[66]
+	mi := &file_ketui_v1_services_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3860,7 +3948,7 @@ func (x *SaveLayoutPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveLayoutPresetRequest.ProtoReflect.Descriptor instead.
 func (*SaveLayoutPresetRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{66}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SaveLayoutPresetRequest) GetKind() *KindRef {
@@ -3893,7 +3981,7 @@ type SaveLayoutPresetResponse struct {
 
 func (x *SaveLayoutPresetResponse) Reset() {
 	*x = SaveLayoutPresetResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[67]
+	mi := &file_ketui_v1_services_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3905,7 +3993,7 @@ func (x *SaveLayoutPresetResponse) String() string {
 func (*SaveLayoutPresetResponse) ProtoMessage() {}
 
 func (x *SaveLayoutPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[67]
+	mi := &file_ketui_v1_services_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3918,7 +4006,7 @@ func (x *SaveLayoutPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveLayoutPresetResponse.ProtoReflect.Descriptor instead.
 func (*SaveLayoutPresetResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{67}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SaveLayoutPresetResponse) GetLayout() *Layout {
@@ -3938,7 +4026,7 @@ type DeleteLayoutPresetRequest struct {
 
 func (x *DeleteLayoutPresetRequest) Reset() {
 	*x = DeleteLayoutPresetRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[68]
+	mi := &file_ketui_v1_services_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3950,7 +4038,7 @@ func (x *DeleteLayoutPresetRequest) String() string {
 func (*DeleteLayoutPresetRequest) ProtoMessage() {}
 
 func (x *DeleteLayoutPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[68]
+	mi := &file_ketui_v1_services_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3963,7 +4051,7 @@ func (x *DeleteLayoutPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteLayoutPresetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteLayoutPresetRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{68}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *DeleteLayoutPresetRequest) GetKind() *KindRef {
@@ -3989,7 +4077,7 @@ type DeleteLayoutPresetResponse struct {
 
 func (x *DeleteLayoutPresetResponse) Reset() {
 	*x = DeleteLayoutPresetResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[69]
+	mi := &file_ketui_v1_services_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4001,7 +4089,7 @@ func (x *DeleteLayoutPresetResponse) String() string {
 func (*DeleteLayoutPresetResponse) ProtoMessage() {}
 
 func (x *DeleteLayoutPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[69]
+	mi := &file_ketui_v1_services_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4014,7 +4102,7 @@ func (x *DeleteLayoutPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteLayoutPresetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteLayoutPresetResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{69}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *DeleteLayoutPresetResponse) GetLayout() *Layout {
@@ -4032,7 +4120,7 @@ type GetLayoutsRequest struct {
 
 func (x *GetLayoutsRequest) Reset() {
 	*x = GetLayoutsRequest{}
-	mi := &file_ketui_v1_services_proto_msgTypes[70]
+	mi := &file_ketui_v1_services_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4044,7 +4132,7 @@ func (x *GetLayoutsRequest) String() string {
 func (*GetLayoutsRequest) ProtoMessage() {}
 
 func (x *GetLayoutsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[70]
+	mi := &file_ketui_v1_services_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4057,7 +4145,7 @@ func (x *GetLayoutsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLayoutsRequest.ProtoReflect.Descriptor instead.
 func (*GetLayoutsRequest) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{70}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{72}
 }
 
 type GetLayoutsResponse struct {
@@ -4072,7 +4160,7 @@ type GetLayoutsResponse struct {
 
 func (x *GetLayoutsResponse) Reset() {
 	*x = GetLayoutsResponse{}
-	mi := &file_ketui_v1_services_proto_msgTypes[71]
+	mi := &file_ketui_v1_services_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4084,7 +4172,7 @@ func (x *GetLayoutsResponse) String() string {
 func (*GetLayoutsResponse) ProtoMessage() {}
 
 func (x *GetLayoutsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ketui_v1_services_proto_msgTypes[71]
+	mi := &file_ketui_v1_services_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4097,7 +4185,7 @@ func (x *GetLayoutsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLayoutsResponse.ProtoReflect.Descriptor instead.
 func (*GetLayoutsResponse) Descriptor() ([]byte, []int) {
-	return file_ketui_v1_services_proto_rawDescGZIP(), []int{71}
+	return file_ketui_v1_services_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *GetLayoutsResponse) GetLayouts() []*Layout {
@@ -4290,13 +4378,20 @@ var file_ketui_v1_services_proto_rawDesc = []byte{
 	0x65, 0x74, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12,
 	0x27, 0x0a, 0x03, 0x72, 0x65, 0x66, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x6b,
 	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x65, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65,
-	0x52, 0x65, 0x66, 0x52, 0x03, 0x72, 0x65, 0x66, 0x22, 0x73, 0x0a, 0x11, 0x47, 0x65, 0x74, 0x4f,
+	0x52, 0x65, 0x66, 0x52, 0x03, 0x72, 0x65, 0x66, 0x22, 0x58, 0x0a, 0x11, 0x47, 0x65, 0x74, 0x4f,
 	0x62, 0x6a, 0x65, 0x63, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a,
 	0x04, 0x79, 0x61, 0x6d, 0x6c, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x79, 0x61, 0x6d,
 	0x6c, 0x12, 0x29, 0x0a, 0x10, 0x72, 0x65, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x5f, 0x76, 0x65,
 	0x72, 0x73, 0x69, 0x6f, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0f, 0x72, 0x65, 0x73,
-	0x6f, 0x75, 0x72, 0x63, 0x65, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x12, 0x1f, 0x0a, 0x0b,
-	0x6a, 0x73, 0x6f, 0x6e, 0x5f, 0x73, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x6f, 0x75, 0x72, 0x63, 0x65, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x4a, 0x04, 0x08, 0x03,
+	0x10, 0x04, 0x22, 0x53, 0x0a, 0x10, 0x47, 0x65, 0x74, 0x53, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x52,
+	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x18, 0x0a, 0x07, 0x63, 0x6f, 0x6e, 0x74, 0x65, 0x78,
+	0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x63, 0x6f, 0x6e, 0x74, 0x65, 0x78, 0x74,
+	0x12, 0x25, 0x0a, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x11,
+	0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4b, 0x69, 0x6e, 0x64, 0x52, 0x65,
+	0x66, 0x52, 0x04, 0x6b, 0x69, 0x6e, 0x64, 0x22, 0x34, 0x0a, 0x11, 0x47, 0x65, 0x74, 0x53, 0x63,
+	0x68, 0x65, 0x6d, 0x61, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x1f, 0x0a, 0x0b,
+	0x6a, 0x73, 0x6f, 0x6e, 0x5f, 0x73, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x18, 0x01, 0x20, 0x01, 0x28,
 	0x09, 0x52, 0x0a, 0x6a, 0x73, 0x6f, 0x6e, 0x53, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x22, 0x3a, 0x0a,
 	0x0f, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x62, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
 	0x12, 0x27, 0x0a, 0x03, 0x72, 0x65, 0x66, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e,
@@ -4602,7 +4697,7 @@ var file_ketui_v1_services_proto_rawDesc = []byte{
 	0x31, 0x2e, 0x4c, 0x69, 0x73, 0x74, 0x4e, 0x61, 0x6d, 0x65, 0x73, 0x70, 0x61, 0x63, 0x65, 0x73,
 	0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x20, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
 	0x76, 0x31, 0x2e, 0x4c, 0x69, 0x73, 0x74, 0x4e, 0x61, 0x6d, 0x65, 0x73, 0x70, 0x61, 0x63, 0x65,
-	0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x32, 0xe7, 0x09, 0x0a, 0x0f, 0x52, 0x65,
+	0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x32, 0xad, 0x0a, 0x0a, 0x0f, 0x52, 0x65,
 	0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x12, 0x44, 0x0a,
 	0x09, 0x4c, 0x69, 0x73, 0x74, 0x4b, 0x69, 0x6e, 0x64, 0x73, 0x12, 0x1a, 0x2e, 0x6b, 0x65, 0x74,
 	0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x69, 0x73, 0x74, 0x4b, 0x69, 0x6e, 0x64, 0x73, 0x52,
@@ -4639,92 +4734,96 @@ var file_ketui_v1_services_proto_rawDesc = []byte{
 	0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x52, 0x65, 0x71, 0x75,
 	0x65, 0x73, 0x74, 0x1a, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47,
 	0x65, 0x74, 0x4f, 0x62, 0x6a, 0x65, 0x63, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
-	0x12, 0x41, 0x0a, 0x08, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x62, 0x65, 0x12, 0x19, 0x2e, 0x6b,
-	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x62, 0x65,
-	0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
-	0x76, 0x31, 0x2e, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x62, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f,
-	0x6e, 0x73, 0x65, 0x12, 0x38, 0x0a, 0x05, 0x41, 0x70, 0x70, 0x6c, 0x79, 0x12, 0x16, 0x2e, 0x6b,
-	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x70, 0x70, 0x6c, 0x79, 0x52, 0x65, 0x71,
-	0x75, 0x65, 0x73, 0x74, 0x1a, 0x17, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e,
-	0x41, 0x70, 0x70, 0x6c, 0x79, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x3b, 0x0a,
-	0x06, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x12, 0x17, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
-	0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
-	0x1a, 0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65,
-	0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x38, 0x0a, 0x05, 0x53, 0x63,
-	0x61, 0x6c, 0x65, 0x12, 0x16, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53,
-	0x63, 0x61, 0x6c, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x17, 0x2e, 0x6b, 0x65,
-	0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x63, 0x61, 0x6c, 0x65, 0x52, 0x65, 0x73, 0x70,
-	0x6f, 0x6e, 0x73, 0x65, 0x12, 0x3e, 0x0a, 0x07, 0x52, 0x65, 0x73, 0x74, 0x61, 0x72, 0x74, 0x12,
-	0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x65, 0x73, 0x74, 0x61,
-	0x72, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75,
-	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x65, 0x73, 0x74, 0x61, 0x72, 0x74, 0x52, 0x65, 0x73, 0x70,
-	0x6f, 0x6e, 0x73, 0x65, 0x12, 0x41, 0x0a, 0x08, 0x52, 0x6f, 0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b,
-	0x12, 0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c,
-	0x62, 0x61, 0x63, 0x6b, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1a, 0x2e, 0x6b, 0x65,
-	0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b, 0x52,
-	0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x53, 0x0a, 0x0e, 0x52, 0x6f, 0x6c, 0x6c, 0x6f,
-	0x75, 0x74, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x12, 0x1f, 0x2e, 0x6b, 0x65, 0x74, 0x75,
-	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c, 0x6f, 0x75, 0x74, 0x48, 0x69, 0x73, 0x74,
-	0x6f, 0x72, 0x79, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x20, 0x2e, 0x6b, 0x65, 0x74,
-	0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c, 0x6f, 0x75, 0x74, 0x48, 0x69, 0x73,
-	0x74, 0x6f, 0x72, 0x79, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x3b, 0x0a, 0x06,
-	0x53, 0x65, 0x61, 0x72, 0x63, 0x68, 0x12, 0x17, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
-	0x31, 0x2e, 0x53, 0x65, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a,
-	0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x65, 0x61, 0x72, 0x63,
-	0x68, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x44, 0x0a, 0x09, 0x43, 0x68, 0x65,
-	0x63, 0x6b, 0x45, 0x78, 0x65, 0x63, 0x12, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
-	0x31, 0x2e, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x45, 0x78, 0x65, 0x63, 0x52, 0x65, 0x71, 0x75, 0x65,
-	0x73, 0x74, 0x1a, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x43, 0x68,
-	0x65, 0x63, 0x6b, 0x45, 0x78, 0x65, 0x63, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12,
-	0x52, 0x0a, 0x0d, 0x57, 0x61, 0x74, 0x63, 0x68, 0x50, 0x72, 0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73,
-	0x12, 0x1e, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x57, 0x61, 0x74, 0x63,
-	0x68, 0x50, 0x72, 0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
-	0x1a, 0x1f, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x57, 0x61, 0x74, 0x63,
-	0x68, 0x50, 0x72, 0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73,
-	0x65, 0x30, 0x01, 0x32, 0x41, 0x0a, 0x0a, 0x4c, 0x6f, 0x67, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63,
-	0x65, 0x12, 0x33, 0x0a, 0x04, 0x4c, 0x6f, 0x67, 0x73, 0x12, 0x15, 0x2e, 0x6b, 0x65, 0x74, 0x75,
-	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x6f, 0x67, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
-	0x1a, 0x12, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x6f, 0x67, 0x43,
-	0x68, 0x75, 0x6e, 0x6b, 0x30, 0x01, 0x32, 0x59, 0x0a, 0x0e, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63,
-	0x73, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x12, 0x47, 0x0a, 0x0c, 0x57, 0x61, 0x74, 0x63,
-	0x68, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73, 0x12, 0x1d, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69,
-	0x2e, 0x76, 0x31, 0x2e, 0x57, 0x61, 0x74, 0x63, 0x68, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73,
-	0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x16, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
-	0x76, 0x31, 0x2e, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73, 0x42, 0x61, 0x74, 0x63, 0x68, 0x30,
-	0x01, 0x32, 0xe9, 0x03, 0x0a, 0x0c, 0x53, 0x74, 0x61, 0x74, 0x65, 0x53, 0x65, 0x72, 0x76, 0x69,
-	0x63, 0x65, 0x12, 0x41, 0x0a, 0x08, 0x47, 0x65, 0x74, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x19,
-	0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x53, 0x74, 0x61,
-	0x74, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75,
-	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x53, 0x74, 0x61, 0x74, 0x65, 0x52, 0x65, 0x73,
-	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x44, 0x0a, 0x09, 0x53, 0x61, 0x76, 0x65, 0x53, 0x74, 0x61,
-	0x74, 0x65, 0x12, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61,
-	0x76, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1b,
-	0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61, 0x76, 0x65, 0x53, 0x74,
-	0x61, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x47, 0x0a, 0x0a, 0x47,
-	0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x12, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75,
-	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x52,
-	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1c, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
-	0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x52, 0x65, 0x73, 0x70,
-	0x6f, 0x6e, 0x73, 0x65, 0x12, 0x4b, 0x0a, 0x0c, 0x57, 0x61, 0x74, 0x63, 0x68, 0x4c, 0x61, 0x79,
-	0x6f, 0x75, 0x74, 0x73, 0x12, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e,
-	0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
-	0x74, 0x1a, 0x1c, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74,
-	0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x30,
-	0x01, 0x12, 0x59, 0x0a, 0x10, 0x53, 0x61, 0x76, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50,
-	0x72, 0x65, 0x73, 0x65, 0x74, 0x12, 0x21, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31,
-	0x2e, 0x53, 0x61, 0x76, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65,
-	0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x22, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69,
-	0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61, 0x76, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72,
-	0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x5f, 0x0a, 0x12,
-	0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73,
-	0x65, 0x74, 0x12, 0x23, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65,
-	0x6c, 0x65, 0x74, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74,
-	0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x24, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
-	0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x50,
-	0x72, 0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x42, 0x1c, 0x5a,
-	0x1a, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x6b, 0x65, 0x74, 0x75, 0x69,
-	0x2f, 0x76, 0x31, 0x3b, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x76, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f,
-	0x74, 0x6f, 0x33,
+	0x12, 0x44, 0x0a, 0x09, 0x47, 0x65, 0x74, 0x53, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x12, 0x1a, 0x2e,
+	0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x53, 0x63, 0x68, 0x65,
+	0x6d, 0x61, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75,
+	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x53, 0x63, 0x68, 0x65, 0x6d, 0x61, 0x52, 0x65,
+	0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x41, 0x0a, 0x08, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69,
+	0x62, 0x65, 0x12, 0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65,
+	0x73, 0x63, 0x72, 0x69, 0x62, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1a, 0x2e,
+	0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x62,
+	0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x38, 0x0a, 0x05, 0x41, 0x70, 0x70,
+	0x6c, 0x79, 0x12, 0x16, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x70,
+	0x70, 0x6c, 0x79, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x17, 0x2e, 0x6b, 0x65, 0x74,
+	0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x41, 0x70, 0x70, 0x6c, 0x79, 0x52, 0x65, 0x73, 0x70, 0x6f,
+	0x6e, 0x73, 0x65, 0x12, 0x3b, 0x0a, 0x06, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x12, 0x17, 0x2e,
+	0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x52,
+	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
+	0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
+	0x12, 0x38, 0x0a, 0x05, 0x53, 0x63, 0x61, 0x6c, 0x65, 0x12, 0x16, 0x2e, 0x6b, 0x65, 0x74, 0x75,
+	0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x63, 0x61, 0x6c, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x1a, 0x17, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x63, 0x61,
+	0x6c, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x3e, 0x0a, 0x07, 0x52, 0x65,
+	0x73, 0x74, 0x61, 0x72, 0x74, 0x12, 0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31,
+	0x2e, 0x52, 0x65, 0x73, 0x74, 0x61, 0x72, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a,
+	0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x65, 0x73, 0x74, 0x61,
+	0x72, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x41, 0x0a, 0x08, 0x52, 0x6f,
+	0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b, 0x12, 0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
+	0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x1a, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c,
+	0x6c, 0x62, 0x61, 0x63, 0x6b, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x53, 0x0a,
+	0x0e, 0x52, 0x6f, 0x6c, 0x6c, 0x6f, 0x75, 0x74, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x12,
+	0x1f, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c, 0x6f,
+	0x75, 0x74, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
+	0x1a, 0x20, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x52, 0x6f, 0x6c, 0x6c,
+	0x6f, 0x75, 0x74, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
+	0x73, 0x65, 0x12, 0x3b, 0x0a, 0x06, 0x53, 0x65, 0x61, 0x72, 0x63, 0x68, 0x12, 0x17, 0x2e, 0x6b,
+	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x65, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65,
+	0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x18, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31,
+	0x2e, 0x53, 0x65, 0x61, 0x72, 0x63, 0x68, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12,
+	0x44, 0x0a, 0x09, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x45, 0x78, 0x65, 0x63, 0x12, 0x1a, 0x2e, 0x6b,
+	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x45, 0x78, 0x65,
+	0x63, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69,
+	0x2e, 0x76, 0x31, 0x2e, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x45, 0x78, 0x65, 0x63, 0x52, 0x65, 0x73,
+	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x52, 0x0a, 0x0d, 0x57, 0x61, 0x74, 0x63, 0x68, 0x50, 0x72,
+	0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73, 0x12, 0x1e, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
+	0x31, 0x2e, 0x57, 0x61, 0x74, 0x63, 0x68, 0x50, 0x72, 0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73, 0x52,
+	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1f, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
+	0x31, 0x2e, 0x57, 0x61, 0x74, 0x63, 0x68, 0x50, 0x72, 0x6f, 0x62, 0x6c, 0x65, 0x6d, 0x73, 0x52,
+	0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x30, 0x01, 0x32, 0x41, 0x0a, 0x0a, 0x4c, 0x6f, 0x67,
+	0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x12, 0x33, 0x0a, 0x04, 0x4c, 0x6f, 0x67, 0x73, 0x12,
+	0x15, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4c, 0x6f, 0x67, 0x73, 0x52,
+	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x12, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76,
+	0x31, 0x2e, 0x4c, 0x6f, 0x67, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x30, 0x01, 0x32, 0x59, 0x0a, 0x0e,
+	0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x12, 0x47,
+	0x0a, 0x0c, 0x57, 0x61, 0x74, 0x63, 0x68, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73, 0x12, 0x1d,
+	0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x57, 0x61, 0x74, 0x63, 0x68, 0x4d,
+	0x65, 0x74, 0x72, 0x69, 0x63, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x16, 0x2e,
+	0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x4d, 0x65, 0x74, 0x72, 0x69, 0x63, 0x73,
+	0x42, 0x61, 0x74, 0x63, 0x68, 0x30, 0x01, 0x32, 0xe9, 0x03, 0x0a, 0x0c, 0x53, 0x74, 0x61, 0x74,
+	0x65, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x12, 0x41, 0x0a, 0x08, 0x47, 0x65, 0x74, 0x53,
+	0x74, 0x61, 0x74, 0x65, 0x12, 0x19, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e,
+	0x47, 0x65, 0x74, 0x53, 0x74, 0x61, 0x74, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a,
+	0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x53, 0x74,
+	0x61, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x44, 0x0a, 0x09, 0x53,
+	0x61, 0x76, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x12, 0x1a, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69,
+	0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61, 0x76, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x52, 0x65, 0x71,
+	0x75, 0x65, 0x73, 0x74, 0x1a, 0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e,
+	0x53, 0x61, 0x76, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73,
+	0x65, 0x12, 0x47, 0x0a, 0x0a, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x12,
+	0x1b, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61,
+	0x79, 0x6f, 0x75, 0x74, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1c, 0x2e, 0x6b,
+	0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75,
+	0x74, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x4b, 0x0a, 0x0c, 0x57, 0x61,
+	0x74, 0x63, 0x68, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x12, 0x1b, 0x2e, 0x6b, 0x65, 0x74,
+	0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73,
+	0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1c, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e,
+	0x76, 0x31, 0x2e, 0x47, 0x65, 0x74, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74, 0x73, 0x52, 0x65, 0x73,
+	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x30, 0x01, 0x12, 0x59, 0x0a, 0x10, 0x53, 0x61, 0x76, 0x65, 0x4c,
+	0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x12, 0x21, 0x2e, 0x6b, 0x65,
+	0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61, 0x76, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75,
+	0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x22,
+	0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x53, 0x61, 0x76, 0x65, 0x4c, 0x61,
+	0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e,
+	0x73, 0x65, 0x12, 0x5f, 0x0a, 0x12, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x4c, 0x61, 0x79, 0x6f,
+	0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x12, 0x23, 0x2e, 0x6b, 0x65, 0x74, 0x75, 0x69,
+	0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x4c, 0x61, 0x79, 0x6f, 0x75, 0x74,
+	0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x24, 0x2e,
+	0x6b, 0x65, 0x74, 0x75, 0x69, 0x2e, 0x76, 0x31, 0x2e, 0x44, 0x65, 0x6c, 0x65, 0x74, 0x65, 0x4c,
+	0x61, 0x79, 0x6f, 0x75, 0x74, 0x50, 0x72, 0x65, 0x73, 0x65, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f,
+	0x6e, 0x73, 0x65, 0x42, 0x1c, 0x5a, 0x1a, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2f, 0x67, 0x65, 0x6e,
+	0x2f, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x2f, 0x76, 0x31, 0x3b, 0x6b, 0x65, 0x74, 0x75, 0x69, 0x76,
+	0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -4740,7 +4839,7 @@ func file_ketui_v1_services_proto_rawDescGZIP() []byte {
 }
 
 var file_ketui_v1_services_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_ketui_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 72)
+var file_ketui_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_ketui_v1_services_proto_goTypes = []any{
 	(ConnectionState)(0),               // 0: ketui.v1.ConnectionState
 	(SplitDirection)(0),                // 1: ketui.v1.SplitDirection
@@ -4776,179 +4875,184 @@ var file_ketui_v1_services_proto_goTypes = []any{
 	(*WatchGraphRequest)(nil),          // 31: ketui.v1.WatchGraphRequest
 	(*GetObjectRequest)(nil),           // 32: ketui.v1.GetObjectRequest
 	(*GetObjectResponse)(nil),          // 33: ketui.v1.GetObjectResponse
-	(*DescribeRequest)(nil),            // 34: ketui.v1.DescribeRequest
-	(*DescribeResponse)(nil),           // 35: ketui.v1.DescribeResponse
-	(*ApplyRequest)(nil),               // 36: ketui.v1.ApplyRequest
-	(*ApplyResponse)(nil),              // 37: ketui.v1.ApplyResponse
-	(*DeleteRequest)(nil),              // 38: ketui.v1.DeleteRequest
-	(*DeleteResponse)(nil),             // 39: ketui.v1.DeleteResponse
-	(*ScaleRequest)(nil),               // 40: ketui.v1.ScaleRequest
-	(*ScaleResponse)(nil),              // 41: ketui.v1.ScaleResponse
-	(*RestartRequest)(nil),             // 42: ketui.v1.RestartRequest
-	(*RestartResponse)(nil),            // 43: ketui.v1.RestartResponse
-	(*RollbackRequest)(nil),            // 44: ketui.v1.RollbackRequest
-	(*RollbackResponse)(nil),           // 45: ketui.v1.RollbackResponse
-	(*RolloutHistoryRequest)(nil),      // 46: ketui.v1.RolloutHistoryRequest
-	(*RolloutHistoryResponse)(nil),     // 47: ketui.v1.RolloutHistoryResponse
-	(*RolloutRevision)(nil),            // 48: ketui.v1.RolloutRevision
-	(*SearchRequest)(nil),              // 49: ketui.v1.SearchRequest
-	(*SearchResponse)(nil),             // 50: ketui.v1.SearchResponse
-	(*CheckExecRequest)(nil),           // 51: ketui.v1.CheckExecRequest
-	(*CheckExecResponse)(nil),          // 52: ketui.v1.CheckExecResponse
-	(*LogsRequest)(nil),                // 53: ketui.v1.LogsRequest
-	(*WatchProblemsRequest)(nil),       // 54: ketui.v1.WatchProblemsRequest
-	(*WatchProblemsResponse)(nil),      // 55: ketui.v1.WatchProblemsResponse
-	(*LogChunk)(nil),                   // 56: ketui.v1.LogChunk
-	(*LogLine)(nil),                    // 57: ketui.v1.LogLine
-	(*WatchMetricsRequest)(nil),        // 58: ketui.v1.WatchMetricsRequest
-	(*MetricsBatch)(nil),               // 59: ketui.v1.MetricsBatch
-	(*GetStateRequest)(nil),            // 60: ketui.v1.GetStateRequest
-	(*GetStateResponse)(nil),           // 61: ketui.v1.GetStateResponse
-	(*SaveStateRequest)(nil),           // 62: ketui.v1.SaveStateRequest
-	(*SaveStateResponse)(nil),          // 63: ketui.v1.SaveStateResponse
-	(*LayoutPane)(nil),                 // 64: ketui.v1.LayoutPane
-	(*LayoutSort)(nil),                 // 65: ketui.v1.LayoutSort
-	(*LayoutSplit)(nil),                // 66: ketui.v1.LayoutSplit
-	(*LayoutNode)(nil),                 // 67: ketui.v1.LayoutNode
-	(*LayoutPreset)(nil),               // 68: ketui.v1.LayoutPreset
-	(*Layout)(nil),                     // 69: ketui.v1.Layout
-	(*SaveLayoutPresetRequest)(nil),    // 70: ketui.v1.SaveLayoutPresetRequest
-	(*SaveLayoutPresetResponse)(nil),   // 71: ketui.v1.SaveLayoutPresetResponse
-	(*DeleteLayoutPresetRequest)(nil),  // 72: ketui.v1.DeleteLayoutPresetRequest
-	(*DeleteLayoutPresetResponse)(nil), // 73: ketui.v1.DeleteLayoutPresetResponse
-	(*GetLayoutsRequest)(nil),          // 74: ketui.v1.GetLayoutsRequest
-	(*GetLayoutsResponse)(nil),         // 75: ketui.v1.GetLayoutsResponse
-	(*timestamppb.Timestamp)(nil),      // 76: google.protobuf.Timestamp
-	(*Kind)(nil),                       // 77: ketui.v1.Kind
-	(*KindRef)(nil),                    // 78: ketui.v1.KindRef
-	(*RelationInfo)(nil),               // 79: ketui.v1.RelationInfo
-	(*ResourceRef)(nil),                // 80: ketui.v1.ResourceRef
-	(*Summary)(nil),                    // 81: ketui.v1.Summary
-	(*Problem)(nil),                    // 82: ketui.v1.Problem
-	(*MetricSample)(nil),               // 83: ketui.v1.MetricSample
-	(*Graph)(nil),                      // 84: ketui.v1.Graph
+	(*GetSchemaRequest)(nil),           // 34: ketui.v1.GetSchemaRequest
+	(*GetSchemaResponse)(nil),          // 35: ketui.v1.GetSchemaResponse
+	(*DescribeRequest)(nil),            // 36: ketui.v1.DescribeRequest
+	(*DescribeResponse)(nil),           // 37: ketui.v1.DescribeResponse
+	(*ApplyRequest)(nil),               // 38: ketui.v1.ApplyRequest
+	(*ApplyResponse)(nil),              // 39: ketui.v1.ApplyResponse
+	(*DeleteRequest)(nil),              // 40: ketui.v1.DeleteRequest
+	(*DeleteResponse)(nil),             // 41: ketui.v1.DeleteResponse
+	(*ScaleRequest)(nil),               // 42: ketui.v1.ScaleRequest
+	(*ScaleResponse)(nil),              // 43: ketui.v1.ScaleResponse
+	(*RestartRequest)(nil),             // 44: ketui.v1.RestartRequest
+	(*RestartResponse)(nil),            // 45: ketui.v1.RestartResponse
+	(*RollbackRequest)(nil),            // 46: ketui.v1.RollbackRequest
+	(*RollbackResponse)(nil),           // 47: ketui.v1.RollbackResponse
+	(*RolloutHistoryRequest)(nil),      // 48: ketui.v1.RolloutHistoryRequest
+	(*RolloutHistoryResponse)(nil),     // 49: ketui.v1.RolloutHistoryResponse
+	(*RolloutRevision)(nil),            // 50: ketui.v1.RolloutRevision
+	(*SearchRequest)(nil),              // 51: ketui.v1.SearchRequest
+	(*SearchResponse)(nil),             // 52: ketui.v1.SearchResponse
+	(*CheckExecRequest)(nil),           // 53: ketui.v1.CheckExecRequest
+	(*CheckExecResponse)(nil),          // 54: ketui.v1.CheckExecResponse
+	(*LogsRequest)(nil),                // 55: ketui.v1.LogsRequest
+	(*WatchProblemsRequest)(nil),       // 56: ketui.v1.WatchProblemsRequest
+	(*WatchProblemsResponse)(nil),      // 57: ketui.v1.WatchProblemsResponse
+	(*LogChunk)(nil),                   // 58: ketui.v1.LogChunk
+	(*LogLine)(nil),                    // 59: ketui.v1.LogLine
+	(*WatchMetricsRequest)(nil),        // 60: ketui.v1.WatchMetricsRequest
+	(*MetricsBatch)(nil),               // 61: ketui.v1.MetricsBatch
+	(*GetStateRequest)(nil),            // 62: ketui.v1.GetStateRequest
+	(*GetStateResponse)(nil),           // 63: ketui.v1.GetStateResponse
+	(*SaveStateRequest)(nil),           // 64: ketui.v1.SaveStateRequest
+	(*SaveStateResponse)(nil),          // 65: ketui.v1.SaveStateResponse
+	(*LayoutPane)(nil),                 // 66: ketui.v1.LayoutPane
+	(*LayoutSort)(nil),                 // 67: ketui.v1.LayoutSort
+	(*LayoutSplit)(nil),                // 68: ketui.v1.LayoutSplit
+	(*LayoutNode)(nil),                 // 69: ketui.v1.LayoutNode
+	(*LayoutPreset)(nil),               // 70: ketui.v1.LayoutPreset
+	(*Layout)(nil),                     // 71: ketui.v1.Layout
+	(*SaveLayoutPresetRequest)(nil),    // 72: ketui.v1.SaveLayoutPresetRequest
+	(*SaveLayoutPresetResponse)(nil),   // 73: ketui.v1.SaveLayoutPresetResponse
+	(*DeleteLayoutPresetRequest)(nil),  // 74: ketui.v1.DeleteLayoutPresetRequest
+	(*DeleteLayoutPresetResponse)(nil), // 75: ketui.v1.DeleteLayoutPresetResponse
+	(*GetLayoutsRequest)(nil),          // 76: ketui.v1.GetLayoutsRequest
+	(*GetLayoutsResponse)(nil),         // 77: ketui.v1.GetLayoutsResponse
+	(*timestamppb.Timestamp)(nil),      // 78: google.protobuf.Timestamp
+	(*Kind)(nil),                       // 79: ketui.v1.Kind
+	(*KindRef)(nil),                    // 80: ketui.v1.KindRef
+	(*RelationInfo)(nil),               // 81: ketui.v1.RelationInfo
+	(*ResourceRef)(nil),                // 82: ketui.v1.ResourceRef
+	(*Summary)(nil),                    // 83: ketui.v1.Summary
+	(*Problem)(nil),                    // 84: ketui.v1.Problem
+	(*MetricSample)(nil),               // 85: ketui.v1.MetricSample
+	(*Graph)(nil),                      // 86: ketui.v1.Graph
 }
 var file_ketui_v1_services_proto_depIdxs = []int32{
-	76, // 0: ketui.v1.NewLoginCodeResponse.expires:type_name -> google.protobuf.Timestamp
+	78, // 0: ketui.v1.NewLoginCodeResponse.expires:type_name -> google.protobuf.Timestamp
 	0,  // 1: ketui.v1.ContextInfo.state:type_name -> ketui.v1.ConnectionState
 	8,  // 2: ketui.v1.ListContextsResponse.contexts:type_name -> ketui.v1.ContextInfo
 	8,  // 3: ketui.v1.SetProtectionResponse.context:type_name -> ketui.v1.ContextInfo
-	77, // 4: ketui.v1.ListKindsResponse.kinds:type_name -> ketui.v1.Kind
-	77, // 5: ketui.v1.ListBuiltinKindsResponse.kinds:type_name -> ketui.v1.Kind
-	78, // 6: ketui.v1.GetKindRequest.kind:type_name -> ketui.v1.KindRef
-	77, // 7: ketui.v1.GetKindResponse.kind:type_name -> ketui.v1.Kind
-	78, // 8: ketui.v1.PrefetchRequest.kinds:type_name -> ketui.v1.KindRef
-	78, // 9: ketui.v1.ListRelationsRequest.kind:type_name -> ketui.v1.KindRef
-	79, // 10: ketui.v1.ListRelationsResponse.relations:type_name -> ketui.v1.RelationInfo
+	79, // 4: ketui.v1.ListKindsResponse.kinds:type_name -> ketui.v1.Kind
+	79, // 5: ketui.v1.ListBuiltinKindsResponse.kinds:type_name -> ketui.v1.Kind
+	80, // 6: ketui.v1.GetKindRequest.kind:type_name -> ketui.v1.KindRef
+	79, // 7: ketui.v1.GetKindResponse.kind:type_name -> ketui.v1.Kind
+	80, // 8: ketui.v1.PrefetchRequest.kinds:type_name -> ketui.v1.KindRef
+	80, // 9: ketui.v1.ListRelationsRequest.kind:type_name -> ketui.v1.KindRef
+	81, // 10: ketui.v1.ListRelationsResponse.relations:type_name -> ketui.v1.RelationInfo
 	27, // 11: ketui.v1.WatchRequest.kind:type_name -> ketui.v1.KindSelector
 	28, // 12: ketui.v1.WatchRequest.related:type_name -> ketui.v1.RelatedSelector
-	78, // 13: ketui.v1.KindSelector.kind:type_name -> ketui.v1.KindRef
-	80, // 14: ketui.v1.RelatedSelector.from:type_name -> ketui.v1.ResourceRef
+	80, // 13: ketui.v1.KindSelector.kind:type_name -> ketui.v1.KindRef
+	82, // 14: ketui.v1.RelatedSelector.from:type_name -> ketui.v1.ResourceRef
 	2,  // 15: ketui.v1.WatchEvent.type:type_name -> ketui.v1.WatchEvent.Type
-	81, // 16: ketui.v1.WatchEvent.summaries:type_name -> ketui.v1.Summary
+	83, // 16: ketui.v1.WatchEvent.summaries:type_name -> ketui.v1.Summary
 	30, // 17: ketui.v1.WatchEvent.status:type_name -> ketui.v1.StreamStatus
 	3,  // 18: ketui.v1.StreamStatus.code:type_name -> ketui.v1.StreamStatus.Code
-	80, // 19: ketui.v1.WatchGraphRequest.root:type_name -> ketui.v1.ResourceRef
-	80, // 20: ketui.v1.GetObjectRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 21: ketui.v1.DescribeRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 22: ketui.v1.ApplyRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 23: ketui.v1.DeleteRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 24: ketui.v1.ScaleRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 25: ketui.v1.RestartRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 26: ketui.v1.RollbackRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 27: ketui.v1.RolloutHistoryRequest.ref:type_name -> ketui.v1.ResourceRef
-	48, // 28: ketui.v1.RolloutHistoryResponse.revisions:type_name -> ketui.v1.RolloutRevision
-	76, // 29: ketui.v1.RolloutRevision.created:type_name -> google.protobuf.Timestamp
-	81, // 30: ketui.v1.SearchResponse.summaries:type_name -> ketui.v1.Summary
-	80, // 31: ketui.v1.CheckExecRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 32: ketui.v1.LogsRequest.ref:type_name -> ketui.v1.ResourceRef
-	80, // 33: ketui.v1.LogsRequest.refs:type_name -> ketui.v1.ResourceRef
-	82, // 34: ketui.v1.WatchProblemsResponse.problems:type_name -> ketui.v1.Problem
-	57, // 35: ketui.v1.LogChunk.lines:type_name -> ketui.v1.LogLine
-	83, // 36: ketui.v1.MetricsBatch.samples:type_name -> ketui.v1.MetricSample
-	65, // 37: ketui.v1.LayoutPane.sort:type_name -> ketui.v1.LayoutSort
-	1,  // 38: ketui.v1.LayoutSplit.direction:type_name -> ketui.v1.SplitDirection
-	67, // 39: ketui.v1.LayoutSplit.children:type_name -> ketui.v1.LayoutNode
-	66, // 40: ketui.v1.LayoutNode.split:type_name -> ketui.v1.LayoutSplit
-	64, // 41: ketui.v1.LayoutNode.pane:type_name -> ketui.v1.LayoutPane
-	67, // 42: ketui.v1.LayoutPreset.root:type_name -> ketui.v1.LayoutNode
-	78, // 43: ketui.v1.Layout.kind:type_name -> ketui.v1.KindRef
-	68, // 44: ketui.v1.Layout.presets:type_name -> ketui.v1.LayoutPreset
-	78, // 45: ketui.v1.SaveLayoutPresetRequest.kind:type_name -> ketui.v1.KindRef
-	68, // 46: ketui.v1.SaveLayoutPresetRequest.preset:type_name -> ketui.v1.LayoutPreset
-	69, // 47: ketui.v1.SaveLayoutPresetResponse.layout:type_name -> ketui.v1.Layout
-	78, // 48: ketui.v1.DeleteLayoutPresetRequest.kind:type_name -> ketui.v1.KindRef
-	69, // 49: ketui.v1.DeleteLayoutPresetResponse.layout:type_name -> ketui.v1.Layout
-	69, // 50: ketui.v1.GetLayoutsResponse.layouts:type_name -> ketui.v1.Layout
-	6,  // 51: ketui.v1.SystemService.Hello:input_type -> ketui.v1.HelloRequest
-	4,  // 52: ketui.v1.SystemService.NewLoginCode:input_type -> ketui.v1.NewLoginCodeRequest
-	9,  // 53: ketui.v1.ContextService.ListContexts:input_type -> ketui.v1.ListContextsRequest
-	11, // 54: ketui.v1.ContextService.WatchContexts:input_type -> ketui.v1.WatchContextsRequest
-	12, // 55: ketui.v1.ContextService.SetProtection:input_type -> ketui.v1.SetProtectionRequest
-	14, // 56: ketui.v1.ContextService.ListNamespaces:input_type -> ketui.v1.ListNamespacesRequest
-	16, // 57: ketui.v1.ResourceService.ListKinds:input_type -> ketui.v1.ListKindsRequest
-	18, // 58: ketui.v1.ResourceService.ListBuiltinKinds:input_type -> ketui.v1.ListBuiltinKindsRequest
-	20, // 59: ketui.v1.ResourceService.GetKind:input_type -> ketui.v1.GetKindRequest
-	22, // 60: ketui.v1.ResourceService.Prefetch:input_type -> ketui.v1.PrefetchRequest
-	24, // 61: ketui.v1.ResourceService.ListRelations:input_type -> ketui.v1.ListRelationsRequest
-	26, // 62: ketui.v1.ResourceService.Watch:input_type -> ketui.v1.WatchRequest
-	31, // 63: ketui.v1.ResourceService.WatchGraph:input_type -> ketui.v1.WatchGraphRequest
-	32, // 64: ketui.v1.ResourceService.GetObject:input_type -> ketui.v1.GetObjectRequest
-	34, // 65: ketui.v1.ResourceService.Describe:input_type -> ketui.v1.DescribeRequest
-	36, // 66: ketui.v1.ResourceService.Apply:input_type -> ketui.v1.ApplyRequest
-	38, // 67: ketui.v1.ResourceService.Delete:input_type -> ketui.v1.DeleteRequest
-	40, // 68: ketui.v1.ResourceService.Scale:input_type -> ketui.v1.ScaleRequest
-	42, // 69: ketui.v1.ResourceService.Restart:input_type -> ketui.v1.RestartRequest
-	44, // 70: ketui.v1.ResourceService.Rollback:input_type -> ketui.v1.RollbackRequest
-	46, // 71: ketui.v1.ResourceService.RolloutHistory:input_type -> ketui.v1.RolloutHistoryRequest
-	49, // 72: ketui.v1.ResourceService.Search:input_type -> ketui.v1.SearchRequest
-	51, // 73: ketui.v1.ResourceService.CheckExec:input_type -> ketui.v1.CheckExecRequest
-	54, // 74: ketui.v1.ResourceService.WatchProblems:input_type -> ketui.v1.WatchProblemsRequest
-	53, // 75: ketui.v1.LogService.Logs:input_type -> ketui.v1.LogsRequest
-	58, // 76: ketui.v1.MetricsService.WatchMetrics:input_type -> ketui.v1.WatchMetricsRequest
-	60, // 77: ketui.v1.StateService.GetState:input_type -> ketui.v1.GetStateRequest
-	62, // 78: ketui.v1.StateService.SaveState:input_type -> ketui.v1.SaveStateRequest
-	74, // 79: ketui.v1.StateService.GetLayouts:input_type -> ketui.v1.GetLayoutsRequest
-	74, // 80: ketui.v1.StateService.WatchLayouts:input_type -> ketui.v1.GetLayoutsRequest
-	70, // 81: ketui.v1.StateService.SaveLayoutPreset:input_type -> ketui.v1.SaveLayoutPresetRequest
-	72, // 82: ketui.v1.StateService.DeleteLayoutPreset:input_type -> ketui.v1.DeleteLayoutPresetRequest
-	7,  // 83: ketui.v1.SystemService.Hello:output_type -> ketui.v1.HelloResponse
-	5,  // 84: ketui.v1.SystemService.NewLoginCode:output_type -> ketui.v1.NewLoginCodeResponse
-	10, // 85: ketui.v1.ContextService.ListContexts:output_type -> ketui.v1.ListContextsResponse
-	10, // 86: ketui.v1.ContextService.WatchContexts:output_type -> ketui.v1.ListContextsResponse
-	13, // 87: ketui.v1.ContextService.SetProtection:output_type -> ketui.v1.SetProtectionResponse
-	15, // 88: ketui.v1.ContextService.ListNamespaces:output_type -> ketui.v1.ListNamespacesResponse
-	17, // 89: ketui.v1.ResourceService.ListKinds:output_type -> ketui.v1.ListKindsResponse
-	19, // 90: ketui.v1.ResourceService.ListBuiltinKinds:output_type -> ketui.v1.ListBuiltinKindsResponse
-	21, // 91: ketui.v1.ResourceService.GetKind:output_type -> ketui.v1.GetKindResponse
-	23, // 92: ketui.v1.ResourceService.Prefetch:output_type -> ketui.v1.PrefetchResponse
-	25, // 93: ketui.v1.ResourceService.ListRelations:output_type -> ketui.v1.ListRelationsResponse
-	29, // 94: ketui.v1.ResourceService.Watch:output_type -> ketui.v1.WatchEvent
-	84, // 95: ketui.v1.ResourceService.WatchGraph:output_type -> ketui.v1.Graph
-	33, // 96: ketui.v1.ResourceService.GetObject:output_type -> ketui.v1.GetObjectResponse
-	35, // 97: ketui.v1.ResourceService.Describe:output_type -> ketui.v1.DescribeResponse
-	37, // 98: ketui.v1.ResourceService.Apply:output_type -> ketui.v1.ApplyResponse
-	39, // 99: ketui.v1.ResourceService.Delete:output_type -> ketui.v1.DeleteResponse
-	41, // 100: ketui.v1.ResourceService.Scale:output_type -> ketui.v1.ScaleResponse
-	43, // 101: ketui.v1.ResourceService.Restart:output_type -> ketui.v1.RestartResponse
-	45, // 102: ketui.v1.ResourceService.Rollback:output_type -> ketui.v1.RollbackResponse
-	47, // 103: ketui.v1.ResourceService.RolloutHistory:output_type -> ketui.v1.RolloutHistoryResponse
-	50, // 104: ketui.v1.ResourceService.Search:output_type -> ketui.v1.SearchResponse
-	52, // 105: ketui.v1.ResourceService.CheckExec:output_type -> ketui.v1.CheckExecResponse
-	55, // 106: ketui.v1.ResourceService.WatchProblems:output_type -> ketui.v1.WatchProblemsResponse
-	56, // 107: ketui.v1.LogService.Logs:output_type -> ketui.v1.LogChunk
-	59, // 108: ketui.v1.MetricsService.WatchMetrics:output_type -> ketui.v1.MetricsBatch
-	61, // 109: ketui.v1.StateService.GetState:output_type -> ketui.v1.GetStateResponse
-	63, // 110: ketui.v1.StateService.SaveState:output_type -> ketui.v1.SaveStateResponse
-	75, // 111: ketui.v1.StateService.GetLayouts:output_type -> ketui.v1.GetLayoutsResponse
-	75, // 112: ketui.v1.StateService.WatchLayouts:output_type -> ketui.v1.GetLayoutsResponse
-	71, // 113: ketui.v1.StateService.SaveLayoutPreset:output_type -> ketui.v1.SaveLayoutPresetResponse
-	73, // 114: ketui.v1.StateService.DeleteLayoutPreset:output_type -> ketui.v1.DeleteLayoutPresetResponse
-	83, // [83:115] is the sub-list for method output_type
-	51, // [51:83] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	82, // 19: ketui.v1.WatchGraphRequest.root:type_name -> ketui.v1.ResourceRef
+	82, // 20: ketui.v1.GetObjectRequest.ref:type_name -> ketui.v1.ResourceRef
+	80, // 21: ketui.v1.GetSchemaRequest.kind:type_name -> ketui.v1.KindRef
+	82, // 22: ketui.v1.DescribeRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 23: ketui.v1.ApplyRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 24: ketui.v1.DeleteRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 25: ketui.v1.ScaleRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 26: ketui.v1.RestartRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 27: ketui.v1.RollbackRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 28: ketui.v1.RolloutHistoryRequest.ref:type_name -> ketui.v1.ResourceRef
+	50, // 29: ketui.v1.RolloutHistoryResponse.revisions:type_name -> ketui.v1.RolloutRevision
+	78, // 30: ketui.v1.RolloutRevision.created:type_name -> google.protobuf.Timestamp
+	83, // 31: ketui.v1.SearchResponse.summaries:type_name -> ketui.v1.Summary
+	82, // 32: ketui.v1.CheckExecRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 33: ketui.v1.LogsRequest.ref:type_name -> ketui.v1.ResourceRef
+	82, // 34: ketui.v1.LogsRequest.refs:type_name -> ketui.v1.ResourceRef
+	84, // 35: ketui.v1.WatchProblemsResponse.problems:type_name -> ketui.v1.Problem
+	59, // 36: ketui.v1.LogChunk.lines:type_name -> ketui.v1.LogLine
+	85, // 37: ketui.v1.MetricsBatch.samples:type_name -> ketui.v1.MetricSample
+	67, // 38: ketui.v1.LayoutPane.sort:type_name -> ketui.v1.LayoutSort
+	1,  // 39: ketui.v1.LayoutSplit.direction:type_name -> ketui.v1.SplitDirection
+	69, // 40: ketui.v1.LayoutSplit.children:type_name -> ketui.v1.LayoutNode
+	68, // 41: ketui.v1.LayoutNode.split:type_name -> ketui.v1.LayoutSplit
+	66, // 42: ketui.v1.LayoutNode.pane:type_name -> ketui.v1.LayoutPane
+	69, // 43: ketui.v1.LayoutPreset.root:type_name -> ketui.v1.LayoutNode
+	80, // 44: ketui.v1.Layout.kind:type_name -> ketui.v1.KindRef
+	70, // 45: ketui.v1.Layout.presets:type_name -> ketui.v1.LayoutPreset
+	80, // 46: ketui.v1.SaveLayoutPresetRequest.kind:type_name -> ketui.v1.KindRef
+	70, // 47: ketui.v1.SaveLayoutPresetRequest.preset:type_name -> ketui.v1.LayoutPreset
+	71, // 48: ketui.v1.SaveLayoutPresetResponse.layout:type_name -> ketui.v1.Layout
+	80, // 49: ketui.v1.DeleteLayoutPresetRequest.kind:type_name -> ketui.v1.KindRef
+	71, // 50: ketui.v1.DeleteLayoutPresetResponse.layout:type_name -> ketui.v1.Layout
+	71, // 51: ketui.v1.GetLayoutsResponse.layouts:type_name -> ketui.v1.Layout
+	6,  // 52: ketui.v1.SystemService.Hello:input_type -> ketui.v1.HelloRequest
+	4,  // 53: ketui.v1.SystemService.NewLoginCode:input_type -> ketui.v1.NewLoginCodeRequest
+	9,  // 54: ketui.v1.ContextService.ListContexts:input_type -> ketui.v1.ListContextsRequest
+	11, // 55: ketui.v1.ContextService.WatchContexts:input_type -> ketui.v1.WatchContextsRequest
+	12, // 56: ketui.v1.ContextService.SetProtection:input_type -> ketui.v1.SetProtectionRequest
+	14, // 57: ketui.v1.ContextService.ListNamespaces:input_type -> ketui.v1.ListNamespacesRequest
+	16, // 58: ketui.v1.ResourceService.ListKinds:input_type -> ketui.v1.ListKindsRequest
+	18, // 59: ketui.v1.ResourceService.ListBuiltinKinds:input_type -> ketui.v1.ListBuiltinKindsRequest
+	20, // 60: ketui.v1.ResourceService.GetKind:input_type -> ketui.v1.GetKindRequest
+	22, // 61: ketui.v1.ResourceService.Prefetch:input_type -> ketui.v1.PrefetchRequest
+	24, // 62: ketui.v1.ResourceService.ListRelations:input_type -> ketui.v1.ListRelationsRequest
+	26, // 63: ketui.v1.ResourceService.Watch:input_type -> ketui.v1.WatchRequest
+	31, // 64: ketui.v1.ResourceService.WatchGraph:input_type -> ketui.v1.WatchGraphRequest
+	32, // 65: ketui.v1.ResourceService.GetObject:input_type -> ketui.v1.GetObjectRequest
+	34, // 66: ketui.v1.ResourceService.GetSchema:input_type -> ketui.v1.GetSchemaRequest
+	36, // 67: ketui.v1.ResourceService.Describe:input_type -> ketui.v1.DescribeRequest
+	38, // 68: ketui.v1.ResourceService.Apply:input_type -> ketui.v1.ApplyRequest
+	40, // 69: ketui.v1.ResourceService.Delete:input_type -> ketui.v1.DeleteRequest
+	42, // 70: ketui.v1.ResourceService.Scale:input_type -> ketui.v1.ScaleRequest
+	44, // 71: ketui.v1.ResourceService.Restart:input_type -> ketui.v1.RestartRequest
+	46, // 72: ketui.v1.ResourceService.Rollback:input_type -> ketui.v1.RollbackRequest
+	48, // 73: ketui.v1.ResourceService.RolloutHistory:input_type -> ketui.v1.RolloutHistoryRequest
+	51, // 74: ketui.v1.ResourceService.Search:input_type -> ketui.v1.SearchRequest
+	53, // 75: ketui.v1.ResourceService.CheckExec:input_type -> ketui.v1.CheckExecRequest
+	56, // 76: ketui.v1.ResourceService.WatchProblems:input_type -> ketui.v1.WatchProblemsRequest
+	55, // 77: ketui.v1.LogService.Logs:input_type -> ketui.v1.LogsRequest
+	60, // 78: ketui.v1.MetricsService.WatchMetrics:input_type -> ketui.v1.WatchMetricsRequest
+	62, // 79: ketui.v1.StateService.GetState:input_type -> ketui.v1.GetStateRequest
+	64, // 80: ketui.v1.StateService.SaveState:input_type -> ketui.v1.SaveStateRequest
+	76, // 81: ketui.v1.StateService.GetLayouts:input_type -> ketui.v1.GetLayoutsRequest
+	76, // 82: ketui.v1.StateService.WatchLayouts:input_type -> ketui.v1.GetLayoutsRequest
+	72, // 83: ketui.v1.StateService.SaveLayoutPreset:input_type -> ketui.v1.SaveLayoutPresetRequest
+	74, // 84: ketui.v1.StateService.DeleteLayoutPreset:input_type -> ketui.v1.DeleteLayoutPresetRequest
+	7,  // 85: ketui.v1.SystemService.Hello:output_type -> ketui.v1.HelloResponse
+	5,  // 86: ketui.v1.SystemService.NewLoginCode:output_type -> ketui.v1.NewLoginCodeResponse
+	10, // 87: ketui.v1.ContextService.ListContexts:output_type -> ketui.v1.ListContextsResponse
+	10, // 88: ketui.v1.ContextService.WatchContexts:output_type -> ketui.v1.ListContextsResponse
+	13, // 89: ketui.v1.ContextService.SetProtection:output_type -> ketui.v1.SetProtectionResponse
+	15, // 90: ketui.v1.ContextService.ListNamespaces:output_type -> ketui.v1.ListNamespacesResponse
+	17, // 91: ketui.v1.ResourceService.ListKinds:output_type -> ketui.v1.ListKindsResponse
+	19, // 92: ketui.v1.ResourceService.ListBuiltinKinds:output_type -> ketui.v1.ListBuiltinKindsResponse
+	21, // 93: ketui.v1.ResourceService.GetKind:output_type -> ketui.v1.GetKindResponse
+	23, // 94: ketui.v1.ResourceService.Prefetch:output_type -> ketui.v1.PrefetchResponse
+	25, // 95: ketui.v1.ResourceService.ListRelations:output_type -> ketui.v1.ListRelationsResponse
+	29, // 96: ketui.v1.ResourceService.Watch:output_type -> ketui.v1.WatchEvent
+	86, // 97: ketui.v1.ResourceService.WatchGraph:output_type -> ketui.v1.Graph
+	33, // 98: ketui.v1.ResourceService.GetObject:output_type -> ketui.v1.GetObjectResponse
+	35, // 99: ketui.v1.ResourceService.GetSchema:output_type -> ketui.v1.GetSchemaResponse
+	37, // 100: ketui.v1.ResourceService.Describe:output_type -> ketui.v1.DescribeResponse
+	39, // 101: ketui.v1.ResourceService.Apply:output_type -> ketui.v1.ApplyResponse
+	41, // 102: ketui.v1.ResourceService.Delete:output_type -> ketui.v1.DeleteResponse
+	43, // 103: ketui.v1.ResourceService.Scale:output_type -> ketui.v1.ScaleResponse
+	45, // 104: ketui.v1.ResourceService.Restart:output_type -> ketui.v1.RestartResponse
+	47, // 105: ketui.v1.ResourceService.Rollback:output_type -> ketui.v1.RollbackResponse
+	49, // 106: ketui.v1.ResourceService.RolloutHistory:output_type -> ketui.v1.RolloutHistoryResponse
+	52, // 107: ketui.v1.ResourceService.Search:output_type -> ketui.v1.SearchResponse
+	54, // 108: ketui.v1.ResourceService.CheckExec:output_type -> ketui.v1.CheckExecResponse
+	57, // 109: ketui.v1.ResourceService.WatchProblems:output_type -> ketui.v1.WatchProblemsResponse
+	58, // 110: ketui.v1.LogService.Logs:output_type -> ketui.v1.LogChunk
+	61, // 111: ketui.v1.MetricsService.WatchMetrics:output_type -> ketui.v1.MetricsBatch
+	63, // 112: ketui.v1.StateService.GetState:output_type -> ketui.v1.GetStateResponse
+	65, // 113: ketui.v1.StateService.SaveState:output_type -> ketui.v1.SaveStateResponse
+	77, // 114: ketui.v1.StateService.GetLayouts:output_type -> ketui.v1.GetLayoutsResponse
+	77, // 115: ketui.v1.StateService.WatchLayouts:output_type -> ketui.v1.GetLayoutsResponse
+	73, // 116: ketui.v1.StateService.SaveLayoutPreset:output_type -> ketui.v1.SaveLayoutPresetResponse
+	75, // 117: ketui.v1.StateService.DeleteLayoutPreset:output_type -> ketui.v1.DeleteLayoutPresetResponse
+	85, // [85:118] is the sub-list for method output_type
+	52, // [52:85] is the sub-list for method input_type
+	52, // [52:52] is the sub-list for extension type_name
+	52, // [52:52] is the sub-list for extension extendee
+	0,  // [0:52] is the sub-list for field type_name
 }
 
 func init() { file_ketui_v1_services_proto_init() }
@@ -4961,7 +5065,7 @@ func file_ketui_v1_services_proto_init() {
 		(*WatchRequest_Kind)(nil),
 		(*WatchRequest_Related)(nil),
 	}
-	file_ketui_v1_services_proto_msgTypes[63].OneofWrappers = []any{
+	file_ketui_v1_services_proto_msgTypes[65].OneofWrappers = []any{
 		(*LayoutNode_Split)(nil),
 		(*LayoutNode_Pane)(nil),
 	}
@@ -4971,7 +5075,7 @@ func file_ketui_v1_services_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_ketui_v1_services_proto_rawDesc,
 			NumEnums:      4,
-			NumMessages:   72,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   6,
 		},

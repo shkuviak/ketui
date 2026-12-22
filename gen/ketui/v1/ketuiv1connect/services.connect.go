@@ -82,6 +82,9 @@ const (
 	// ResourceServiceGetObjectProcedure is the fully-qualified name of the ResourceService's GetObject
 	// RPC.
 	ResourceServiceGetObjectProcedure = "/ketui.v1.ResourceService/GetObject"
+	// ResourceServiceGetSchemaProcedure is the fully-qualified name of the ResourceService's GetSchema
+	// RPC.
+	ResourceServiceGetSchemaProcedure = "/ketui.v1.ResourceService/GetSchema"
 	// ResourceServiceDescribeProcedure is the fully-qualified name of the ResourceService's Describe
 	// RPC.
 	ResourceServiceDescribeProcedure = "/ketui.v1.ResourceService/Describe"
@@ -148,6 +151,7 @@ var (
 	resourceServiceWatchMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Watch")
 	resourceServiceWatchGraphMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
 	resourceServiceGetObjectMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("GetObject")
+	resourceServiceGetSchemaMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("GetSchema")
 	resourceServiceDescribeMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Describe")
 	resourceServiceApplyMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Apply")
 	resourceServiceDeleteMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Delete")
@@ -441,6 +445,9 @@ type ResourceServiceClient interface {
 	WatchGraph(context.Context, *connect.Request[v1.WatchGraphRequest]) (*connect.ServerStreamForClient[v1.Graph], error)
 	// Full object, fetched on demand.
 	GetObject(context.Context, *connect.Request[v1.GetObjectRequest]) (*connect.Response[v1.GetObjectResponse], error)
+	// The schema of a kind, for field docs and editor validation. Slow the first time: the cluster
+	// sends the schemas of the whole API group.
+	GetSchema(context.Context, *connect.Request[v1.GetSchemaRequest]) (*connect.Response[v1.GetSchemaResponse], error)
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
 	// Mutations. In a Protected Context, `confirm_name` must equal the ref's name.
 	Apply(context.Context, *connect.Request[v1.ApplyRequest]) (*connect.Response[v1.ApplyResponse], error)
@@ -522,6 +529,12 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(resourceServiceGetObjectMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		getSchema: connect.NewClient[v1.GetSchemaRequest, v1.GetSchemaResponse](
+			httpClient,
+			baseURL+ResourceServiceGetSchemaProcedure,
+			connect.WithSchema(resourceServiceGetSchemaMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		describe: connect.NewClient[v1.DescribeRequest, v1.DescribeResponse](
 			httpClient,
 			baseURL+ResourceServiceDescribeProcedure,
@@ -595,6 +608,7 @@ type resourceServiceClient struct {
 	watch            *connect.Client[v1.WatchRequest, v1.WatchEvent]
 	watchGraph       *connect.Client[v1.WatchGraphRequest, v1.Graph]
 	getObject        *connect.Client[v1.GetObjectRequest, v1.GetObjectResponse]
+	getSchema        *connect.Client[v1.GetSchemaRequest, v1.GetSchemaResponse]
 	describe         *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
 	apply            *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
 	delete           *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
@@ -645,6 +659,11 @@ func (c *resourceServiceClient) WatchGraph(ctx context.Context, req *connect.Req
 // GetObject calls ketui.v1.ResourceService.GetObject.
 func (c *resourceServiceClient) GetObject(ctx context.Context, req *connect.Request[v1.GetObjectRequest]) (*connect.Response[v1.GetObjectResponse], error) {
 	return c.getObject.CallUnary(ctx, req)
+}
+
+// GetSchema calls ketui.v1.ResourceService.GetSchema.
+func (c *resourceServiceClient) GetSchema(ctx context.Context, req *connect.Request[v1.GetSchemaRequest]) (*connect.Response[v1.GetSchemaResponse], error) {
+	return c.getSchema.CallUnary(ctx, req)
 }
 
 // Describe calls ketui.v1.ResourceService.Describe.
@@ -717,6 +736,9 @@ type ResourceServiceHandler interface {
 	WatchGraph(context.Context, *connect.Request[v1.WatchGraphRequest], *connect.ServerStream[v1.Graph]) error
 	// Full object, fetched on demand.
 	GetObject(context.Context, *connect.Request[v1.GetObjectRequest]) (*connect.Response[v1.GetObjectResponse], error)
+	// The schema of a kind, for field docs and editor validation. Slow the first time: the cluster
+	// sends the schemas of the whole API group.
+	GetSchema(context.Context, *connect.Request[v1.GetSchemaRequest]) (*connect.Response[v1.GetSchemaResponse], error)
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
 	// Mutations. In a Protected Context, `confirm_name` must equal the ref's name.
 	Apply(context.Context, *connect.Request[v1.ApplyRequest]) (*connect.Response[v1.ApplyResponse], error)
@@ -792,6 +814,12 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		ResourceServiceGetObjectProcedure,
 		svc.GetObject,
 		connect.WithSchema(resourceServiceGetObjectMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceGetSchemaHandler := connect.NewUnaryHandler(
+		ResourceServiceGetSchemaProcedure,
+		svc.GetSchema,
+		connect.WithSchema(resourceServiceGetSchemaMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	resourceServiceDescribeHandler := connect.NewUnaryHandler(
@@ -872,6 +900,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceWatchGraphHandler.ServeHTTP(w, r)
 		case ResourceServiceGetObjectProcedure:
 			resourceServiceGetObjectHandler.ServeHTTP(w, r)
+		case ResourceServiceGetSchemaProcedure:
+			resourceServiceGetSchemaHandler.ServeHTTP(w, r)
 		case ResourceServiceDescribeProcedure:
 			resourceServiceDescribeHandler.ServeHTTP(w, r)
 		case ResourceServiceApplyProcedure:
@@ -931,6 +961,10 @@ func (UnimplementedResourceServiceHandler) WatchGraph(context.Context, *connect.
 
 func (UnimplementedResourceServiceHandler) GetObject(context.Context, *connect.Request[v1.GetObjectRequest]) (*connect.Response[v1.GetObjectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.GetObject is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) GetSchema(context.Context, *connect.Request[v1.GetSchemaRequest]) (*connect.Response[v1.GetSchemaResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.GetSchema is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error) {

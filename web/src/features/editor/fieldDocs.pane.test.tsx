@@ -45,7 +45,7 @@ describe('Field docs (US-7.12)', () => {
     act(() => screen.getByTestId('docs-toggle').click())
     const panel = await screen.findByTestId('field-docs')
     expect(tab().dock.panes.find((p) => p.type === 'yaml')?.opts.docs).toBe(true)
-    expect(within(panel).getByTestId('field-docs-title').textContent).toContain('Deployment')
+    expect((await within(panel).findByTestId('field-docs-title')).textContent).toContain('Deployment')
     expect(within(panel).getByTestId('field-docs-description').textContent).toMatch(/^Deployment enables declarative updates/)
 
     act(() => within(within(panel).getByTestId('field-docs-fields')).getByText('spec').click())

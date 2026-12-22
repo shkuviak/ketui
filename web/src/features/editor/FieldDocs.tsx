@@ -81,7 +81,9 @@ export function FieldDocs({ schema, kind, cursorPath, onClose }: { schema: strin
           </Button>
         </Tip>
       </div>
-      {!doc ? (
+      {schema === undefined ? (
+        <div className="p-3 text-sm text-fg-muted">Loading the schema…</div>
+      ) : !doc ? (
         <div className="p-3 text-sm text-fg-muted">No schema for this kind: the cluster publishes no OpenAPI v3 schema for it.</div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto px-3 py-2 text-sm">

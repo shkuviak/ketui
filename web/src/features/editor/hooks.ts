@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { api } from '@/api/client'
+import { kindKey, toKindRef, type KindId } from '@/lib/k8s'
 import { resolvedDark, useUi } from '@/store/ui'
 
 function subscribeScheme(fn: () => void) {
@@ -38,3 +40,14 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { ...state, reload }
 }
 
+/**
+ * The JSON schema of a kind, asked for once `wanted`: it can take seconds, so nothing else waits for
+ * it. undefined = not here yet, '' = the cluster has none.
+ */
+export function useKindSchema(context: string, kind: KindId, wanted: boolean): string | undefined {
+  const { data, error } = useAsync(
+    async () => (wanted ? (await api().resources.getSchema({ context, kind: toKindRef(kind) })).jsonSchema : undefined),
+    [context, kindKey(kind), wanted],
+  )
+  return error ? '' : data
+}
