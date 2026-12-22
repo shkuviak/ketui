@@ -79,7 +79,8 @@ function AccentPicker({ context, value }: { context: string; value: Accent | und
   return (
     <div role="radiogroup" aria-label={`Accent of ${context}`} className="flex items-center gap-1">
       {[undefined, ...ACCENTS].map((a) => (
-        <label key={a ?? 'default'} data-accent={a ?? 'default'} title={a ?? 'default'} className="flex">
+        // `relative` keeps the hidden input in its row: otherwise focusing it scrolls the whole dialog.
+        <label key={a ?? 'default'} data-accent={a ?? 'default'} title={a ?? 'default'} className="relative flex">
           <input type="radio" name={name} aria-label={a ?? 'default'} className="peer sr-only" checked={a === value} onChange={() => void updateContext(context, { accent: a ?? '' })} />
           <span
             className={cn(
