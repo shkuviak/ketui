@@ -325,10 +325,6 @@ func TestStorageAndMiscSummaries(t *testing.T) {
 	checkHealth(t, sumOf(t, pv("pv-1", "v1")), hOK, "Bound")
 	ns := &corev1.Namespace{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Namespace"}, ObjectMeta: om("", "ns", "n"), Status: corev1.NamespaceStatus{Phase: corev1.NamespaceActive}}
 	checkHealth(t, sumOf(t, ns), hOK, "Active")
-	cm := sumOf(t, configMap(om("ns", "cm", "cm1")))
-	if cm.Fields["data"] != "2" || cm.Health != hUnknown {
-		t.Errorf("bad configmap summary %v", cm)
-	}
 }
 
 func TestSecretSummaryHasNoData(t *testing.T) {

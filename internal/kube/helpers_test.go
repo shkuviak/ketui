@@ -185,7 +185,7 @@ func widgetCRD() *unstructured.Unstructured {
 	}}
 }
 
-// newFakeCluster builds fake clients. Secrets go to the metadata client only, everything else to
+// newFakeCluster builds fake clients. The metadataOnly kinds go to the metadata client only, everything else to
 // the dynamic client and (as metadata, for metadata-only `owned` candidates) the metadata client.
 func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 	t.Helper()
@@ -193,12 +193,10 @@ func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 	dynObjs = append(dynObjs, widgetCRD())
 	for _, o := range objs {
 		u := mustUnstructured(t, o)
-		if u.GetKind() == "Secret" {
-			metaObjs = append(metaObjs, secretMeta(u))
-			continue
-		}
-		dynObjs = append(dynObjs, u)
 		metaObjs = append(metaObjs, objectMeta(u))
+		if !metadataOnly[gvrOfKind(t, u.GroupVersionKind())] {
+			dynObjs = append(dynObjs, u)
+		}
 	}
 	ms := metadatafake.NewTestScheme()
 	if err := metav1.AddMetaToScheme(ms); err != nil {
@@ -317,8 +315,8 @@ func (e *testEnv) create(t *testing.T, obj runtime.Object) *unstructured.Unstruc
 	t.Helper()
 	u := mustUnstructured(t, obj)
 	gvr := gvrOfKind(t, u.GroupVersionKind())
-	if u.GetKind() == "Secret" {
-		if _, err := e.fc.meta.Resource(gvr).Namespace(u.GetNamespace()).(metadatafake.MetadataClient).CreateFake(secretMeta(u), metav1.CreateOptions{}); err != nil {
+	if metadataOnly[gvr] {
+		if _, err := e.fc.meta.Resource(gvr).Namespace(u.GetNamespace()).(metadatafake.MetadataClient).CreateFake(objectMeta(u), metav1.CreateOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		return u

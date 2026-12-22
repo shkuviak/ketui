@@ -76,7 +76,7 @@ const DEFS: KindDef[] = [
   },
   {
     group: "", version: "v1", kind: "ConfigMap", resource: "configmaps", namespaced: true, shortNames: ["cm"], core: true,
-    columns: [["data", "Data", N, 0], AGE],
+    columns: [AGE],
   },
   {
     group: "", version: "v1", kind: "Secret", resource: "secrets", namespaced: true, shortNames: [], core: true,

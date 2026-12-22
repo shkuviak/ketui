@@ -18,22 +18,17 @@ import (
 )
 
 // ctxClients are the clients of one Context: the public set plus the metadata client used by
-// the Secrets informer.
+// metadata-only informers.
 type ctxClients struct {
 	pub  *Clients
 	meta metadata.Interface
 }
 
-// metadataOnly says whether a resource is only ever listed as metadata: Secrets, never their data.
-func (cl *ctxClients) metadataOnly(gvr schema.GroupVersionResource) bool {
-	return gvr == gvrSecrets && cl.meta != nil
-}
-
 // listPage reads the first objects of a resource (ns "" = all namespaces), in the form its informer
-// holds: metadata if metadataOnly, else unstructured.
+// holds: metadata for the metadataOnly kinds, else unstructured.
 func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, sel labels.Selector, limit int64) ([]any, error) {
 	opts := metav1.ListOptions{Limit: limit, LabelSelector: sel.String()}
-	if cl.metadataOnly(gvr) {
+	if metadataOnly[gvr] {
 		list, err := cl.meta.Resource(gvr).Namespace(ns).List(ctx, opts)
 		if err != nil {
 			return nil, err

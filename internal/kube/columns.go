@@ -62,8 +62,8 @@ var typedColumns = map[schema.GroupKind][]*ketuiv1.Column{
 		col("internal_ip", "Internal-IP", tStr, 2), ageCol(),
 	},
 	{Group: "", Kind: "Namespace"}: {col("status", "Status", tStr, 0), ageCol()},
-	{Group: "", Kind: "ConfigMap"}: {col("data", "Data", tNum, 0), ageCol()},
-	{Group: "", Kind: "Secret"}:    {ageCol()}, // metadata-only informer: no type, no data
+	{Group: "", Kind: "ConfigMap"}: {ageCol()}, // metadata only: no data
+	{Group: "", Kind: "Secret"}:    {ageCol()}, // metadata only: no type, no data
 	{Group: "", Kind: "PersistentVolumeClaim"}: {
 		col("status", "Status", tStr, 0), col("volume", "Volume", tStr, 1), col("capacity", "Capacity", tQty, 0),
 		col("access_modes", "Access Modes", tStr, 1), col("storage_class", "StorageClass", tStr, 2), ageCol(),

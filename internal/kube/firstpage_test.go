@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
@@ -186,21 +187,26 @@ func TestFirstPageKeepsLabelSelector(t *testing.T) {
 	}
 }
 
-// A page of Secrets must go through the metadata client: their data is never read.
-func TestFirstPageOfSecretsIsMetadataOnly(t *testing.T) {
-	e, _ := newSlowEnv(t)
-	cs, err := e.m.ctxState(testCtx)
-	if err != nil {
-		t.Fatal(err)
+// Neither the informers nor a first page read the content of Secrets and ConfigMaps.
+func TestSecretsAndConfigMapsAreListedAsMetadata(t *testing.T) {
+	e := newTestEnv(t, realClock{}, Options{}, configMap(om("a", "cm", "cm1")), secret(om("a", "sec", "s1")))
+	cs := e.warm(t)
+	for gvr, want := range map[schema.GroupVersionResource]string{gvrConfigMaps: "cm1", gvrSecrets: "s1"} {
+		page, err := cs.listFirst(context.Background(), builtinByGVR(gvr), "a", labels.Everything())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := uids(page); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: first page = %v", gvr.Resource, got)
+		}
+		if cs.informersFor(gvr)[0].summary(types.UID(want)) == nil {
+			t.Errorf("%s: not in the cache", gvr.Resource)
+		}
 	}
-	if _, err := cs.listFirst(context.Background(), builtinByGVR(gvrSecrets), "a", labels.Everything()); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(e.fc.dyn.Actions()); n != 0 {
-		t.Errorf("Secrets listed with the full client: %v", e.fc.dyn.Actions())
-	}
-	if n := len(e.fc.meta.Actions()); n != 1 {
-		t.Errorf("want 1 metadata list, got %d", n)
+	for _, a := range e.fc.dyn.Actions() {
+		if metadataOnly[a.GetResource()] {
+			t.Errorf("full objects asked: %s %s", a.GetVerb(), a.GetResource().Resource)
+		}
 	}
 }
 

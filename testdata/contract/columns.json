@@ -1,6 +1,5 @@
 {
   "/ConfigMap": [
-    "data",
     "age"
   ],
   "/Event": [

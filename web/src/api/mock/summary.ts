@@ -188,11 +188,6 @@ function build(w: World, o: Obj): Summary {
       status = o.deleting ? "Terminating" : o.nsPhase ?? "Active";
       fields.status = status;
       break;
-    case "ConfigMap":
-      health = Health.OK;
-      fields.data = String(Object.keys(o.data ?? {}).length);
-      status = `${fields.data} keys`;
-      break;
     case "Secret":
       health = Health.OK;
       fields.data = String(Object.keys(o.data ?? {}).length);

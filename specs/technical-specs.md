@@ -226,11 +226,11 @@ The contract is `internal/kube/contract.go`.
   - It is best-effort: when it fails, the rows and the STATUS come from the informer. Related Watches have no first page.
 - **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent` and `kind synced`, each with `took`.
 - **Core kinds**, started eagerly when a Context warms up (on its first Watch):
-  - pods, events (core `v1` Events), nodes, namespaces, services, configmaps, secrets (metadata only, never data), persistentvolumeclaims
+  - pods, events (core `v1` Events), nodes, namespaces, services, configmaps and secrets (metadata only), persistentvolumeclaims
   - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs
 - **Lazy kinds** start `LazyKindDelayMs` after a Watch asks for them, and only if that Watch is still open. They stop `LazyKindIdle` seconds after their last Watch.
 - A Context goes **cold** `ContextIdle` seconds after its last Watch: all of its informers stop.
-- **Secrets**: a metadata-only informer (`metadatainformer`). Secret Summaries never contain data, and only `GetObject` fetches the full Secret, live.
+- **Secrets and ConfigMaps** (`metadataOnly` in `kinds.go`): a metadata-only informer (`metadatainformer`). Their Summaries never contain data (so no key count), and only `GetObject` fetches the full object, live. Secrets so that their content is never read; ConfigMaps because it can be large.
 - **`owned` candidates** (§6.4): metadata-only lazy informers, keyed apart from a kind's full informer (both may run). They follow the lazy-kind rules (delay, idle stop, shared). Their Summaries are Generic Summaries built from metadata only (name, namespace, age, owners, labels; health UNSPECIFIED). They never feed a kind Watch, Search or `findObject`.
 - **Owner-kind map** (per Context, kept while the Context exists): every informer records, for each ownerReference it sees, owner `(group, Kind)` → the dependent's GVR.
 - **Denied lists**: a non-core informer whose list/watch is FORBIDDEN or NOT_FOUND marks its GVR denied for 10 minutes; a denied metadata candidate is stopped at once.

@@ -149,7 +149,7 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	ci.stopCh = make(chan struct{})
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
-	if cl.metadataOnly(ci.key.gvr) || (ci.key.meta && cl.meta != nil) {
+	if ci.key.meta || metadataOnly[ci.key.gvr] {
 		// `owned` candidates (key.meta): metadata is all they need.
 		inf = metadatainformer.NewFilteredMetadataInformer(cl.meta, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
 	} else {

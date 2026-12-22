@@ -30,12 +30,11 @@ var typedSummarizers = map[schema.GroupKind]typedSummarizer{
 	{Group: "", Kind: "PersistentVolumeClaim"}:    summarizePVC,
 	{Group: "", Kind: "PersistentVolume"}:         summarizePV,
 	{Group: "", Kind: "Namespace"}:                summarizeNamespace,
-	{Group: "", Kind: "ConfigMap"}:                summarizeConfigMap,
 	{Group: "networking.k8s.io", Kind: "Ingress"}: summarizeIngress,
 }
 
 // summarize builds the Summary of an object held by the cache: an *unstructured.Unstructured
-// or a *metav1.PartialObjectMetadata (metadata-only informers, i.e. Secrets).
+// or a *metav1.PartialObjectMetadata (metadata-only informers).
 func summarize(contextName string, ki *kindInfo, obj any) (*ketuiv1.Summary, error) {
 	switch o := obj.(type) {
 	case *unstructured.Unstructured:

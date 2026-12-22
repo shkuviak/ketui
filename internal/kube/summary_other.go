@@ -286,13 +286,6 @@ func summarizeNamespace(s *ketuiv1.Summary, u *unstructured.Unstructured) error 
 	return nil
 }
 
-func summarizeConfigMap(s *ketuiv1.Summary, u *unstructured.Unstructured) error {
-	data, _, _ := unstructured.NestedMap(u.Object, "data")
-	bin, _, _ := unstructured.NestedMap(u.Object, "binaryData")
-	s.Fields["data"] = strconv.Itoa(len(data) + len(bin))
-	return nil
-}
-
 func summarizeIngress(s *ketuiv1.Summary, u *unstructured.Unstructured) error {
 	o, err := fromUnstructured[networkingv1.Ingress](u)
 	if err != nil {

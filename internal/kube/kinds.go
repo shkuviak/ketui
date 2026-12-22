@@ -79,6 +79,10 @@ var builtins = []builtin{
 	{gvrIngresses, "Ingress", true, []string{"ing"}, false},
 }
 
+// metadataOnly are the kinds only ever listed and watched as metadata, never their content: Secrets
+// so that it is never read, ConfigMaps because it can be large and no view of a list needs it.
+var metadataOnly = map[schema.GroupVersionResource]bool{gvrSecrets: true, gvrConfigMaps: true}
+
 // coreGVRs are the kinds watched eagerly while a Context is warm.
 var coreGVRs = func() map[schema.GroupVersionResource]bool {
 	m := map[schema.GroupVersionResource]bool{}
