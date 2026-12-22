@@ -1,5 +1,5 @@
 import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp, Maximize2, Minimize2, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Maximize2, Minimize2, Pin, TriangleAlert, X } from 'lucide-react'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { tabActions, type DockPane, type Tab } from '@/store/tabs'
@@ -109,7 +109,6 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
                   isCur && focused && 'ring-1 ring-accent/40',
                 )}
                 data-preview={p.preview || undefined}
-                title={p.preview ? 'Preview: the next one of its kind replaces it. P or double-click keeps it.' : undefined}
                 onDoubleClick={() => tabActions.pinDock(tab.id, p.id)}
                 onMouseDown={(e) => {
                   if (e.button === 1) {
@@ -122,7 +121,26 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
               >
                 <span className={cn(isCur ? 'text-accent' : 'text-fg-subtle')}>{dockKindOf(p).icon}</span>
                 <span className="text-fg-subtle">{dockKindOf(p).verb}</span>
-                <span className={cn('mono max-w-56 truncate', p.preview && 'italic')}>{dockKindOf(p).title(p)}</span>
+                <span
+                  className={cn('mono max-w-56 truncate', p.preview && 'italic')}
+                  title={p.preview ? 'Preview: the next one of its kind replaces it. Shift+P or double-click keeps it open.' : undefined}
+                >
+                  {dockKindOf(p).title(p)}
+                </span>
+                {p.preview && (
+                  <Tip content="Keep open (Shift+P)">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label="Keep open"
+                      className="rounded p-0.5 text-fg-subtle hover:bg-border hover:text-fg [&_svg]:size-3"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => tabActions.pinDock(tab.id, p.id)}
+                    >
+                      <Pin />
+                    </button>
+                  </Tip>
+                )}
                 <button
                   type="button"
                   tabIndex={-1}
