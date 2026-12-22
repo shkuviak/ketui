@@ -34,6 +34,11 @@ tasks:
       - '{{.BUF}} lint'
       - '{{.BUF}} generate'
 
+  perf:
+    desc: Time the opening of kinds on a simulated slow, big cluster (run it alone)
+    cmds:
+      - go test -tags perf ./internal/kube -run TestPerf -v -count=1
+
   web:
     desc: Build the web frontend into web/dist
     deps: [install]
