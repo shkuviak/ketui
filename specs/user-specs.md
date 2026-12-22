@@ -522,7 +522,7 @@ Above the list, I can edit the pattern that protects Contexts by name (a regular
 
 **US-19.3 Contexts: accent.** I pick one of eight colours for a Context, or the default.
 - With a Tab of that Context active, the whole app takes the colour: focused Pane, selected row, buttons, status bar.
-- The Context's name has its colour in the tab bar, the Context picker, the Context column and the fleet strip. Its Tab keeps a coloured edge when it isn't active.
+- The Context's name has its colour in the tab bar, the Context picker, the Context column and the fleet strip. The active Tab stands out with a thick bar across its full width and a tinted background; the others keep a short mark in their colour.
 - A fleet Tab takes a colour only when all its Contexts have the same one.
 - Dialogs that change a resource still show a Protected Context in red.
 - The accent doesn't change the protection.

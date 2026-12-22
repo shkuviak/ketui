@@ -22,6 +22,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
   const [editing, setEditing] = useState(false)
   const prot = !!info?.protected
   const accent = info?.accent
+  const red = prot && !accent
   const tone = contextTone(info)
   const state = info?.state
   const stateDot =
@@ -30,6 +31,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
   return (
     <div
       role="tab"
+      data-accent={accent}
       aria-selected={active}
       draggable
       onDragStart={(e) => e.dataTransfer.setData('text/ketui-tab', t.id)}
@@ -47,11 +49,14 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
       onDoubleClick={() => setEditing(true)}
       className={cn(
         'group relative flex h-[30px] max-w-64 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-t-lg border border-b-0 pr-1 pl-2.5 text-xs transition-colors',
-        active ? 'border-border bg-bg text-fg' : 'border-transparent text-fg-muted hover:bg-bg-muted/60 hover:text-fg',
+        active
+          ? cn('border-border text-fg', red ? 'bg-[color-mix(in_oklab,var(--protected)_16%,var(--bg))]' : 'bg-[color-mix(in_oklab,var(--accent)_16%,var(--bg))]')
+          : 'border-transparent text-fg-muted hover:bg-bg-muted/60 hover:text-fg',
       )}
     >
+      {/* The bar's length tells the active Tab: its full width, or a short mark. */}
       {(active || accent) && (
-        <span data-accent={accent} className={cn('absolute inset-x-2 top-0 h-[2px] rounded-b', prot && !accent ? 'bg-protected' : 'bg-accent', !active && 'opacity-50')} />
+        <span className={cn('absolute transition-all', active ? '-inset-x-px -top-px h-[3px] rounded-t-lg' : 'inset-x-[40%] top-0 h-[2px] rounded-b opacity-60', red ? 'bg-protected' : 'bg-accent')} />
       )}
       {prot && <ShieldAlert className="size-3.5 shrink-0 text-protected" aria-label="Protected Context" />}
       {stateDot && <span className={cn('size-1.5 shrink-0 rounded-full', stateDot)} />}
@@ -72,7 +77,7 @@ function TabItem({ t, index, active }: { t: Tab; index: number; active: boolean 
         />
       ) : (
         <>
-          <span {...tone} className={cn('mono truncate font-medium', tone.className)} title={scopeOf(t).title}>
+          <span {...tone} className={cn('mono truncate font-medium', tone.className, active && 'font-semibold')} title={scopeOf(t).title}>
             {t.name || label}
           </span>
           <span className="truncate text-fg-subtle">{t.name ? `${label} · ${scopeText(t)}` : scopeText(t)}</span>
