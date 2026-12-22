@@ -181,11 +181,14 @@ func TestWatchForbiddenStatus(t *testing.T) {
 	}
 	expectNone(t, ch, 200*time.Millisecond)
 	// Forbidden on one kind does not degrade the Context.
-	for _, c := range e.m.Contexts() {
-		if c.Name == testCtx && c.State != ketuiv1.ConnectionState_CONNECTION_STATE_READY {
-			t.Errorf("context state %v", c.State)
+	eventually(t, "context READY", func() bool {
+		for _, c := range e.m.Contexts() {
+			if c.Name == testCtx {
+				return c.State == ketuiv1.ConnectionState_CONNECTION_STATE_READY
+			}
 		}
-	}
+		return false
+	})
 }
 
 func TestWatchAuthErrorDegradesContext(t *testing.T) {

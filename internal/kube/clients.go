@@ -77,6 +77,20 @@ func (m *manager) restConfigFor(contextName string) (*rest.Config, error) {
 	return cfg, nil
 }
 
+// Discovery may take one request per API group. It has its own limits (kubectl's), so that it
+// neither waits for the lists of the Context nor holds them up.
+const (
+	discoveryQPS   = 50
+	discoveryBurst = 300
+)
+
+func discoveryConfig(cfg *rest.Config) *rest.Config {
+	c := rest.CopyConfig(cfg)
+	c.QPS, c.Burst = discoveryQPS, discoveryBurst
+	c.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(discoveryQPS, discoveryBurst)
+	return c
+}
+
 func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	cfg, err := m.restConfigFor(contextName)
 	if err != nil {
@@ -94,7 +108,7 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	if err != nil {
 		return nil, err
 	}
-	disc, err := discovery.NewDiscoveryClientForConfig(cfg)
+	disc, err := discovery.NewDiscoveryClientForConfig(discoveryConfig(cfg))
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,7 @@ var builtins = []builtin{
 // so that it is never read, ConfigMaps because it can be large and no view of a list needs it.
 var metadataOnly = map[schema.GroupVersionResource]bool{gvrSecrets: true, gvrConfigMaps: true}
 
-// coreGVRs are the kinds watched eagerly while a Context is warm.
+// coreGVRs are the kinds watched while a Context is warm.
 var coreGVRs = func() map[schema.GroupVersionResource]bool {
 	m := map[schema.GroupVersionResource]bool{}
 	for _, b := range builtins {
@@ -171,11 +171,13 @@ func (kc *kindCache) store(kinds []*kindInfo, fetched time.Time) {
 
 // discoverKinds runs discovery (plus a CRD list for printer columns).
 func discoverKinds(ctx context.Context, cl *ctxClients) ([]*kindInfo, error) {
+	crds := make(chan map[schema.GroupVersionKind][]crdColumn, 1)
+	go func() { crds <- listCRDColumns(ctx, cl) }()
 	lists, err := discovery.ServerPreferredResources(cl.pub.Discovery)
 	if len(lists) == 0 && err != nil {
 		return nil, err
 	}
-	crdCols := listCRDColumns(ctx, cl)
+	crdCols := <-crds
 	subresources := listSubresources(cl.pub.Discovery)
 	var out []*kindInfo
 	for _, l := range lists {

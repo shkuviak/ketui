@@ -185,9 +185,38 @@ func (cs *ctxState) ownedCandidates(ctx context.Context, from node) []informerKe
 	return out
 }
 
+// coreOwnedBy are the core kinds that objects of a known kind own.
+var coreOwnedBy = map[schema.GroupKind][]schema.GroupVersionResource{
+	gkDeployment:  {gvrReplicaSets},
+	gkReplicaSet:  {gvrPods},
+	gkStatefulSet: {gvrPods, gvrPVCs},
+	gkDaemonSet:   {gvrPods},
+	gkCronJob:     {gvrJobs},
+	gkJob:         {gvrPods},
+}
+
+// coreOwnedKeys are the core informers an `owned` evaluation reads: those of coreOwnedBy, or all of
+// them for any other owner (events have no owner).
+func coreOwnedKeys(owner schema.GroupKind) []informerKey {
+	var keys []informerKey
+	if gvrs, ok := coreOwnedBy[owner]; ok {
+		for _, gvr := range gvrs {
+			keys = append(keys, informerKey{gvr: gvr})
+		}
+		return keys
+	}
+	for _, b := range builtins {
+		if b.core && b.namespaced && b.gvr != gvrEvents {
+			keys = append(keys, informerKey{gvr: b.gvr})
+		}
+	}
+	return keys
+}
+
 // evalOwned fills the `owned` members: every running informer (full or metadata-only) whose
 // owner-uid index has the uid; a full Summary wins over a metadata one for the same object.
 func (cs *ctxState) evalOwned(ctx context.Context, r *relResult, from node, uid string) {
+	r.soft = append(r.soft, coreOwnedKeys(from.ci.ki.gvk.GroupKind())...)
 	r.soft = append(r.soft, cs.ownedCandidates(ctx, from)...)
 	pos := map[string]int{}
 	for _, ci := range cs.runningInformers(true) {

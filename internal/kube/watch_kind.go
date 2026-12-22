@@ -28,10 +28,6 @@ func (s *stream) runKind(ki *kindInfo, namespaces []string, sel labels.Selector)
 
 	keys := []informerKey{{gvr: ki.gvr}}
 	if ki.gvr == gvrEvents {
-		if !s.cs.waitLargeDecided(s.ctx.Done()) {
-			s.endIfShutdown()
-			return
-		}
 		keys = s.cs.eventKeys(namespaces)
 	}
 	k := &kindStream{stream: s, ki: ki, namespaces: namespaceSet(ki, namespaces), sel: sel, started: s.m.clock.Now()}

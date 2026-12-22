@@ -10,7 +10,7 @@ import (
 )
 
 // firstPageLimit is how many objects of each namespace a first page holds: more than a Pane shows.
-const firstPageLimit = 500
+const firstPageLimit = 100
 
 // firstPage lists the first objects of a kind in a Watch's scope while the kind's informer is still
 // loading the whole cluster, so the Pane has rows early. It is best-effort: an error leaves the

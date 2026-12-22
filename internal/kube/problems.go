@@ -205,7 +205,9 @@ func (p *problemStream) scheduleTick() {
 func (p *problemStream) ready() bool {
 	var cis []*cachedInformer
 	for _, g := range problemGVRs {
-		cis = append(cis, p.cs.informersFor(g)...)
+		if ci := p.cs.informer(informerKey{gvr: g}); ci != nil { // it may not have started yet
+			cis = append(cis, ci)
+		}
 	}
 	cis = append(cis, p.leases.all()...)
 	for _, ci := range cis {

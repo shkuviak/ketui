@@ -211,7 +211,7 @@ The contract is `internal/kube/contract.go`.
   - An unreadable file is skipped with a warning. `current-context` is the first file's that names a loaded Context.
   - Refreshed credentials are persisted to the Context's own file, unless its user was renamed.
 - Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
-- Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter.
+- Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter. Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
 - Discovery is cached in memory with a 10-minute TTL. It runs once at a time per Context, and nothing but a kind that needs it waits for it:
   - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it, so their Watches start at once.
   - `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
@@ -219,15 +219,18 @@ The contract is `internal/kube/contract.go`.
 
 ### 6.2 Cache
 - There's one **dynamic informer** per (Context, GVR), watching all namespaces. The namespace scope is applied in memory.
-  - Exception: on large clusters (more than `LargeClusterPods` pods), `events` gets one informer per namespace in scope.
+  - Exception: on large clusters (more than `LargeClusterPods` pods), `events` gets one informer per namespace in scope. So it does until the pods are counted, so that a Watch of events doesn't wait for them.
 - Informers use client-go's default initial list and a resync of 0.
-- **First page** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the first 500 objects of each namespace in scope (label selector included) and sends them as ADDED.
+- **First page** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the first 100 objects of each namespace in scope (label selector included) and sends them as ADDED.
   - Once the informer syncs, the Watch sends only what differs from that page (ADDED, MODIFIED, DELETED), then SYNCED.
   - It is best-effort: when it fails, the rows and the STATUS come from the informer. Related Watches have no first page.
 - **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent` and `kind synced`, each with `took`.
-- **Core kinds**, started eagerly when a Context warms up (on its first Watch):
-  - pods, events (core `v1` Events), nodes, namespaces, services, configmaps and secrets (metadata only), persistentvolumeclaims
-  - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs
+- **Core kinds**, loaded in the background once a Context is warm (on its first Watch):
+  - Pods start at once. The others follow in the order of `builtins`, while fewer than 2 kinds are loading (`coreload.go`).
+  - A core kind that a Watch asks for starts at once, before its turn.
+  - The kinds are:
+    - pods, events (core `v1` Events), nodes, namespaces, services, configmaps and secrets (metadata only), persistentvolumeclaims
+    - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs
 - **Lazy kinds** start `LazyKindDelayMs` after a Watch asks for them, and only if that Watch is still open. They stop `LazyKindIdle` seconds after their last Watch.
 - A Context goes **cold** `ContextIdle` seconds after its last Watch: all of its informers stop.
 - **Secrets and ConfigMaps** (`metadataOnly` in `kinds.go`): a metadata-only informer (`metadatainformer`). Their Summaries never contain data (so no key count), and only `GetObject` fetches the full object, live. Secrets so that their content is never read; ConfigMaps because it can be large.

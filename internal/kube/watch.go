@@ -450,10 +450,6 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 	var unsub func()
 	defer func() { s.cleanup(unsub) }()
 
-	if !s.cs.waitLargeDecided(s.ctx.Done()) {
-		s.endIfShutdown()
-		return
-	}
 	unsub = s.cs.subscribe(func(c change) {
 		s.mu.Lock()
 		s.changed = true

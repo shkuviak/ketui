@@ -60,12 +60,14 @@ func TestLifecycleEagerLazyIdleCold(t *testing.T) {
 		t.Fatalf("ActiveContexts = %v", got)
 	}
 	eventually(t, "events informer (small cluster)", func() bool { _, r := informerState(cs, informerKey{gvr: gvrEvents}); return r })
-	for _, b := range builtins {
-		_, running := informerState(cs, informerKey{gvr: b.gvr})
-		if running != b.core {
-			t.Errorf("%s running=%v, core=%v", b.gvr.Resource, running, b.core)
+	eventually(t, "every core kind, and no other", func() bool {
+		for _, b := range builtins {
+			if _, running := informerState(cs, informerKey{gvr: b.gvr}); running != b.core {
+				return false
+			}
 		}
-	}
+		return true
+	})
 	eventually(t, "context READY", func() bool {
 		return e.m.Contexts()[0].State == ketuiv1.ConnectionState_CONNECTION_STATE_READY
 	})

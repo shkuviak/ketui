@@ -210,6 +210,7 @@ func (ci *cachedInformer) waitSynced(hasSynced func() bool, stop <-chan struct{}
 	ci.synced = true
 	ci.mu.Unlock()
 	close(ci.syncedCh)
+	ci.cs.loadCore()
 	ci.cs.publish(change{typ: changeSynced, key: ci.key})
 	ci.cs.recomputeConn()
 }
@@ -313,6 +314,7 @@ func (ci *cachedInformer) setStatus(st *ketuiv1.StreamStatus) {
 		go ci.watchRecovery()
 	}
 	if changed {
+		ci.cs.loadCore()
 		ci.cs.publish(change{typ: changeStatus, key: ci.key})
 		ci.cs.recomputeConn()
 	}
@@ -451,11 +453,12 @@ func (cs *ctxState) warmLocked(cl *ctxClients) {
 			continue
 		}
 		key := informerKey{gvr: b.gvr}
-		ci := newCachedInformer(cs, key, cs.kindByGVR(b.gvr), true)
-		cs.informers[key] = ci
-		ci.startLocked(cl)
+		cs.informers[key] = newCachedInformer(cs, key, cs.kindByGVR(b.gvr), true)
 	}
-	go cs.decideLarge(cs.warmGen, cs.informers[informerKey{gvr: gvrPods}], cs.largeDecided, cl)
+	pods := cs.informers[informerKey{gvr: gvrPods}]
+	pods.startLocked(cl) // always: their count decides how events are watched
+	cs.loadCoreLocked()
+	go cs.decideLarge(cs.warmGen, pods, cs.largeDecided, cl)
 }
 
 // decideLarge waits for the pod list, then starts the cluster-wide events informer unless the
@@ -491,9 +494,8 @@ func (cs *ctxState) decideLarge(gen int, pods *cachedInformer, decided chan stru
 			}
 			old.startLocked(cl)
 		} else {
-			ci := newCachedInformer(cs, key, cs.kindByGVR(gvrEvents), true)
-			cs.informers[key] = ci
-			ci.startLocked(cl)
+			cs.informers[key] = newCachedInformer(cs, key, cs.kindByGVR(gvrEvents), true)
+			cs.loadCoreLocked()
 		}
 	}
 	close(decided)
@@ -529,9 +531,16 @@ func (cs *ctxState) isLarge() bool {
 	return cs.large == largeYes
 }
 
-// eventKeys returns the events informers covering namespaces (empty = all).
+func (cs *ctxState) isSmall() bool {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return cs.large == largeNo
+}
+
+// eventKeys returns the events informers covering namespaces (empty = all): one per namespace on a
+// large cluster, and as long as the size of the cluster isn't known.
 func (cs *ctxState) eventKeys(namespaces []string) []informerKey {
-	if !cs.isLarge() || len(namespaces) == 0 {
+	if cs.isSmall() || len(namespaces) == 0 {
 		return []informerKey{{gvr: gvrEvents}}
 	}
 	out := make([]informerKey, 0, len(namespaces))
@@ -566,8 +575,8 @@ func (cs *ctxState) stopAllLocked() {
 	}
 }
 
-// acquireKey takes a lease on an informer. Core informers are always running while the
-// Context is warm; other (lazy) informers start LazyKindDelay after their first lease, if
+// acquireKey takes a lease on an informer. A core informer starts at once if its turn hadn't come
+// yet (loadCoreLocked), and runs while the Context is warm; other (lazy) informers start LazyKindDelay after their first lease, if
 // still leased then, and stop LazyKindIdle after their last lease.
 func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 	cs.mu.Lock()
@@ -582,6 +591,9 @@ func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 		cs.informers[key] = ci
 	}
 	if ci.core {
+		if cs.warm && cs.cl != nil {
+			ci.startLocked(cs.cl)
+		}
 		return ci
 	}
 	ci.refs++
@@ -638,7 +650,15 @@ func (cs *ctxState) releaseKey(ci *cachedInformer) {
 		}
 		ci.stopLocked()
 		delete(cs.informers, ci.key)
+		cs.loadCoreLocked()
 	})
+}
+
+// informer returns the informer of a key, started or not (nil = none).
+func (cs *ctxState) informer(key informerKey) *cachedInformer {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return cs.informers[key]
 }
 
 // informersFor returns the running full informers of a GVR (several only for per-namespace
@@ -680,7 +700,7 @@ func (cs *ctxState) recomputeConn() {
 		state = ketuiv1.ConnectionState_CONNECTION_STATE_READY
 		connecting, degraded, auth := false, "", ""
 		for _, ci := range cs.informers {
-			if !ci.started || ci.stopped {
+			if ci.stopped {
 				continue
 			}
 			st := ci.getStatus()
