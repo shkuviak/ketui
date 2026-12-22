@@ -23,7 +23,7 @@ import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
 import { PaneHeader } from './PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
-import { viewColumns } from '@/features/table/columns'
+import { viewColumns, withExtraColumns } from '@/features/table/columns'
 import { copyViewMarkdown, useViewExport, viewKey } from '@/features/export/viewExport'
 
 export interface ResourcePaneProps {
@@ -38,6 +38,8 @@ export interface ResourcePaneProps {
   kindId?: KindId
   /** Kind used for columns when `kind` is unknown (mixed relation results). */
   mixedKinds: boolean
+  /** Columns shown after the kind's: what a Relation says about its members. */
+  extraColumns?: Column[]
   showNamespace: boolean
   focused: boolean
   active: boolean
@@ -82,7 +84,8 @@ export function ResourcePane(p: ResourcePaneProps) {
   const lastIdx = useRef(0)
 
   const filter = (paneId === 'primary' ? tab.primary.filter : tab.filters[paneId]) ?? p.defaultFilter ?? ''
-  const columns = p.kind?.columns ?? genericColumns
+  const kindColumns = p.kind?.columns ?? genericColumns
+  const columns = useMemo(() => withExtraColumns(kindColumns, p.extraColumns), [kindColumns, p.extraColumns])
   const sort: SortSpec = p.sort ?? defaultSort(p.kind?.kind ?? '', columns)
 
   const isPodKind = !!p.kind && isPod(p.kind)
@@ -463,12 +466,27 @@ export function ResourcePane(p: ResourcePaneProps) {
           onClear={() => dispatchSelection(selKey, { type: 'clear' })}
         />
       )}
+      {!p.placeholder && !!view?.notices.length && <Notices items={view.notices} />}
       <div className="relative min-h-0 flex-1">{body}</div>
     </div>
   )
 }
 
 const noChange = () => undefined
+
+/** What the rows below may lack: a kind that can't be listed must not read as "there is none". */
+function Notices({ items }: { items: readonly string[] }) {
+  return (
+    <ul role="status" className="max-h-16 shrink-0 overflow-y-auto border-b border-border bg-warning/8 px-3 py-1 text-xs text-warning">
+      {items.map((n) => (
+        <li key={n} className="flex items-center gap-1.5">
+          <AlertTriangle className="size-3 shrink-0" />
+          <span className="min-w-0 break-words">{n}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export function EmptyState({ icon, title, children, tone }: { icon?: React.ReactNode; title: string; children?: React.ReactNode; tone?: 'warning' | 'error' }) {
   return (

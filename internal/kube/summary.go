@@ -109,20 +109,28 @@ func baseSummary(contextName string, ki *kindInfo, obj metav1.Object) *ketuiv1.S
 	return s
 }
 
-// summarizeGeneric is the Generic Summary: health from status.conditions (Ready, else Available),
-// status from that condition or status.phase, fields from additionalPrinterColumns.
+// summarizeGeneric is the Generic Summary: health and status from status.conditions (the first of
+// healthConditions, else status.phase) or from a policy's own status (policyHealth), and fields from
+// additionalPrinterColumns.
 func summarizeGeneric(s *ketuiv1.Summary, ki *kindInfo, u *unstructured.Unstructured) {
 	s.Health, s.Status = genericHealth(u.Object)
+	if h, st, ok := policyHealth(u.Object); ok {
+		s.Health, s.Status = h, st
+	}
 	printer, _, _ := ki.printer.get()
 	for _, pc := range printer {
 		s.Fields[pc.key] = pc.eval(u.Object)
 	}
 }
 
+// healthConditions are the conditions that say how an object is doing, best first ("Programmed" is a
+// Gateway's).
+var healthConditions = []string{"Ready", "Available", "Programmed"}
+
 func genericHealth(obj map[string]any) (ketuiv1.Health, string) {
 	conds, _, _ := unstructured.NestedSlice(obj, "status", "conditions")
 	phase, _, _ := unstructured.NestedString(obj, "status", "phase")
-	for _, want := range []string{"Ready", "Available"} {
+	for _, want := range healthConditions {
 		for _, c := range conds {
 			cm, ok := c.(map[string]any)
 			if !ok || cm["type"] != want {

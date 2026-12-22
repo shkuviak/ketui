@@ -70,6 +70,22 @@ export interface Owner {
   uid: string;
   controller: boolean;
 }
+/** A reference in a Gateway API spec, with the API's defaults left out. */
+export interface SpecRef {
+  group?: string;
+  kind?: string;
+  namespace?: string;
+  name: string;
+  sectionName?: string;
+  port?: number;
+}
+export interface GatewaySpec {
+  [field: string]: unknown;
+  hostnames?: string[];
+  parentRefs?: SpecRef[];
+  rules?: Array<{ name?: string; backendRefs: SpecRef[] }>;
+  targetRefs?: SpecRef[];
+}
 export interface Obj {
   uid: string;
   kind: string;
@@ -95,6 +111,8 @@ export interface Obj {
   /** Flux Kustomization. */
   flux?: { ready: boolean; suspended: boolean; path: string; source: string; revision: string; message: string; lastReconcile: Date };
   ing?: { className: string; hosts: string[]; address: string; service: string };
+  /** Gateway API objects and their policies: the manifest itself (links.ts reads it). */
+  gw?: { spec: GatewaySpec; conditions: Array<{ type: string; status: string; reason: string }> };
   nsPhase?: string;
   /** Cached computed-status signature, used to emit MODIFIED for owners when their pods change. */
   statusSig?: string;

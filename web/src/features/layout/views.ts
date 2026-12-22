@@ -1,5 +1,5 @@
 import type { LayoutPane } from '@/gen/ketui/v1/services_pb'
-import type { RelationInfo } from '@/gen/ketui/v1/types_pb'
+import type { Column, RelationInfo } from '@/gen/ketui/v1/types_pb'
 import { hasLogs, isPod, isWorkload, kindKey, NODE, sameKind, type KindId } from '@/lib/k8s'
 import type { ViewName } from './tree'
 
@@ -36,6 +36,14 @@ const REL_FALLBACK: Record<string, string> = {
   secrets: 'Secrets',
   pvcs: 'PVCs',
   pv: 'PersistentVolume',
+  policies: 'Policies',
+  backends: 'Backends',
+  gateways: 'Gateways',
+}
+
+/** The columns a Relation adds to its members' own (why a policy applies…). */
+export function relationColumns(relations: Record<string, RelationInfo[]>, from: KindId | undefined, relation: string): Column[] | undefined {
+  return from ? relations[kindKey(from)]?.find((r) => r.name === relation)?.columns : undefined
 }
 
 /** Title of a Relation: from ListRelations when known, else a readable fallback. */

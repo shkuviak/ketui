@@ -22,14 +22,22 @@ export function tableIdOf(key: string, columns: Column[]): string {
   return key
 }
 
+/** A kind's columns with those of a Relation, which come before the age. */
+export function withExtraColumns(columns: Column[], extra: Column[] | undefined): Column[] {
+  if (!extra?.length) return columns
+  const age = columns.findIndex((c) => c.key === 'age')
+  const at = age < 0 ? columns.length : age
+  return [...columns.slice(0, at), ...extra, ...columns.slice(at)]
+}
+
 export interface ColumnChoice {
   key: string
   title: string
 }
 
 /** Every column a table of this kind can show, in default order (the column picker's list). */
-export function availableColumns(kind: Kind | undefined, opts: { mixedKinds?: boolean } = {}): ColumnChoice[] {
-  const columns = kind?.columns ?? []
+export function availableColumns(kind: Kind | undefined, opts: { mixedKinds?: boolean; extra?: Column[] } = {}): ColumnChoice[] {
+  const columns = withExtraColumns(kind?.columns ?? [], opts.extra)
   const isEvent = kind?.kind === 'Event'
   const out: ColumnChoice[] = []
   if (!isEvent) out.push({ key: 'name', title: 'Name' })

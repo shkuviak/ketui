@@ -3,6 +3,7 @@ import { pruneRedundantEdges } from "./graphPrune";
 import { create } from "@bufbuild/protobuf";
 import { GraphSchema, type Graph } from "../../gen/ketui/v1/types_pb";
 import { isNamespaced, isWorkload } from "./kinds";
+import { backendsOf, gatewaysOf, policiesOf } from "./links";
 import { summarize } from "./summary";
 import type { Obj, VolKind, World } from "./world";
 
@@ -77,8 +78,20 @@ export function related(w: World, from: Obj, relation: string): Obj[] {
       const pv = w.find("PersistentVolume", "", from.pvc!.volume);
       return pv ? [pv] : [];
     }
+    case "policies":
+      return [...policiesOf(w, from).keys()];
+    case "backends":
+      return backendsOf(w, from);
+    case "gateways":
+      return gatewaysOf(w, from);
   }
   return [];
+}
+
+/** What a Relation says about its members (`RelationInfo.columns`): field values by uid. */
+export function relationFields(w: World, from: Obj, relation: string): Map<string, Record<string, string>> {
+  if (relation !== "policies") return new Map();
+  return new Map([...policiesOf(w, from)].map(([o, via]) => [o.uid, { via }]));
 }
 
 // ---------- graph ----------

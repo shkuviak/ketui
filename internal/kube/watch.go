@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -199,6 +200,8 @@ type stream struct {
 	sent       map[types.UID]*ketuiv1.Summary
 	lastStatus ketuiv1.StreamStatus_Code
 	extra      *ketuiv1.StreamStatus // stream-level status (e.g. relation `from` not found)
+	notices    []string              // what a Relation's result may lack
+	lastNotice []string
 }
 
 func newStream(m *manager, cs *ctxState, ctx context.Context) *stream {
@@ -241,7 +244,7 @@ func (s *stream) sendBatch(t ketuiv1.WatchEvent_Type, sums []*ketuiv1.Summary) b
 	return true
 }
 
-// emitStatus sends a STATUS event when the stream's aggregated status changed.
+// emitStatus sends a STATUS event when the stream's aggregated status or its notices changed.
 func (s *stream) emitStatus() bool {
 	st := s.extra
 	if ls := s.leases.status(); ls != nil && (st == nil || statusRank[ls.Code] > statusRank[st.Code]) {
@@ -250,11 +253,11 @@ func (s *stream) emitStatus() bool {
 	if st == nil {
 		st = &ketuiv1.StreamStatus{Code: codeOK}
 	}
-	if st.Code == s.lastStatus {
+	if st.Code == s.lastStatus && slices.Equal(s.notices, s.lastNotice) {
 		return true
 	}
-	s.lastStatus = st.Code
-	return s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: &ketuiv1.StreamStatus{Code: st.Code, Message: st.Message}})
+	s.lastStatus, s.lastNotice = st.Code, s.notices
+	return s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: &ketuiv1.StreamStatus{Code: st.Code, Message: st.Message, Notices: s.notices}})
 }
 
 // replace makes set the whole content of the stream: it sends what differs from what was sent.
@@ -466,6 +469,7 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 		fromNode, ok := s.cs.findObject(fromKI.gvr, from.GetNamespace(), from.GetName(), from.GetUid())
 		if !ok {
 			s.leases.setDynamic(nil)
+			s.notices = nil
 			if s.leases.synced() {
 				s.extra = &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_NOT_FOUND,
 					Message: fmt.Sprintf("%s %s not found", fromKI.gvk.Kind, refName(from))}
@@ -475,13 +479,14 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 		s.extra = nil
 		r := s.cs.evalRelation(s.ctx, fromNode, rel)
 		s.leases.setDynamic(r.needs, r.soft...)
+		s.notices = r.notices
 		for _, n := range r.members {
-			set[n.uid()] = n.sum
+			set[n.uid()] = n.summary()
 		}
 		return set
 	}
 	// prepare sends members as soon as the hard needs synced (ADDED), and SYNCED once the soft
-	// ones (metadata-only `owned` candidates) synced or failed too.
+	// ones (`owned` candidates, link Relations) synced or failed too.
 	prepare := func() bool {
 		set := compute()
 		hard, all := s.leases.syncState()

@@ -41,7 +41,7 @@ import {
   type LayoutIssue,
   type ViewName,
 } from './tree'
-import { paneTitle, relationTitle, VIEW_HELP, VIEW_LABEL } from './views'
+import { paneTitle, relationColumns, relationTitle, VIEW_HELP, VIEW_LABEL } from './views'
 import { primaryViewOf } from '@/features/panes/primaryViews'
 
 // ---------- helpers ----------
@@ -563,7 +563,9 @@ function ColumnPicker({ tab, pane, edit, eff, scope, onClose }: { tab: Tab; pane
   const kinds = useCluster((s) => s.kinds[scopeOf(tab).home])
   const kindId = staticKind(edit.root, pane.id, eff?.layoutKind.kind ? eff.layoutKind : tab.primary.kind, relations)
   const kind: Kind | undefined = kindId ? kinds?.find((k) => sameKind(k, kindId)) : undefined
-  const available = useMemo(() => availableColumns(kind, { mixedKinds: !kind }), [kind])
+  const from = inputKind(edit.root, pane.id, eff?.layoutKind.kind ? eff.layoutKind : tab.primary.kind, relations)
+  const extra = pane.view === 'relation' ? relationColumns(relations, from, pane.relation) : undefined
+  const available = useMemo(() => availableColumns(kind, { mixedKinds: !kind, extra }), [kind, extra])
   const [original] = useState(edit.root)
   const ticked = pane.columns.length ? pane.columns.filter((k) => available.some((a) => a.key === k)) : available.filter((a) => a.key !== 'kind' && a.key !== 'namespace').map((a) => a.key)
   const order = [...ticked, ...available.map((a) => a.key).filter((k) => !ticked.includes(k))]

@@ -22,9 +22,10 @@ import (
 // pollInterval is how often sync/recovery waiters poll informer state (real time).
 const pollInterval = 50 * time.Millisecond
 
-// informerKey identifies one informer of a Context: a GVR, watched in all namespaces (ns == "")
-// or, for events on large clusters, in one namespace. meta marks a metadata-only informer started
-// as an `owned` candidate (relations_owned.go); it coexists with a full informer of the same GVR.
+// informerKey identifies one informer of a Context: a GVR, watched in all namespaces (ns == "") or in
+// one: events on large clusters, and what link Relations read (links.go). meta marks a metadata-only
+// informer started as an `owned` candidate (relations_owned.go); it coexists with a full informer of
+// the same GVR.
 type informerKey struct {
 	gvr  schema.GroupVersionResource
 	ns   string
@@ -704,8 +705,18 @@ func (cs *ctxState) informer(key informerKey) *cachedInformer {
 	return cs.informers[key]
 }
 
-// informersFor returns the running full informers of a GVR (several only for per-namespace
-// events). Metadata-only `owned` candidates are not included.
+// runningInformer returns the informer of a key if it runs (nil = not started, or stopped).
+func (cs *ctxState) runningInformer(key informerKey) *cachedInformer {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if ci := cs.informers[key]; ci != nil && ci.started && !ci.stopped {
+		return ci
+	}
+	return nil
+}
+
+// informersFor returns the running full informers of a GVR (several when some
+// are of one namespace: events, link Relations). Metadata-only `owned` candidates are not included.
 func (cs *ctxState) informersFor(gvr schema.GroupVersionResource) []*cachedInformer {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()

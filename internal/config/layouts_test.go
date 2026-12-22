@@ -100,19 +100,22 @@ func TestBuiltinPresets(t *testing.T) {
 		}
 	}
 	ls := BuiltinLayouts()
-	if len(ls) != 13 {
+	if len(ls) != 16 {
 		t.Fatalf("got %d builtin layouts", len(ls))
 	}
 	want := map[string]string{
-		"apps/Deployment overview":          "row[60,40](main,column[55,45](pods,events))",
-		"apps/Deployment debug":             "row[45,55](main,column[35,65](pods,logs))",
-		"v1/Pod overview":                   "row[60,40](main,column[50,50](containers,events))",
-		"v1/Pod debug":                      "row[45,55](main,column[25,50,25](containers,logs,events))",
-		"v1/Node debug":                     "row[45,55](main,column[50,50](pods,metrics))",
-		"v1/ConfigMap overview":             "row[60,40](main,pods)",
-		"v1/PersistentVolumeClaim overview": "row[60,40](main,column[50,50](pods,pv))",
-		"batch/CronJob overview":            "row[60,40](main,column[55,45](owned,events))",
-		"default overview":                  "row[60,40](main,column[55,45](owned,events))",
+		"apps/Deployment overview":                     "row[60,40](main,column[55,45](pods,events))",
+		"apps/Deployment debug":                        "row[45,55](main,column[35,65](pods,logs))",
+		"v1/Pod overview":                              "row[60,40](main,column[50,50](containers,events))",
+		"v1/Pod debug":                                 "row[45,55](main,column[25,50,25](containers,logs,events))",
+		"v1/Node debug":                                "row[45,55](main,column[50,50](pods,metrics))",
+		"v1/ConfigMap overview":                        "row[60,40](main,pods)",
+		"v1/PersistentVolumeClaim overview":            "row[60,40](main,column[50,50](pods,pv))",
+		"batch/CronJob overview":                       "row[60,40](main,column[55,45](owned,events))",
+		"gateway.networking.k8s.io/HTTPRoute overview": "row[60,40](main,column[40,25,35](policies,backends,events))",
+		"gateway.networking.k8s.io/GRPCRoute overview": "row[60,40](main,column[40,25,35](policies,backends,events))",
+		"gateway.networking.k8s.io/TLSRoute overview":  "row[60,40](main,column[40,25,35](policies,backends,events))",
+		"default overview":                             "row[60,40](main,column[55,45](owned,events))",
 	}
 	got := map[string]string{}
 	for _, l := range ls {
@@ -188,7 +191,7 @@ func TestParseV2(t *testing.T) {
 	writeFile(t, dir, LayoutsFile, v2File)
 	s := openTest(t, dir)
 	ls := s.Layouts()
-	if len(ls) != 14 {
+	if len(ls) != len(BuiltinLayouts())+1 {
 		t.Fatalf("got %d layouts", len(ls))
 	}
 	dep := ls[0]
@@ -432,7 +435,7 @@ func TestValidationOnLoad(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), want[name]) {
 				t.Fatalf("got %v, want %q", err, want[name])
 			}
-			if len(s.Layouts()) != 13 || !s.Layouts()[0].Builtin {
+			if len(s.Layouts()) != len(BuiltinLayouts()) || !s.Layouts()[0].Builtin {
 				t.Fatal("invalid file should leave the built-ins")
 			}
 		})
@@ -511,13 +514,13 @@ func TestSaveDeleteMerge(t *testing.T) {
 	if _, err := s.SaveLayoutPreset(widget, primaryOnly("w"), true); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(s.Layouts()); n != 14 {
+	if n := len(s.Layouts()); n != len(BuiltinLayouts())+1 {
 		t.Fatalf("got %d layouts", n)
 	}
 	if l, err = s.DeleteLayoutPreset(widget, "w"); err != nil || len(l.Presets) != 0 {
 		t.Fatalf("%v %v", err, l)
 	}
-	if n := len(s.Layouts()); n != 13 {
+	if n := len(s.Layouts()); n != len(BuiltinLayouts()) {
 		t.Fatalf("got %d layouts", n)
 	}
 	if l, err = s.SaveLayoutPreset(nil, primaryOnly("plain"), false); err != nil || presetNames(l) != "overview,plain" || l.Kind.GetKind() != "" {

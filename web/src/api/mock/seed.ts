@@ -1,5 +1,5 @@
 // Builds the initial fake cluster of each Context.
-import { daysAgo, type Amounts, type ContainerSpec, type Failure, type Obj, type Template, type Vol, World } from "./world";
+import { daysAgo, type Amounts, type ContainerSpec, type Failure, type GatewaySpec, type Obj, type Template, type Vol, World } from "./world";
 import { hashString, suffix } from "./util";
 
 const MI = 1024 * 1024;
@@ -282,6 +282,16 @@ class Builder {
     o.ing = { className: "nginx", hosts, address: "34.120.18.7", service };
     return this.w.add(o);
   }
+
+  /** A Gateway API object or one of its policies. `reason`: why it isn't simply accepted. */
+  gateway(kind: string, ns: string, name: string, spec: GatewaySpec, reason?: "Overridden" | "Conflicted"): Obj {
+    const o = this.meta(kind, ns, name, daysAgo(12));
+    const ok = kind === "Gateway" ? "Programmed" : "Accepted";
+    const conditions = [{ type: ok, status: reason === "Conflicted" ? "False" : "True", reason: reason === "Conflicted" ? reason : ok }];
+    if (reason === "Overridden") conditions.push({ type: "Overridden", status: "True", reason });
+    o.gw = { spec, conditions };
+    return this.w.add(o);
+  }
 }
 
 const img = (repo: string, tag: string) => `ghcr.io/acme/${repo}:${tag}`;
@@ -379,6 +389,20 @@ function buildStandard(w: World, p: Profile): void {
   b.service("checkout", "redis", { app: "redis" }, ["6379/TCP"]);
   b.certificate("checkout", "web-tls", "web-tls", "letsencrypt-prod", !t, ["shop.acme.io", "www.shop.acme.io"]);
   b.ingress("checkout", "web", ["shop.acme.io", "www.shop.acme.io"], "web");
+
+  // --- Gateway API: routes, and the policies that affect them ---
+  const GW = "gateway.networking.k8s.io";
+  const parentRefs = [{ name: "public", namespace: "payments", sectionName: "https" }];
+  b.gateway("Gateway", "payments", "public", { gatewayClassName: "envoy", listeners: [{ name: "https", port: 443, protocol: "HTTPS" }] });
+  b.gateway("HTTPRoute", "checkout", "shop", { parentRefs, hostnames: ["shop.acme.io"], rules: [{ backendRefs: [{ name: "web", port: 443 }, { name: "cart", port: 80 }] }] });
+  b.gateway("HTTPRoute", "payments", "api", { parentRefs, hostnames: ["api.payments.acme.io"], rules: [{ backendRefs: [{ name: "api", port: 80 }] }] });
+  b.gateway("GRPCRoute", "payments", "ledger", { parentRefs, rules: [{ backendRefs: [{ name: "ledger", port: 5432 }] }] });
+  b.gateway("TLSRoute", "checkout", "redis", { parentRefs, hostnames: ["redis.shop.acme.io"], rules: [{ backendRefs: [{ name: "redis", port: 6379 }] }] });
+  b.gateway("SecurityPolicy", "checkout", "shop-oidc", { targetRefs: [{ group: GW, kind: "HTTPRoute", name: "shop" }], oidc: { provider: { issuer: "https://login.acme.io" } } });
+  b.gateway("BackendTrafficPolicy", "checkout", "shop-retries", { targetRefs: [{ group: GW, kind: "HTTPRoute", name: "shop" }], retry: { numRetries: 3 } });
+  b.gateway("BackendTrafficPolicy", "payments", "gateway-defaults", { targetRefs: [{ group: GW, kind: "Gateway", name: "public" }], timeout: { http: { requestTimeout: "30s" } } }, "Overridden");
+  b.gateway("ClientTrafficPolicy", "payments", "tls-1-3", { targetRefs: [{ group: GW, kind: "Gateway", name: "public", sectionName: "https" }], tls: { minVersion: "1.3" } });
+  b.gateway("BackendTLSPolicy", "checkout", "web-tls", { targetRefs: [{ group: "", kind: "Service", name: "web" }], validation: { hostname: "web.checkout.svc", wellKnownCACertificates: "System" } });
 
   // --- monitoring ---
   b.configmap("monitoring", "prometheus-config", { "prometheus.yml": "global:\n  scrape_interval: 30s\nscrape_configs:\n  - job_name: kubernetes-pods\n" }, 50);

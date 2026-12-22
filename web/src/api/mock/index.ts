@@ -19,7 +19,7 @@ import {
 import { MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
 import { listBuiltinKinds, listKinds, relationInfos, resolveKind } from "./kinds";
 import { LogGen, logPods, nano } from "./logs";
-import { buildGraph, related } from "./relations";
+import { buildGraph, related, relationFields } from "./relations";
 import { searchWorld } from "./search";
 import { watchProblems } from "./problems";
 import { portForwardService } from "./portforward";
@@ -172,15 +172,24 @@ function statusEv(code: StreamStatus_Code, message: string): WatchEvent {
   return create(WatchEventSchema, { type: WatchEvent_Type.STATUS, status: { code, message } });
 }
 
-function pushSnapshot(ch: Channel<WatchEvent>, w: World, objs: Obj[]): void {
-  for (let i = 0; i < objs.length; i += 500) ch.push(ev(WatchEvent_Type.ADDED, objs.slice(i, i + 500).map((o) => summarize(w, o))));
+/** Fields added to the Summaries of a stream, by uid: what its Relation says about them. */
+type ExtraFields = Map<string, Record<string, string>>;
+
+function summaryWith(w: World, o: Obj, extra: ExtraFields | undefined): Summary {
+  const s = summarize(w, o);
+  Object.assign(s.fields, extra?.get(o.uid));
+  return s;
+}
+
+function pushSnapshot(ch: Channel<WatchEvent>, w: World, objs: Obj[], extra?: ExtraFields): void {
+  for (let i = 0; i < objs.length; i += 500) ch.push(ev(WatchEvent_Type.ADDED, objs.slice(i, i + 500).map((o) => summaryWith(w, o, extra))));
   ch.push(ev(WatchEvent_Type.SYNCED));
 }
 
 /** Emit grouped ADDED / MODIFIED / DELETED events for one change batch. */
-function pushDiff(ch: Channel<WatchEvent>, w: World, added: Obj[], modified: Obj[], deleted: Obj[]): void {
-  if (added.length) ch.push(ev(WatchEvent_Type.ADDED, added.map((o) => summarize(w, o))));
-  if (modified.length) ch.push(ev(WatchEvent_Type.MODIFIED, modified.map((o) => summarize(w, o))));
+function pushDiff(ch: Channel<WatchEvent>, w: World, added: Obj[], modified: Obj[], deleted: Obj[], extra?: ExtraFields): void {
+  if (added.length) ch.push(ev(WatchEvent_Type.ADDED, added.map((o) => summaryWith(w, o, extra))));
+  if (modified.length) ch.push(ev(WatchEvent_Type.MODIFIED, modified.map((o) => summaryWith(w, o, extra))));
   if (deleted.length) ch.push(ev(WatchEvent_Type.DELETED, deleted.map((o) => summarize(w, o))));
 }
 
@@ -407,10 +416,10 @@ export function createMockTransport(): Transport {
               }
               for (const [uid, o] of members) if (!next.has(uid)) d.push(o);
               members = next;
-              pushDiff(ch, w, a, m, d);
+              pushDiff(ch, w, a, m, d, relationFields(w, from, relation));
             });
             ch.finally(unsub);
-            pushSnapshot(ch, w, [...members.values()]);
+            pushSnapshot(ch, w, [...members.values()], relationFields(w, from, relation));
           }
         } else {
           throw new ConnectError("selector is required", Code.InvalidArgument);

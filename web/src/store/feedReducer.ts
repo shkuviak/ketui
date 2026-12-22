@@ -21,6 +21,8 @@ export interface FeedState {
   synced: boolean
   status: FeedStatus
   message: string
+  /** What the rows may lack (a kind that can't be listed…), told by the Backend. */
+  notices: string[]
   /** summaryKey → time of last live change, for the row highlight. */
   changed: Map<string, number>
   /** Bumped on every mutation; consumers memoise on it. */
@@ -34,7 +36,7 @@ export type FeedAction =
   | { type: 'error'; status: FeedStatus; message: string }
 
 export function initialFeedState(): FeedState {
-  return { items: new Map(), next: null, synced: false, status: 'connecting', message: '', changed: new Map(), version: 0 }
+  return { items: new Map(), next: null, synced: false, status: 'connecting', message: '', notices: [], changed: new Map(), version: 0 }
 }
 
 
@@ -48,6 +50,7 @@ const LASTING: ReadonlySet<FeedStatus> = new Set(['forbidden', 'auth', 'notfound
 export function feedReduce(state: FeedState, action: FeedAction): FeedState {
   switch (action.type) {
     case 'stream-start': {
+      state.notices = [] // the new stream tells its own
       if (state.synced || state.items.size > 0) {
         // Keep showing the last known data (dimmed) until the new snapshot is complete.
         state.next = new Map()
@@ -95,6 +98,7 @@ export function feedReduce(state: FeedState, action: FeedAction): FeedState {
           const code = ev.status?.code ?? StreamStatus_Code.UNSPECIFIED
           const msg = ev.status?.message ?? ''
           state.message = msg
+          state.notices = ev.status?.notices ?? []
           switch (code) {
             case StreamStatus_Code.OK:
               state.status = state.synced && !state.next ? 'synced' : 'syncing'

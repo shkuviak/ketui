@@ -252,6 +252,23 @@ function build(w: World, o: Obj): Summary {
       Object.assign(fields, { ready: f.ready ? "True" : "False", suspended: f.suspended ? "True" : "False", status: f.message });
       break;
     }
+    case "HTTPRoute":
+    case "GRPCRoute":
+    case "TLSRoute":
+      break; // no status the Generic Summary reads
+    case "Gateway":
+    case "BackendTLSPolicy":
+    case "SecurityPolicy":
+    case "BackendTrafficPolicy":
+    case "ClientTrafficPolicy": {
+      // Generic Summary: a Gateway's Programmed condition, a policy's Accepted and Overridden ones.
+      const cond = o.gw!.conditions;
+      const bad = cond.find((c) => c.status === "False");
+      const over = cond.find((c) => c.type === "Overridden");
+      health = bad ? Health.ERROR : over ? Health.WARNING : Health.OK;
+      status = (bad ?? over)?.reason ?? cond[0].type;
+      break;
+    }
     case "CertificateRequest": {
       // Generic Summary, like Certificate (cert holds the parent Certificate's data).
       const c = o.cert!;

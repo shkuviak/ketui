@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -288,8 +289,9 @@ func (cs *ctxState) getOwner(ctx context.Context, ki *kindInfo, ns, name, uid st
 }
 
 // summaryContentChanged reports a visible difference between two Summaries of the same
-// resourceVersion, e.g. a metadata-only Summary upgraded to a full one.
+// resourceVersion: a metadata-only Summary upgraded to a full one, or a member of a Relation that is
+// now there for another reason.
 func summaryContentChanged(a, b *ketuiv1.Summary) bool {
 	return a.GetHealth() != b.GetHealth() || a.GetStatus() != b.GetStatus() ||
-		len(a.GetFields()) != len(b.GetFields()) || (a.GetDetail() == nil) != (b.GetDetail() == nil)
+		!maps.Equal(a.GetFields(), b.GetFields()) || (a.GetDetail() == nil) != (b.GetDetail() == nil)
 }

@@ -56,6 +56,11 @@ func builtinPresets() []*userLayout {
 	justPods := func() []*ketuiv1.LayoutPreset {
 		return []*ketuiv1.LayoutPreset{preset("overview", row([]float64{60, 40}, primaryPane(), relPane("pods")))}
 	}
+	routes := func() []*ketuiv1.LayoutPreset {
+		return []*ketuiv1.LayoutPreset{
+			preset("overview", row([]float64{60, 40}, primaryPane(), column([]float64{40, 25, 35}, relPane("policies"), relPane("backends"), relPane("events")))),
+		}
+	}
 	k := func(group, kind string) *ketuiv1.KindRef { return &ketuiv1.KindRef{Group: group, Kind: kind} }
 	return []*userLayout{
 		{k("apps", "Deployment"), podsEvents()},
@@ -78,6 +83,9 @@ func builtinPresets() []*userLayout {
 		}},
 		{k("batch", "Job"), podsEvents()},
 		{k("batch", "CronJob"), ownedEvents()},
+		{k("gateway.networking.k8s.io", "HTTPRoute"), routes()},
+		{k("gateway.networking.k8s.io", "GRPCRoute"), routes()},
+		{k("gateway.networking.k8s.io", "TLSRoute"), routes()},
 		{k("", ""), ownedEvents()}, // default Layout
 	}
 }

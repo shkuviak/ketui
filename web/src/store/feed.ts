@@ -206,6 +206,8 @@ export interface FeedView {
   readonly synced: boolean
   readonly status: FeedStatus
   readonly message: string
+  /** What the rows may lack, to show next to them. */
+  readonly notices: readonly string[]
   values(): Iterable<Summary>
   get(key: string): Summary | undefined
   /** When the row last changed live (highlight). */
@@ -253,6 +255,9 @@ export function makeFeedView(feeds: ReadonlyArray<readonly [string, WatchFeed]>)
       get message() {
         return f.state.message
       },
+      get notices() {
+        return f.state.notices
+      },
       values: () => f.state.items.values(),
       get: (key) => f.state.items.get(key),
       changedAt: (key) => f.state.changed.get(key),
@@ -279,6 +284,9 @@ export function makeFeedView(feeds: ReadonlyArray<readonly [string, WatchFeed]>)
       return mergedStatus(members())
     },
     message: '',
+    get notices() {
+      return feeds.flatMap(([, f]) => f.state.notices)
+    },
     *values() {
       for (const [, f] of feeds) yield* f.state.items.values()
     },

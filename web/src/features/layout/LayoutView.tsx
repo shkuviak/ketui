@@ -2,7 +2,7 @@ import { dockKindOf } from '@/features/dock/dockKinds'
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { create } from '@bufbuild/protobuf'
 import { WatchRequestSchema, type LayoutNode, type LayoutPane } from '@/gen/ketui/v1/services_pb'
-import type { Kind, RelationInfo, Summary } from '@/gen/ketui/v1/types_pb'
+import type { Column, Kind, RelationInfo, Summary } from '@/gen/ketui/v1/types_pb'
 import { cn } from '@/lib/utils'
 import { isPod, kindKey, kindLabel, resourceKey, sameKind, summaryKey, toKindRef, type KindId } from '@/lib/k8s'
 import { Split } from '@/components/Split'
@@ -17,13 +17,13 @@ import { ContainersPane } from '@/features/panes/ContainersPane'
 import { ResourcePane } from '@/features/panes/ResourcePane'
 import type { PrimaryView } from '@/features/panes/primaryViews'
 import { findProblemSummary } from '@/features/problems/store'
-import { columnKeyOf, tableIdOf } from '@/features/table/columns'
+import { columnKeyOf, tableIdOf, withExtraColumns } from '@/features/table/columns'
 import { defaultSort } from '@/features/table/rows'
 import { PaneBoundary } from '@/features/dock/Dock'
 import type { EffectiveLayout } from './state'
 import { paneKey, tweakLayout } from './state'
 import { effectiveSource, findPane, leaves, paneOf, setSizes, setSort, splitOf, dirOf, sourceChain, type Path, type LayoutIssue } from './tree'
-import { fitsView, paneTitle, viewHint } from './views'
+import { fitsView, paneTitle, relationColumns, viewHint } from './views'
 import { EditOverlay } from './EditMode'
 import { LayoutBadge } from './LayoutMenu'
 
@@ -185,9 +185,9 @@ function LeafContent({ pane, paneKeyId, focused }: { pane: LayoutPane; paneKeyId
 }
 
 /** Layout-backed sort of a table Pane, read from and written to the Layout (draft). */
-function useLayoutSort(pane: LayoutPane, kind: Kind | undefined): { sort: SortSpec; onSort: (s: SortSpec) => void } {
+function useLayoutSort(pane: LayoutPane, kind: Kind | undefined, extra?: Column[]): { sort: SortSpec; onSort: (s: SortSpec) => void } {
   const { tab } = useCtx()
-  const columns = kind?.columns ?? []
+  const columns = withExtraColumns(kind?.columns ?? [], extra)
   const sort: SortSpec = pane.sort?.column ? { id: tableIdOf(pane.sort.column, columns), desc: pane.sort.desc } : defaultSort(kind?.kind ?? '', columns)
   const onSort = (s: SortSpec) => tweakLayout(tab.id, (r) => setSort(r, pane.id, { column: columnKeyOf(s.id), desc: s.desc }))
   return { sort, onSort }
@@ -273,7 +273,8 @@ function RelationLeaf({ pane, paneKeyId, title, input, focused }: { pane: Layout
   )
   const onSelect = useCallback((sel: SelRef | undefined) => tabActions.select(tab.id, paneKeyId, sel), [tab.id, paneKeyId])
   const onActivate = useCallback((s: Summary) => tabActions.drillIn(tab.id, selFromSummary(s)), [tab.id])
-  const { sort, onSort } = useLayoutSort(pane, kind)
+  const extraColumns = relationColumns(relations, source?.kind, pane.relation)
+  const { sort, onSort } = useLayoutSort(pane, kind, extraColumns)
   const isEvents = pane.relation === 'events'
   return (
     <ResourcePane
@@ -284,6 +285,7 @@ function RelationLeaf({ pane, paneKeyId, title, input, focused }: { pane: Layout
       feeds={feeds}
       kind={kind}
       mixedKinds={!kind}
+      extraColumns={extraColumns}
       showNamespace={false}
       focused={focused}
       active={active}

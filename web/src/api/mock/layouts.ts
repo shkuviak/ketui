@@ -34,6 +34,11 @@ const BUILTIN: Spec[] = [
   { group: "", kind: "PersistentVolumeClaim", overview: () => two(rel("pods"), rel("pv"), 50, 50) },
   { group: "batch", kind: "Job", overview: podsEvents, debug: podsLogs },
   { group: "batch", kind: "CronJob", overview: ownedEvents },
+  ...["HTTPRoute", "GRPCRoute", "TLSRoute"].map((kind) => ({
+    group: "gateway.networking.k8s.io",
+    kind,
+    overview: () => mkSplit("row", [60, 40], [P(), mkSplit("column", [40, 25, 35], [rel("policies"), rel("backends"), rel("events")])]),
+  })),
   { group: "", kind: "", overview: ownedEvents },
 ];
 

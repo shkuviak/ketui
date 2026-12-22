@@ -177,11 +177,15 @@ message EventDetail {
 // ---------- Relations & graph ----------
 
 // Known relation names (strings so Layouts/config can reference them):
-//   owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv
+//   owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv,
+//   policies, backends, gateways
 message RelationInfo {
   string name = 1;
   string title = 2;      // "Pods", "Events"
-  KindRef target = 3;    // empty if heterogeneous (owner, owned)
+  KindRef target = 3;    // empty if heterogeneous (owner, owned, policies…)
+  // What the Relation says about its members, besides the columns of their kind: "via" for policies.
+  // The values are in the `fields` of the Summaries its Watch sends.
+  repeated Column columns = 4;
 }
 
 message GraphNode {

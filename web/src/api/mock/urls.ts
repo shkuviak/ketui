@@ -1,5 +1,5 @@
 // Mock URLService (technical-specs §7.6): the mock's Ingresses serve 80 and 443, so each host
-// opens as https. The mock world has no Gateway API kinds, so an HTTPRoute is not found.
+// opens as https, and so do those of its HTTPRoutes: their Gateway listens on 443.
 import { Code, ConnectError, type ServiceImpl } from "@connectrpc/connect";
 import type { URLService } from "../../gen/ketui/v1/urls_pb";
 import { latency } from "./util";
@@ -19,9 +19,10 @@ export function urlService(deps: URLDeps): ServiceImpl<typeof URLService> {
       const ingress = k?.group === "networking.k8s.io" && k.kind === "Ingress";
       const route = k?.group === "gateway.networking.k8s.io" && k.kind === "HTTPRoute";
       if (!ingress && !route) throw new ConnectError("only Ingresses and HTTPRoutes serve URLs", Code.InvalidArgument);
-      const o = ingress ? deps.world(ref.context).find("Ingress", ref.namespace, ref.name) : undefined;
-      if (!o?.ing) throw new ConnectError(`${k?.kind} ${ref.namespace}/${ref.name} not found`, Code.NotFound);
-      const urls = o.ing.hosts.filter((h) => !h.includes("*")).map((h) => `https://${h}/`);
+      const o = deps.world(ref.context).find(ingress ? "Ingress" : "HTTPRoute", ref.namespace, ref.name);
+      const hosts = o?.ing?.hosts ?? o?.gw?.spec.hostnames;
+      if (!hosts) throw new ConnectError(`${k?.kind} ${ref.namespace}/${ref.name} not found`, Code.NotFound);
+      const urls = hosts.filter((h) => !h.includes("*")).map((h) => `https://${h}/`);
       return { urls, reason: urls.length ? "" : "Its rules have only wildcard hosts." };
     },
   };

@@ -217,6 +217,9 @@ message StreamStatus {
   }
   Code code = 1;
   string message = 2;
+  // What the rows may lack, for the user: "No permission to list SecurityPolicy in shop". The rows are
+  // valid: `code` can be OK. Each STATUS replaces the previous notices.
+  repeated string notices = 3;
 }
 
 message WatchGraphRequest {

@@ -2,8 +2,10 @@ package kube
 
 import (
 	"context"
+	"maps"
 	"slices"
 
+	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
@@ -25,22 +27,29 @@ const (
 	relSecrets    = "secrets"
 	relPVCs       = "pvcs"
 	relPV         = "pv"
+	relPolicies   = "policies"
+	relBackends   = "backends"
+	relGateways   = "gateways"
 )
 
 var relationMeta = map[string]struct {
-	title  string
-	target *ketuiv1.KindRef
+	title   string
+	target  *ketuiv1.KindRef  // nil = its members can be of several kinds
+	columns []*ketuiv1.Column // what the Relation says about its members, besides their own columns
 }{
-	relOwner:      {"Owner", nil},
-	relOwned:      {"Owned", nil},
-	relEvents:     {"Events", &ketuiv1.KindRef{Version: "v1", Kind: "Event"}},
-	relPods:       {"Pods", &ketuiv1.KindRef{Version: "v1", Kind: "Pod"}},
-	relNode:       {"Node", &ketuiv1.KindRef{Version: "v1", Kind: "Node"}},
-	relServices:   {"Services", &ketuiv1.KindRef{Version: "v1", Kind: "Service"}},
-	relConfigMaps: {"ConfigMaps", &ketuiv1.KindRef{Version: "v1", Kind: "ConfigMap"}},
-	relSecrets:    {"Secrets", &ketuiv1.KindRef{Version: "v1", Kind: "Secret"}},
-	relPVCs:       {"PVCs", &ketuiv1.KindRef{Version: "v1", Kind: "PersistentVolumeClaim"}},
-	relPV:         {"PV", &ketuiv1.KindRef{Version: "v1", Kind: "PersistentVolume"}},
+	relOwner:      {title: "Owner"},
+	relOwned:      {title: "Owned"},
+	relEvents:     {title: "Events", target: &ketuiv1.KindRef{Version: "v1", Kind: "Event"}},
+	relPods:       {title: "Pods", target: &ketuiv1.KindRef{Version: "v1", Kind: "Pod"}},
+	relNode:       {title: "Node", target: &ketuiv1.KindRef{Version: "v1", Kind: "Node"}},
+	relServices:   {title: "Services", target: &ketuiv1.KindRef{Version: "v1", Kind: "Service"}},
+	relConfigMaps: {title: "ConfigMaps", target: &ketuiv1.KindRef{Version: "v1", Kind: "ConfigMap"}},
+	relSecrets:    {title: "Secrets", target: &ketuiv1.KindRef{Version: "v1", Kind: "Secret"}},
+	relPVCs:       {title: "PVCs", target: &ketuiv1.KindRef{Version: "v1", Kind: "PersistentVolumeClaim"}},
+	relPV:         {title: "PV", target: &ketuiv1.KindRef{Version: "v1", Kind: "PersistentVolume"}},
+	relPolicies:   {title: "Policies", columns: []*ketuiv1.Column{viaColumn()}},
+	relBackends:   {title: "Backends"},
+	relGateways:   {title: "Gateways"},
 }
 
 var (
@@ -90,6 +99,9 @@ func relationNames(gk schema.GroupKind) []string {
 	case gk == gkPVC:
 		specific = []string{relPods, relPV}
 	}
+	for _, lr := range linkRelations[gk] {
+		specific = append(specific, lr.name)
+	}
 	return append(specific, relOwner, relOwned, relEvents)
 }
 
@@ -107,7 +119,7 @@ func relationInfos(gk schema.GroupKind) []*ketuiv1.RelationInfo {
 	out := make([]*ketuiv1.RelationInfo, 0, len(names))
 	for _, n := range names {
 		md := relationMeta[n]
-		info := &ketuiv1.RelationInfo{Name: n, Title: md.title}
+		info := &ketuiv1.RelationInfo{Name: n, Title: md.title, Columns: md.columns}
 		if md.target != nil {
 			info.Target = &ketuiv1.KindRef{Group: md.target.Group, Version: md.target.Version, Kind: md.target.Kind}
 		}
@@ -121,6 +133,21 @@ type node struct {
 	ci  *cachedInformer
 	obj any
 	sum *ketuiv1.Summary
+	// fields are what the Relation says about it (relationMeta.columns).
+	fields map[string]string
+}
+
+// summary is its Summary as a member of the Relation. The cached one is shared: it isn't changed.
+func (n node) summary() *ketuiv1.Summary {
+	if len(n.fields) == 0 {
+		return n.sum
+	}
+	s := proto.Clone(n.sum).(*ketuiv1.Summary)
+	if s.Fields == nil {
+		s.Fields = map[string]string{}
+	}
+	maps.Copy(s.Fields, n.fields)
+	return s
 }
 
 func (n node) uid() types.UID { return types.UID(n.sum.GetRef().GetUid()) }
@@ -134,9 +161,11 @@ func (n node) unstructured() *unstructured.Unstructured {
 type relResult struct {
 	members []node
 	needs   []informerKey // informers the result depends on (to lease and wait for)
-	// soft are best-effort informers (metadata-only `owned` candidates): leased like needs, but
+	// soft are best-effort informers (`owned` candidates, link Relations): leased like needs, but
 	// their errors never become the stream's status, and one that failed counts as synced.
 	soft []informerKey
+	// notices tell the user what the result may lack.
+	notices []string
 }
 
 func (r *relResult) need(keys ...informerKey) { r.needs = append(r.needs, keys...) }
@@ -202,6 +231,12 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 	}
 	ns, uid := acc.GetNamespace(), string(acc.GetUID())
 	u := from.unstructured()
+
+	if lr, ok := linkRelationOf(gk, rel); ok {
+		cs.evalLinks(ctx, &r, from, lr)
+		r.members = dedupeNodes(r.members)
+		return r
+	}
 
 	switch rel {
 	case relOwner:

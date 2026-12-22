@@ -110,6 +110,23 @@ const DEFS: KindDef[] = [
     group: "kustomize.toolkit.fluxcd.io", version: "v1", kind: "Kustomization", resource: "kustomizations", namespaced: true, shortNames: ["ks"], core: false,
     columns: [["ready", "Ready", S, 0], ["suspended", "Suspended", S, 0], ["status", "Status", S, 1], AGE],
   },
+  // Gateway API and Envoy Gateway: no typed columns, as in the Backend.
+  ...([
+    ["HTTPRoute", "httproutes", []],
+    ["GRPCRoute", "grpcroutes", []],
+    ["TLSRoute", "tlsroutes", []],
+    ["Gateway", "gateways", ["gtw"]],
+    ["BackendTLSPolicy", "backendtlspolicies", ["btlspolicy"]],
+  ] as const).map(([kind, resource, shortNames]): KindDef => ({
+    group: "gateway.networking.k8s.io", version: "v1", kind, resource, namespaced: true, shortNames: [...shortNames], core: false, columns: [AGE],
+  })),
+  ...([
+    ["SecurityPolicy", "securitypolicies", ["sp"]],
+    ["BackendTrafficPolicy", "backendtrafficpolicies", ["btp"]],
+    ["ClientTrafficPolicy", "clienttrafficpolicies", ["ctp"]],
+  ] as const).map(([kind, resource, shortNames]): KindDef => ({
+    group: "gateway.envoyproxy.io", version: "v1alpha1", kind, resource, namespaced: true, shortNames: [...shortNames], core: false, columns: [AGE],
+  })),
 ];
 
 const READ_VERBS = ["get", "list", "watch"];
@@ -199,7 +216,15 @@ const REL_TITLES: Record<string, [title: string, target: string]> = {
   secrets: ["Secrets", "Secret"],
   pvcs: ["PVCs", "PersistentVolumeClaim"],
   pv: ["PersistentVolume", "PersistentVolume"],
+  policies: ["Policies", ""],
+  backends: ["Backends", ""],
+  gateways: ["Gateways", ""],
 };
+
+/** What a Relation says about its members, besides their kind's columns. */
+const REL_COLUMNS: Record<string, Col[]> = { policies: [["via", "Via", S, 0]] };
+
+const ROUTES = ["HTTPRoute", "GRPCRoute", "TLSRoute"];
 
 /** Every Relation name the engine knows (layout validation). */
 export const RELATION_NAMES: ReadonlySet<string> = new Set(Object.keys(REL_TITLES));
@@ -210,12 +235,14 @@ export function relationsFor(kind: string): string[] {
   if (kind === "Pod") rels.push("node", "services", "configmaps", "secrets", "pvcs");
   if (["Service", "Node", "ConfigMap", "Secret", "PersistentVolumeClaim"].includes(kind)) rels.push("pods");
   if (kind === "PersistentVolumeClaim") rels.push("pv");
+  if (ROUTES.includes(kind)) rels.push("policies", "backends", "gateways");
   return rels;
 }
 
 export function relationInfos(kind: string): RelationInfo[] {
   return relationsFor(kind).map((name) => {
     const [title, target] = REL_TITLES[name];
-    return create(RelationInfoSchema, { name, title, target: target ? kindRef(target) : undefined });
+    const columns = (REL_COLUMNS[name] ?? []).map(([key, t, type, priority]) => ({ key, title: t, type, priority: priority ?? 0 }));
+    return create(RelationInfoSchema, { name, title, target: target ? kindRef(target) : undefined, columns });
   });
 }
