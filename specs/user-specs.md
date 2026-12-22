@@ -327,10 +327,10 @@ With rows marked, only the marked rows are copied.
 
 ## 12. Protected Contexts
 
-**US-12.1** Contexts whose names contain `prod` are Protected by default. I can toggle protection on any Context with `:protect` / `:unprotect`, or in Context settings.
+**US-12.1** Contexts whose names contain `prod` are Protected by default. I can change that pattern, and toggle protection on any Context, in the settings (§19) or with `:protect` / `:unprotect`.
 **US-12.2** In a Protected Context, delete, scale, edit-apply, restart, exec and port-forward ask me to **type the resource's name** to confirm.
-**US-12.3** A Protected Context can also be made **read-only**. Mutating actions are then hidden and shortcuts show a "read-only Context" toast.
-**US-12.4** Protected Tabs show ⛔ in the tab bar and the status bar has a red accent.
+**US-12.3** Any Context can be made **read-only**, whatever its name; until I undo it, it counts as Protected too. Mutating actions are then hidden and shortcuts show a "read-only Context" toast.
+**US-12.4** Protected Tabs show ⛔ in the tab bar and the status bar is red, or in the Context's own accent colour if I gave it one (US-19.3). The red shield always stays.
 
 ---
 
@@ -353,6 +353,7 @@ With rows marked, only the marked rows are copied.
 | `Shift+T` | Timeline view (again: back) (§18) |
 | `Shift+H` / `Alt+H` | Page history: search and reopen a page (US-5.9) |
 | `:pf` | Port-forward list (§17) |
+| `Ctrl+,` / `⌘,` | Settings |
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
@@ -506,3 +507,22 @@ The question during an incident: **what happened, and in what order?** The Timel
 **US-18.6** With no events in the window, the view says so calmly, and reminds that the API server only keeps about an hour of events. Forbidden, expired credentials and unreachable clusters are shown as in any Pane (§13).
 
 Later: keep events in the Backend beyond the API server's retention, mark rollouts on the axis, export the window for a post-mortem.
+
+---
+
+## 19. Settings
+
+**US-19.1** The gear in the tab bar, `Ctrl+,` (`⌘,`) or `:settings` opens the settings: a menu of sections on the left, the chosen section on the right. A change applies at once, in every window, and is kept in `config.yaml`.
+
+**US-19.2 Contexts: protection.** Each Context has two checkboxes:
+- **Confirm changes**: it is Protected (§12). While the Context is read-only, it is checked and can't be changed.
+- **Read-only**: nothing can be changed in it. Unchecking it gives back the protection it had before.
+
+Above the list, I can edit the pattern that protects Contexts by name (a regular expression, `prod` by default). Empty means none. An invalid one is refused with the reason. A Context whose own **Confirm changes** box I set no longer follows the pattern.
+
+**US-19.3 Contexts: accent.** I pick one of eight colours for a Context, or the default.
+- With a Tab of that Context active, the whole app takes the colour: focused Pane, selected row, buttons, status bar.
+- The Context's name has its colour in the tab bar, the Context picker, the Context column and the fleet strip. Its Tab keeps a coloured edge when it isn't active.
+- A fleet Tab takes a colour only when all its Contexts have the same one.
+- Dialogs that change a resource still show a Protected Context in red.
+- The accent doesn't change the protection.

@@ -140,8 +140,14 @@ Directory: `$XDG_CONFIG_HOME/ketui/`, falling back to `~/.config/ketui/`. All fi
 protectPattern: "prod"        # regex, matched against the Context name; default "prod"
 contextIdleSeconds: 600
 contexts:
-  prod-eu: { protected: true, readOnly: false }   # explicit entries override protectPattern
+  prod-eu: { protected: true }  # overrides protectPattern
+  staging: { readOnly: true }   # also Protected, as long as it is read-only
+  dev: { accent: teal }         # protectPattern still decides
 ```
+- Each setting stands alone; one that is absent has no effect on the others.
+- `UpdateContext` changes only the fields it is given, and removes an entry left without settings. `SetProtectPattern` refuses an invalid regex with `InvalidArgument`. Both rewrite the file, so its comments are lost.
+- `WatchContexts` sends the result: the settings in each `ContextInfo`, and `protect_pattern`.
+- `accent` is a colour name of the Frontend's palette. The Backend doesn't interpret it, and the Frontend ignores a name it doesn't know.
 
 **`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).
 
@@ -674,6 +680,14 @@ web/src/
 - **Lanes** (`buildLanes`, `timeline.ts`): events whose `last_seen` is in the window (default 1 h, then 30 and 15 min), grouped by involved object (uid, else kind/namespace/name, per Context), most recent `last_seen` first. Times later than now (clock skew) are clamped to now. Rebuilt when a feed changes and on the shared 5 s age clock.
 - **Axis**: ticks on round clock times (1, 2, 5, 10, 15 or 30 min steps, at most 7, or 4 below 700 px), none under the "now" label. An event is drawn at `last_seen`, with a bar from `first_seen` when `count > 1`; both clamped to the window.
 - Window and warnings-only are view state (not saved). The filter is the Primary Pane's (`tab.primary.filter`).
+
+### 8.3.7 Settings and accents (`features/settings`, `features/contexts`, user-specs §19)
+
+- `SETTINGS_SECTIONS` (`sections.ts`) lists the sections: id, label, icon and component. `SettingsDialog` only draws the menu and the chosen one, so a new section is one entry.
+- `features/contexts/contextSettings.ts` holds the calls that save a Context's settings, shared with the Command Bar. Nothing is applied locally: the change comes back through `WatchContexts`.
+- **Accents.** `ACCENTS` (`accent.ts`) names the colours; `index.css` gives each a hue and a chroma, and each theme gives the lightness. `data-accent` recolours an element and all it holds.
+  - `App` sets it on `<html>` from the active Tab.
+  - `contextTone(context, plain)` gives the props that colour one Context's name.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts

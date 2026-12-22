@@ -10,7 +10,10 @@ Any user-facing client of the Backend (for example the TUI, or a 3D view). A Fro
 One Kubernetes cluster-and-credentials target, as named in the user's kubeconfig.
 
 **Protected Context**
-A Context where every change (delete, scale, edit, restart, exec, port-forward) needs you to type the resource's name to confirm, and which is clearly marked wherever it appears. A Protected Context can also be made read-only.
+A Context where every change (delete, scale, edit, restart, exec, port-forward) needs you to type the resource's name to confirm, and which is clearly marked wherever it appears. A Context can also be made read-only, which protects it too.
+
+**Accent**
+The colour the user gives a Context, from a fixed palette. The app takes the colour of the active Tab's Context. It says nothing about protection.
 
 **Summary**
 A compact description of one resource: its identity, status, owners and the key fields for its kind. A Frontend works with Summaries and asks for the full resource only when it needs it.
