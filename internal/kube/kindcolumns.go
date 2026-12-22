@@ -66,6 +66,9 @@ func (cs *ctxState) readColumns(ctx context.Context, cl *ctxClients, ki *kindInf
 	if p.freshAt(cs.m.clock.Now()) {
 		return
 	}
+	if priorityFunc(ctx)() == PriorityBackground {
+		ctx = WithPriority(ctx, PriorityView) // a Watch may be waiting for `reading`: never hold it
+	}
 	crd, err := cl.pub.Dynamic.Resource(gvrCRDs).Get(ctx, ki.gvr.Resource+"."+ki.gvr.Group, metav1.GetOptions{})
 	switch {
 	case err == nil:

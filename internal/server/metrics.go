@@ -35,6 +35,7 @@ func (s *Server) WatchMetrics(ctx context.Context, req *connect.Request[ketuiv1.
 	}
 	ticker := time.NewTicker(s.opts.MetricsInterval)
 	defer ticker.Stop()
+	ctx = kube.WithPriority(ctx, kube.PriorityView) // polled: it must not hold up what the user opens
 	for {
 		batch, err := s.pollMetrics(ctx, cl, req.Msg)
 		if err != nil {

@@ -78,7 +78,7 @@ func (f *firstPages) clear() {
 }
 
 // Prefetch reads the first page of kinds the user may open next, one request at a time, in the
-// background. It never warms a Context, and errors are left to the Watch that opens the kind.
+// background (PriorityBackground). It never warms a Context, and errors are left to the Watch that opens the kind.
 func (m *manager) Prefetch(contextName string, namespaces []string, kinds []*ketuiv1.KindRef) error {
 	cs, err := m.ctxState(contextName)
 	if err != nil {
@@ -87,7 +87,7 @@ func (m *manager) Prefetch(contextName string, namespaces []string, kinds []*ket
 	if !cs.isWarm() || len(namespaces) > maxPrefetchNamespaces {
 		return nil
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(WithPriority(context.Background(), PriorityBackground))
 	go func() {
 		defer cancel()
 		cs.prefetching.Lock()

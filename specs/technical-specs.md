@@ -211,7 +211,18 @@ The contract is `internal/kube/contract.go`.
   - An unreadable file is skipped with a warning. `current-context` is the first file's that names a loaded Context.
   - Refreshed credentials are persisted to the Context's own file, unless its user was renamed.
 - Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
-- Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter. Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
+- **Request scheduler** (`scheduler.go`, `priority.go`): each Context has one `rest.Config`, whose rate limiter (`QPS=20, Burst=40`) serves the highest priority first, then the oldest request. The priority travels in the request's `context`:
+
+  | Priority | Requests |
+  |---|---|
+  | `PriorityUser` (the default) | what the user waits for: early rows, namespaces, an opened object, actions, logs |
+  | `PriorityView` | what completes the view: the informers it uses, pods and namespaces, usage polling |
+  | `PriorityBackground` | the core kinds nobody opened yet, Prefetch |
+
+  - Background requests are held while a user's request has no answer yet, and 100ms after it. A request that hangs holds them for 3s at most, and no request is held longer than that.
+  - A request that was sent is never interrupted.
+  - An informer moves from background to view when a Watch asks for it, even while its request is waiting.
+- Discovery has its own limiter (`QPS=50, Burst=300`, as kubectl): with one request per API group, it would otherwise hold up the lists.
 - Discovery is cached in memory with a 10-minute TTL; older results are used while a new run goes on in the background. It waits for every API group, so nothing that opens a kind waits for it:
   - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it. `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
   - They include the standard kinds of Kubernetes 1.23 and later (HorizontalPodAutoscaler, NetworkPolicy, RBAC…). Once discovery says that a cluster only serves another version, that one is used.

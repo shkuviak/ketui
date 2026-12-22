@@ -23,6 +23,8 @@ type ctxClients struct {
 	meta metadata.Interface
 	// direct asks the cluster at each call; pub.Discovery always fetches every group.
 	direct discovery.DiscoveryInterface
+	// requests orders the requests of pub and meta (nil with fake clients).
+	requests *scheduler
 }
 
 // listPage reads a page of a resource's objects (ns "" = all namespaces), in the form its informer
@@ -54,7 +56,7 @@ func pointers[T any](items []T) []any {
 // clientFactory builds the clients of a Context. Tests replace it with fakes.
 type clientFactory func(contextName string) (*ctxClients, error)
 
-// restConfigFor builds the rate-limited rest.Config of a Context from the loaded kubeconfig.
+// restConfigFor builds the rest.Config of a Context from the loaded kubeconfig.
 func (m *manager) restConfigFor(contextName string) (*rest.Config, error) {
 	raw, _ := m.rawConfig()
 	if raw == nil {
@@ -68,10 +70,6 @@ func (m *manager) restConfigFor(contextName string) (*rest.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("context %s: %w", contextName, err)
 	}
-	cfg.QPS = m.opts.QPS
-	cfg.Burst = m.opts.Burst
-	// One limiter shared by every client of the Context (and by internal/server, which uses Config).
-	cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(m.opts.QPS, m.opts.Burst)
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = "ketui"
 	}
@@ -97,6 +95,14 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	if err != nil {
 		return nil, err
 	}
+	disc, err := discovery.NewDiscoveryClientForConfig(discoveryConfig(cfg))
+	if err != nil {
+		return nil, err
+	}
+	// Every other client of the Context goes through one scheduler (internal/server's too: they use
+	// Config).
+	requests := newScheduler(m.clock, m.opts.QPS, m.opts.Burst)
+	requests.schedule(cfg)
 	typed, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -109,10 +115,6 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	if err != nil {
 		return nil, err
 	}
-	disc, err := discovery.NewDiscoveryClientForConfig(discoveryConfig(cfg))
-	if err != nil {
-		return nil, err
-	}
 	return &ctxClients{
 		pub: &Clients{
 			Context:   contextName,
@@ -121,8 +123,9 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 			Dynamic:   dyn,
 			Discovery: memory.NewMemCacheClient(disc),
 		},
-		meta:   meta,
-		direct: disc,
+		meta:     meta,
+		direct:   disc,
+		requests: requests,
 	}, nil
 }
 

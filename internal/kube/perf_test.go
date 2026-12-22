@@ -431,3 +431,77 @@ func TestPerfFarCluster(t *testing.T) {
 		})
 	}
 }
+
+// TestPerfBusyCluster opens a kind while the background keeps a small API server busy: its other
+// kinds load, and the first rows of many kinds are prefetched.
+func TestPerfBusyCluster(t *testing.T) {
+	const maxFirst = 1200 * time.Millisecond
+	var worst, total time.Duration
+	n := 0
+	for _, after := range []time.Duration{1000, 1500, 2000, 2500, 3000, 3500} {
+		c := slowBigCluster()
+		c.warmUp()
+		c.workers = make(chan struct{}, 1)
+		t.Run(fmt.Sprintf("after=%dms", after), func(t *testing.T) {
+			m := c.open(t)
+			go openKind(t, m, "", "Pod", 20*time.Second, "team-07")
+			time.Sleep(300 * time.Millisecond)
+			var kinds []*ketuiv1.KindRef
+			for _, b := range builtins {
+				if b.gvr != gvrIngresses {
+					kinds = append(kinds, kindRefOf(b.gvr.Group, b.kind))
+				}
+			}
+			if err := m.Prefetch("sim", nil, kinds); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(after*time.Millisecond - 300*time.Millisecond)
+			o := openKind(t, m, "networking.k8s.io", "Ingress", 10*time.Second, "team-07")
+			t.Logf("PERF busy Ingress first=%5dms", o.first.Milliseconds())
+			if o.first == 0 {
+				t.Error("no rows")
+			}
+			worst, total, n = max(worst, o.first), total+o.first, n+1
+		})
+	}
+	t.Logf("PERF busy average=%dms worst=%dms", (total / time.Duration(max(n, 1))).Milliseconds(), worst.Milliseconds())
+	if worst > maxFirst {
+		t.Errorf("first rows after %v, want at most %v", worst, maxFirst)
+	}
+}
+
+// TestPerfFullLimit opens a kind on a quick cluster while linked Panes and a Prefetch have used up
+// the request limit of the Context.
+func TestPerfFullLimit(t *testing.T) {
+	const maxFirst = 400 * time.Millisecond
+	c := slowBigCluster()
+	c.warmUp()
+	c.latency, c.perObject, c.bandwidth = 5*time.Millisecond, 10*time.Microsecond, 100<<20
+	c.workers = make(chan struct{}, 16)
+	m := c.open(t)
+	go openKind(t, m, "", "Pod", 20*time.Second, "team-07")
+	time.Sleep(time.Second)
+	cs, err := m.ctxState("sim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []*ketuiv1.KindRef
+	for _, b := range builtins {
+		if b.gvr != gvrIngresses {
+			kinds = append(kinds, kindRefOf(b.gvr.Group, b.kind))
+		}
+	}
+	if err := m.Prefetch("sim", []string{"team-01", "team-02", "team-03"}, kinds); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	for _, b := range builtins[:20] { // what `owned` leases for one object
+		cs.acquireKey(informerKey{gvr: b.gvr, meta: true})
+	}
+	time.Sleep(400 * time.Millisecond)
+	o := openKind(t, m, "networking.k8s.io", "Ingress", 15*time.Second, "team-07")
+	t.Logf("PERF full limit Ingress first=%5dms", o.first.Milliseconds())
+	if o.first == 0 || o.first > maxFirst {
+		t.Errorf("first rows after %v, want at most %v", o.first, maxFirst)
+	}
+}

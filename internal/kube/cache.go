@@ -1,9 +1,11 @@
 package kube
 
 import (
+	"context"
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -43,9 +45,11 @@ type cachedInformer struct {
 	stopped    bool
 	startTimer Timer
 	idleTimer  Timer
-	stopCh     chan struct{}
+	ctx        context.Context // of its requests; set once when started
+	stop       context.CancelFunc
 	informer   cache.SharedIndexInformer // set once when started
 
+	inView   atomic.Bool   // a view needs it, or did: its requests go before the background's
 	syncedCh chan struct{} // closed once the initial list is in
 
 	mu         sync.RWMutex
@@ -155,7 +159,7 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 		return
 	}
 	ci.started = true
-	ci.stopCh = make(chan struct{})
+	ci.ctx, ci.stop = context.WithCancel(withPriorityFunc(context.Background(), ci.priority))
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
 	if ci.key.meta || metadataOnly[ci.key.gvr] {
@@ -171,13 +175,22 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 		DeleteFunc: ci.onDelete,
 	})
 	ci.informer = inf
-	go inf.Run(ci.stopCh)
+	go inf.RunWithContext(ci.ctx)
 	// Synced means our handler has seen the initial list (so Summaries are in), not only the store.
 	hasSynced := inf.HasSynced
 	if reg != nil {
 		hasSynced = reg.HasSynced
 	}
-	go ci.waitSynced(hasSynced, ci.stopCh)
+	go ci.waitSynced(hasSynced, ci.ctx.Done())
+}
+
+// priority is the Priority of the informer's requests. Its list is of the whole cluster: the rows a
+// user waits for come from the early rows.
+func (ci *cachedInformer) priority() Priority {
+	if ci.inView.Load() {
+		return PriorityView
+	}
+	return PriorityBackground
 }
 
 // stopLocked stops the informer. Called with cs.mu held.
@@ -195,7 +208,7 @@ func (ci *cachedInformer) stopLocked() {
 		ci.idleTimer = nil
 	}
 	if ci.started {
-		close(ci.stopCh)
+		ci.stop()
 	}
 }
 
@@ -351,7 +364,7 @@ func (ci *cachedInformer) watchRecovery() {
 	}()
 	for {
 		select {
-		case <-ci.stopCh:
+		case <-ci.ctx.Done():
 			return
 		case <-t.C:
 		}
@@ -473,8 +486,11 @@ func (cs *ctxState) warmLocked(cl *ctxClients) {
 		cs.informers[key] = newCachedInformer(cs, key, cs.kindByGVR(b.gvr), true)
 	}
 	pods := cs.informers[informerKey{gvr: gvrPods}]
-	pods.startLocked(cl)                                          // always: their count decides how events are watched
-	cs.informers[informerKey{gvr: gvrNamespaces}].startLocked(cl) // few, and needed to change scope
+	namespaces := cs.informers[informerKey{gvr: gvrNamespaces}]
+	pods.inView.Store(true)
+	namespaces.inView.Store(true)
+	pods.startLocked(cl)       // always: their count decides how events are watched
+	namespaces.startLocked(cl) // few, and needed to change scope
 	cs.loadCoreLocked()
 	go cs.decideLarge(cs.warmGen, pods, cs.largeDecided, cl)
 }
@@ -486,7 +502,7 @@ func (cs *ctxState) decideLarge(gen int, pods *cachedInformer, decided chan stru
 	defer t.Stop()
 	for !pods.isSynced() && pods.getStatus() == nil {
 		select {
-		case <-pods.stopCh:
+		case <-pods.ctx.Done():
 			return
 		case <-t.C:
 		}
@@ -595,8 +611,8 @@ func (cs *ctxState) stopAllLocked() {
 }
 
 // acquireKey takes a lease on an informer. A core informer whose turn hasn't come yet
-// (loadCoreLocked) starts LazyKindDelay later, and runs while the Context is warm; other (lazy) informers start LazyKindDelay after their first lease, if
-// still leased then, and stop LazyKindIdle after their last lease.
+// (loadCoreLocked) starts LazyKindDelay later, and runs while the Context is warm; other (lazy)
+// informers start LazyKindDelay after their first lease, if still leased then, and stop LazyKindIdle after their last lease.
 func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -608,6 +624,9 @@ func (cs *ctxState) acquireKey(key informerKey) *cachedInformer {
 		}
 		ci = newCachedInformer(cs, key, ki, false)
 		cs.informers[key] = ci
+	}
+	if !ci.inView.Swap(true) && cs.cl != nil {
+		cs.cl.requests.recheck()
 	}
 	if ci.core {
 		cs.startSoonLocked(ci)
