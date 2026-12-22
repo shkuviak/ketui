@@ -69,6 +69,7 @@ function matchSel(s: Summary, sel: SelRef | undefined) {
 }
 
 const genericColumns: Column[] = []
+const noRows: Summary[] = []
 
 export function ResourcePane(p: ResourcePaneProps) {
   const { tab, paneId } = p
@@ -98,8 +99,10 @@ export function ResourcePane(p: ResourcePaneProps) {
   const kindsReady = useCluster((s) => contexts.every((c) => kindSettled(s, c, rowKind)))
 
   // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).
-  const rows = useLiveRows(() => {
-    if (!view || !kindsReady) return []
+  // `complete`: these rows come from a full load. While a kind loads, some rows are still to come; a
+  // large table may also be a moment behind its feed.
+  const { rows, complete } = useLiveRows(() => {
+    if (!view || !kindsReady) return { rows: noRows, complete: false }
     const metric = metricsOn
       ? (s: Summary, which: 'cpu' | 'mem') => {
           const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
@@ -107,7 +110,7 @@ export function ResourcePane(p: ResourcePaneProps) {
           return arr?.length ? arr[arr.length - 1] : -1
         }
       : undefined
-    return computeRows(view.values(), filter, sort, columns, metric)
+    return { rows: computeRows(view.values(), filter, sort, columns, metric), complete: view.synced }
   }, version + metricVersion, [view, kindsReady, filter, sort.id, sort.desc, columns, metricsOn])
 
   // Stable while metrics don't change: a new object would rebuild the table's columns and row model.
@@ -131,19 +134,33 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   // Keep the selection valid: fill in uid, fall back to a neighbour when the row vanished.
   const { onSelect, autoSelect, focused } = p
-  const synced = kindsReady && !!view?.synced
+  // The row the cursor was put on before every row was there: it follows the first row until the
+  // load is complete, unless the user takes over (`choose`, or by leaving the Pane).
+  const provisional = useRef<string | null>(null)
   useEffect(() => {
     if (selectedRow) {
-      if (p.selected && !p.selected.uid && selectedRow.ref?.uid) onSelect(selFromSummary(selectedRow))
+      const follows = focused && provisional.current === rowId(selectedRow)
+      const cursor = follows ? rows[0] : selectedRow
+      provisional.current = follows && !complete ? rowId(cursor) : null
+      if (cursor !== selectedRow || (p.selected && !p.selected.uid && cursor.ref?.uid)) onSelect(selFromSummary(cursor))
       return
     }
     if (!rows.length) {
-      if (synced && p.selected && autoSelect && !filter) onSelect(undefined)
+      if (complete && p.selected && autoSelect && !filter) onSelect(undefined)
       return
     }
-    if (!synced && p.selected) return // wait for the snapshot before giving up on a drilled-in selection
-    if (autoSelect || focused) onSelect(selFromSummary(rows[clamp(lastIdx.current, 0, rows.length - 1)]))
-  }, [selectedRow, rows, synced, autoSelect, focused, p.selected, onSelect, filter])
+    const hidden = !!view?.get(resourceKey(p.selected)) // by the filter
+    if (!complete && p.selected && !hidden) return // its row may still arrive
+    if (!autoSelect && !focused) return
+    const cursor = rows[complete ? clamp(lastIdx.current, 0, rows.length - 1) : 0]
+    provisional.current = complete ? null : rowId(cursor)
+    onSelect(selFromSummary(cursor))
+  }, [selectedRow, rows, complete, view, autoSelect, focused, p.selected, onSelect, filter])
+  /** Puts the cursor where the user asks. */
+  const choose = (s: Summary) => {
+    provisional.current = null
+    onSelect(selFromSummary(s))
+  }
 
   const { onStatus, onRows } = p
   useEffect(() => {
@@ -157,7 +174,7 @@ export function ResourcePane(p: ResourcePaneProps) {
     if (!rows.length) return
     const base = selIdx < 0 ? (delta > 0 ? -1 : rows.length) : selIdx
     const n = clamp(base + delta, 0, rows.length - 1)
-    onSelect(selFromSummary(rows[n]))
+    choose(rows[n])
   }
   const page = () => {
     const el = document.querySelector(`[data-pane="${scope}"] [role=grid]`)
@@ -177,8 +194,8 @@ export function ResourcePane(p: ResourcePaneProps) {
   }, [selKey, contentKey])
   useEffect(() => {
     // Live updates keep the Selection; rows deleted from the cluster drop out (once the snapshot is complete).
-    if (view && synced) dispatchSelection(selKey, { type: 'prune', exists: (id) => view.get(id) !== undefined })
-  }, [selKey, view, synced, version])
+    if (view && complete) dispatchSelection(selKey, { type: 'prune', exists: (id) => view.get(id) !== undefined })
+  }, [selKey, view, complete, version])
   const markedItems = useMemo(
     () => (view ? [...marked].map((id) => view.get(id)).filter((x): x is Summary => !!x) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,7 +216,7 @@ export function ResourcePane(p: ResourcePaneProps) {
     const from = selIdx < 0 ? 0 : selIdx
     const to = clamp(from + delta, 0, rows.length - 1)
     dispatchSelection(selKey, { type: 'extend', rows: ids(), from: rowId(rows[from]), to: rowId(rows[to]) })
-    onSelect(selFromSummary(rows[to]))
+    choose(rows[to])
   }
   // Custom commands (US-7.8): `.` opens the run menu for the Selection, else the cursor row.
   const allCommands = useCommands((s) => s.commands)
@@ -360,7 +377,7 @@ export function ResourcePane(p: ResourcePaneProps) {
         {message || 'The resource no longer exists.'}
       </EmptyState>
     )
-  } else if (!synced && total === 0) {
+  } else if (!complete && rows.length === 0) {
     body = <SkeletonRows />
   } else if (rows.length === 0) {
     body = (
@@ -391,7 +408,7 @@ export function ResourcePane(p: ResourcePaneProps) {
           tabActions.focus(tab.id, paneId)
           if (mods.toggle) dispatchSelection(selKey, { type: 'toggle', id: rowId(s) })
           else if (mods.range && selectedRow) dispatchSelection(selKey, { type: 'extend', rows: ids(), from: rowId(selectedRow), to: rowId(s) })
-          onSelect(selFromSummary(s))
+          choose(s)
         }}
         marked={marked}
         onRowActivate={(s) => p.onActivate(s)}
