@@ -56,6 +56,9 @@ describe("mock layouts", () => {
     expect(table("", "PersistentVolumeClaim")).toEqual(["overview: P 60 | (pods 50 / pv 50) 40"]);
     expect(table("batch", "Job")).toEqual(["overview: P 60 | (pods 55 / events 45) 40", "debug: P 45 | (pods 35 / logs 65) 55"]);
     expect(table("batch", "CronJob")).toEqual(["overview: P 60 | (owned 55 / events 45) 40"]);
+    for (const k of ["HTTPRoute", "GRPCRoute", "TLSRoute"]) {
+      expect(table("gateway.networking.k8s.io", k)).toEqual(["overview: P 60 | (policies 40 / backends 25 / events 35) 40"]);
+    }
     expect(table("", "")).toEqual(["overview: P 60 | (owned 55 / events 45) 40"]);
     expect(layouts.every((l) => l.builtin && l.presets.every((p) => p.builtin && !p.overridden))).toBe(true);
     // No explicit sources: events under pods follows the selected pod, debug logs follow pods / containers.

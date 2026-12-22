@@ -107,7 +107,29 @@ var (
 )
 
 // extraCustomKinds are the custom kinds of the fake cluster besides Widget.
-var extraCustomKinds = map[schema.GroupVersionResource]string{gvrGadgets: "Gadget", gvrSprockets: "Sprocket", gvrThings: "Thing"}
+var extraCustomKinds = map[schema.GroupVersionResource]string{
+	gvrGadgets: "Gadget", gvrSprockets: "Sprocket", gvrThings: "Thing",
+	gvrHTTPRoutes: "HTTPRoute", gvrGRPCRoutes: "GRPCRoute", gvrTLSRoutes: "TLSRoute",
+	gvrGateways: "Gateway", gvrListenerSets: "ListenerSet", gvrBackendTLSPolicies: "BackendTLSPolicy",
+	gvrSecurityPolicies: "SecurityPolicy", gvrBackendTrafficPolicies: "BackendTrafficPolicy", gvrClientTrafficPolicies: "ClientTrafficPolicy",
+	// EnvoyExtensionPolicy is left out: a kind this cluster doesn't have.
+}
+
+func gatewayGVR(group, version, resource string) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: group, Version: version, Resource: resource}
+}
+
+var (
+	gvrHTTPRoutes             = gatewayGVR(gatewayGroup, "v1", "httproutes")
+	gvrGRPCRoutes             = gatewayGVR(gatewayGroup, "v1", "grpcroutes")
+	gvrTLSRoutes              = gatewayGVR(gatewayGroup, "v1alpha2", "tlsroutes") // not the version of its group
+	gvrGateways               = gatewayGVR(gatewayGroup, "v1", "gateways")
+	gvrListenerSets           = gatewayGVR(gatewayGroup, "v1", "listenersets")
+	gvrBackendTLSPolicies     = gatewayGVR(gatewayGroup, "v1alpha3", "backendtlspolicies")
+	gvrSecurityPolicies       = gatewayGVR(envoyGroup, "v1alpha1", "securitypolicies")
+	gvrBackendTrafficPolicies = gatewayGVR(envoyGroup, "v1alpha1", "backendtrafficpolicies")
+	gvrClientTrafficPolicies  = gatewayGVR(envoyGroup, "v1alpha1", "clienttrafficpolicies")
+)
 
 type fakeCluster struct {
 	dyn  *dynamicfake.FakeDynamicClient
@@ -190,11 +212,15 @@ func widgetCRD() *unstructured.Unstructured {
 func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 	t.Helper()
 	var dynObjs, metaObjs []runtime.Object
+	var gateways []*unstructured.Unstructured // the fake client would file them under "gatewaies"
 	dynObjs = append(dynObjs, widgetCRD())
 	for _, o := range objs {
 		u := mustUnstructured(t, o)
 		metaObjs = append(metaObjs, objectMeta(u))
-		if !metadataOnly[gvrOfKind(t, u.GroupVersionKind())] {
+		switch gvr := gvrOfKind(t, u.GroupVersionKind()); {
+		case gvr == gvrGateways:
+			gateways = append(gateways, u)
+		case !metadataOnly[gvr]:
 			dynObjs = append(dynObjs, u)
 		}
 	}
@@ -203,8 +229,14 @@ func newFakeCluster(t *testing.T, objs ...runtime.Object) *fakeCluster {
 		t.Fatal(err)
 	}
 	disc := &fakediscovery.FakeDiscovery{Fake: &clienttesting.Fake{Resources: discoveryResources()}}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds(), dynObjs...)
+	for _, g := range gateways {
+		if err := dyn.Tracker().Create(gvrGateways, g, g.GetNamespace()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return &fakeCluster{
-		dyn:  dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds(), dynObjs...),
+		dyn:  dyn,
 		meta: metadatafake.NewSimpleMetadataClient(ms, metaObjs...),
 		disc: disc,
 	}

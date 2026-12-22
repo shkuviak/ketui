@@ -105,6 +105,24 @@ describe("mock transport", () => {
     }
   });
 
+  it("lists the policies that affect a route, with why, its backends and its Gateways", async () => {
+    const related = async (kind: string, namespace: string, name: string, relation: string) => {
+      const from = create(ResourceRefSchema, { context: "staging", kind: { group: "gateway.networking.k8s.io", kind }, namespace, name });
+      const { added } = await snapshot({ context: "staging", selector: { case: "related", value: { from, relation } } });
+      return added.map((s) => [s.ref?.name, s.status, s.fields.via].filter(Boolean).join(" | ")).sort();
+    };
+    expect(await related("HTTPRoute", "checkout", "shop", "policies")).toEqual([
+      "gateway-defaults | Overridden | gateway/public",
+      "shop-oidc | Accepted | this httproute",
+      "shop-retries | Accepted | this httproute",
+      "tls-1-3 | Accepted | gateway/public · listener https",
+      "web-tls | Accepted | service/web",
+    ]);
+    expect(await related("TLSRoute", "checkout", "redis", "policies")).toHaveLength(2); // the Gateway's
+    expect((await related("HTTPRoute", "checkout", "shop", "backends")).map((s) => s.split(" ")[0])).toEqual(["cart", "web"]);
+    expect(await related("GRPCRoute", "payments", "ledger", "gateways")).toEqual(["public | Programmed"]);
+  });
+
   it("emits live ADDED events on scale and builds a graph", async () => {
     const dep = create(ResourceRefSchema, { context: "dev-kind", kind: { group: "apps", kind: "Deployment" }, namespace: "demo", name: "echo" });
     const ac = new AbortController();

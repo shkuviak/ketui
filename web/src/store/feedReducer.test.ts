@@ -41,6 +41,20 @@ describe('feedReduce', () => {
     expect(st.version).toBeGreaterThan(v)
   })
 
+  it('keeps the notices of the last STATUS, whatever its code, until the stream restarts', () => {
+    const st = initialFeedState()
+    const status = (notices: string[]) => ({ type: 'event' as const, event: create(WatchEventSchema, { type: WatchEvent_Type.STATUS, status: { code: StreamStatus_Code.OK, notices } }), now: 1000 })
+    feedReduce(st, { type: 'stream-start' })
+    feedReduce(st, status(['No permission to list A in ns']))
+    feedReduce(st, ev(WatchEvent_Type.SYNCED))
+    expect([st.status, st.notices]).toEqual(['synced', ['No permission to list A in ns']])
+    feedReduce(st, status([]))
+    expect(st.notices).toEqual([])
+    feedReduce(st, status(['again']))
+    feedReduce(st, { type: 'stream-start' })
+    expect(st.notices).toEqual([])
+  })
+
   it('on reconnect keeps old data until the new snapshot is SYNCED, then replaces it', () => {
     const st = initialFeedState()
     feedReduce(st, { type: 'stream-start' })
