@@ -313,11 +313,17 @@ func (m *manager) Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kin
 	if err != nil {
 		return nil, err
 	}
+	return kindMessages(kinds), nil
+}
+
+func (m *manager) BuiltinKinds() []*ketuiv1.Kind { return kindMessages(builtinKinds()) }
+
+func kindMessages(kinds []*kindInfo) []*ketuiv1.Kind {
 	out := make([]*ketuiv1.Kind, len(kinds))
 	for i, k := range kinds {
 		out[i] = k.kind
 	}
-	return out, nil
+	return out
 }
 
 func (m *manager) ResolveKind(ctx context.Context, contextName string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error) {

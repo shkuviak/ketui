@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { kubectlRef } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
-import { useCluster } from '@/store/cluster'
+import { knownKinds, useCluster } from '@/store/cluster'
 import { refFromSel } from '../navigate'
 import { plural } from '../helpers'
 import type { ActionDef } from '../types'
@@ -25,11 +25,11 @@ export const copyRef: ActionDef = {
   label: 'Copy kubectl reference',
   mutating: false,
   run: ({ target }) => {
-    const text = kubectlRef(useCluster.getState().kinds[target.context] ?? [], refFromSel(target))
+    const text = kubectlRef(knownKinds(useCluster.getState(), target.context) ?? [], refFromSel(target))
     copy(text, 'Copied kubectl reference', text)
   },
   bulk: ({ sels }) => {
-    const kinds = useCluster.getState().kinds
-    copy(sels.map((s) => kubectlRef(kinds[s.context] ?? [], refFromSel(s))).join('\n'), `Copied ${plural(sels.length, 'kubectl reference')}`)
+    const state = useCluster.getState()
+    copy(sels.map((s) => kubectlRef(knownKinds(state, s.context) ?? [], refFromSel(s))).join('\n'), `Copied ${plural(sels.length, 'kubectl reference')}`)
   },
 }

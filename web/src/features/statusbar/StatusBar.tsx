@@ -1,7 +1,7 @@
 import { ShieldAlert } from 'lucide-react'
 import { useTabScope, useScopeKinds } from '@/store/useScope'
 import { cn } from '@/lib/utils'
-import { useCluster } from '@/store/cluster'
+import { knownKinds, useCluster } from '@/store/cluster'
 import { usePaneStatus } from '@/store/status'
 import { useActiveTab } from '@/store/tabs'
 import { shortKind } from '@/lib/k8s'
@@ -41,7 +41,7 @@ export function StatusBar() {
   const marked = useMarkedCount(tab ? selectionKey(tab.id, tab.focus) : '')
   const sel = tab ? (tab.selection[tab.focus] ?? tab.selection.primary) : undefined
   // Re-render when the selected row's Context's kinds (and so its capabilities) arrive.
-  useCluster((s) => (sel ? s.kinds[sel.context] : undefined))
+  useCluster((s) => (sel ? knownKinds(s, sel.context) : undefined))
   // Actions apply in the selected resource's own Context.
   const selReadOnly = useProtection(sel?.context ?? tab?.context ?? '').readOnly
   if (!tab || !info) return <div className="h-6 shrink-0 border-t border-border bg-bg-subtle" />

@@ -105,6 +105,15 @@ func builtinKindInfo(b builtin) *kindInfo {
 	}
 }
 
+// builtinKinds are the kinds of builtins, built once.
+var builtinKinds = sync.OnceValue(func() []*kindInfo {
+	out := make([]*kindInfo, len(builtins))
+	for i, b := range builtins {
+		out[i] = builtinKindInfo(b)
+	}
+	return out
+})
+
 func builtinByGVR(gvr schema.GroupVersionResource) *kindInfo {
 	for _, b := range builtins {
 		if b.gvr == gvr {
@@ -135,10 +144,25 @@ func columnsFor(gk schema.GroupKind, crd []*ketuiv1.Column) []*ketuiv1.Column {
 
 // kindCache holds one Context's discovery results.
 type kindCache struct {
+	// fetching is held during discovery, so one runs at a time. Reading the last results only
+	// takes mu: it never waits for the network.
+	fetching sync.Mutex
+
 	mu      sync.Mutex
 	fetched time.Time
 	kinds   []*kindInfo
-	err     error
+}
+
+func (kc *kindCache) last() (kinds []*kindInfo, fetched time.Time) {
+	kc.mu.Lock()
+	defer kc.mu.Unlock()
+	return kc.kinds, kc.fetched
+}
+
+func (kc *kindCache) store(kinds []*kindInfo, fetched time.Time) {
+	kc.mu.Lock()
+	defer kc.mu.Unlock()
+	kc.kinds, kc.fetched = kinds, fetched
 }
 
 // discoverKinds runs discovery (plus a CRD list for printer columns).
@@ -264,35 +288,37 @@ func listCRDColumns(ctx context.Context, cl *ctxClients) map[schema.GroupVersion
 // kindsOf returns the Context's kinds, refreshing discovery when the TTL expired.
 func (cs *ctxState) kindsOf(ctx context.Context, force bool) ([]*kindInfo, error) {
 	kc := &cs.kinds
-	kc.mu.Lock()
-	defer kc.mu.Unlock()
-	now := cs.m.clock.Now()
-	if !force && kc.kinds != nil && now.Sub(kc.fetched) < discoveryTTL {
-		return kc.kinds, nil
+	kc.fetching.Lock()
+	defer kc.fetching.Unlock()
+	start := cs.m.clock.Now()
+	last, fetched := kc.last()
+	if !force && last != nil && start.Sub(fetched) < discoveryTTL {
+		return last, nil
 	}
 	cl, err := cs.clients()
 	if err != nil {
 		return nil, err
 	}
-	if kc.kinds != nil || force {
+	if last != nil || force {
 		cl.pub.Discovery.Invalidate()
 	}
 	kinds, err := discoverKinds(ctx, cl)
 	if err != nil {
-		if kc.kinds != nil {
-			return kc.kinds, nil // keep stale results over none
+		if last != nil {
+			return last, nil // keep stale results over none
 		}
 		return nil, err
 	}
-	kc.kinds, kc.fetched, kc.err = kinds, now, nil
+	kc.store(kinds, start)
+	cs.m.log.Info("kinds discovered", "context", cs.name, "kinds", len(kinds), "took", cs.m.clock.Now().Sub(start))
 	return kinds, nil
 }
 
-// cachedKinds returns discovery results if they were already fetched, without any network call.
+// cachedKinds returns discovery results if they were already fetched. It never waits for the
+// network, not even for a discovery in progress.
 func (cs *ctxState) cachedKinds() []*kindInfo {
-	cs.kinds.mu.Lock()
-	defer cs.kinds.mu.Unlock()
-	return cs.kinds.kinds
+	kinds, _ := cs.kinds.last()
+	return kinds
 }
 
 func matchKind(ki *kindInfo, k *ketuiv1.KindRef) bool {
@@ -314,47 +340,50 @@ func matchKind(ki *kindInfo, k *ketuiv1.KindRef) bool {
 	return false
 }
 
-// resolve finds a kind by KindRef. A version that is not the preferred one is honoured by
+// findKind finds a kind as asked, version included if there is one (nil = none).
+func findKind(kinds []*kindInfo, k *ketuiv1.KindRef) *kindInfo {
+	for _, ki := range kinds {
+		if matchKind(ki, k) {
+			return ki
+		}
+	}
+	return nil
+}
+
+// findKindAnyVersion is findKind, but honours a version that is not the preferred one by
 // re-targeting the preferred kind's resource to that version.
+func findKindAnyVersion(kinds []*kindInfo, k *ketuiv1.KindRef) *kindInfo {
+	if ki := findKind(kinds, k); ki != nil || k.GetVersion() == "" {
+		return ki
+	}
+	if ki := findKind(kinds, &ketuiv1.KindRef{Group: k.GetGroup(), Kind: k.GetKind()}); ki != nil {
+		return withVersion(ki, k.GetVersion())
+	}
+	return nil
+}
+
+// resolve finds a kind by KindRef. Built-in kinds resolve at once: only the others need discovery.
 func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo, error) {
 	if k == nil || k.GetKind() == "" {
 		return nil, fmt.Errorf("%w: empty kind", ErrInvalidRequest)
 	}
-	find := func(kinds []*kindInfo) *kindInfo {
-		loose := &ketuiv1.KindRef{Group: k.GetGroup(), Kind: k.GetKind()}
-		for _, ki := range kinds {
-			if matchKind(ki, k) {
-				return ki
-			}
-		}
-		if k.GetVersion() == "" {
-			return nil
-		}
-		for _, ki := range kinds {
-			if matchKind(ki, loose) {
-				return withVersion(ki, k.GetVersion())
-			}
-		}
-		return nil
+	if ki := findKind(builtinKinds(), k); ki != nil {
+		return ki, nil
 	}
 	kinds, err := cs.kindsOf(ctx, false)
 	if err == nil {
-		if ki := find(kinds); ki != nil {
+		if ki := findKindAnyVersion(kinds, k); ki != nil {
 			return ki, nil
 		}
 		// A CRD may have been added since the last discovery.
 		if kinds, err = cs.kindsOf(ctx, true); err == nil {
-			if ki := find(kinds); ki != nil {
+			if ki := findKindAnyVersion(kinds, k); ki != nil {
 				return ki, nil
 			}
 		}
 	}
-	// Discovery failed (cluster unreachable?): builtin kinds still resolve.
-	var bk []*kindInfo
-	for _, b := range builtins {
-		bk = append(bk, builtinKindInfo(b))
-	}
-	if ki := find(bk); ki != nil {
+	// Discovery failed (cluster unreachable?): another version of a built-in kind still resolves.
+	if ki := findKindAnyVersion(builtinKinds(), k); ki != nil {
 		return ki, nil
 	}
 	if err != nil {

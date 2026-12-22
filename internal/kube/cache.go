@@ -149,8 +149,8 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	ci.stopCh = make(chan struct{})
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
-	if (ci.key.gvr == gvrSecrets || ci.key.meta) && cl.meta != nil {
-		// Secrets: metadata only, never data. `owned` candidates: metadata is all they need.
+	if cl.metadataOnly(ci.key.gvr) || (ci.key.meta && cl.meta != nil) {
+		// `owned` candidates (key.meta): metadata is all they need.
 		inf = metadatainformer.NewFilteredMetadataInformer(cl.meta, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()
 	} else {
 		inf = dynamicinformer.NewFilteredDynamicInformer(cl.pub.Dynamic, ci.key.gvr, ci.key.ns, 0, indexers, nil).Informer()

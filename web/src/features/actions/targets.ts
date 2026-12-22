@@ -52,12 +52,13 @@ const NONE: Summary[] = []
 export function useActionTargets(row: Summary | undefined, marked: readonly Summary[] = NONE): ActionTargets {
   const contexts = useCluster((s) => s.contexts)
   const kinds = useCluster((s) => s.kinds)
+  const builtinKinds = useCluster((s) => s.builtinKinds)
   return useMemo(() => {
     const lookup = (name: string): Protection => {
       const c = contexts.find((x) => x.name === name)
       return { protected: !!c?.protected, readOnly: !!c?.readOnly }
     }
-    void kinds // capabilities arrive with the kinds
+    void [kinds, builtinKinds] // capabilities arrive with the kinds
     return actionTargets(row, marked, lookup)
-  }, [row, marked, contexts, kinds])
+  }, [row, marked, contexts, kinds, builtinKinds])
 }

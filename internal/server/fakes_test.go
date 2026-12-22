@@ -104,11 +104,15 @@ func (f *fakeManager) Clients(name string) (*kube.Clients, error) {
 }
 
 func (f *fakeManager) Kinds(context.Context, string) ([]*ketuiv1.Kind, error) {
+	return f.BuiltinKinds(), nil
+}
+
+func (f *fakeManager) BuiltinKinds() []*ketuiv1.Kind {
 	var out []*ketuiv1.Kind
 	for _, k := range fakeKinds {
 		out = append(out, k.kind)
 	}
-	return out, nil
+	return out
 }
 
 func (f *fakeManager) ResolveKind(_ context.Context, _ string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error) {

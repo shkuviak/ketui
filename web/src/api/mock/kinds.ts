@@ -1,5 +1,6 @@
 // Kind definitions (discovery) for the mock cluster.
 import contractCapabilities from "../../../../testdata/contract/capabilities.json";
+import contractColumns from "../../../../testdata/contract/columns.json";
 import { create } from "@bufbuild/protobuf";
 import {
   Capability,
@@ -174,6 +175,11 @@ export function listKinds(): Kind[] {
       columns: d.columns.map(([key, title, type, priority]) => ({ key, title, type, priority: priority ?? 0 })),
     });
   });
+}
+
+/** The kinds the Backend knows without discovery: those it has typed columns for. */
+export function listBuiltinKinds(): Kind[] {
+  return listKinds().filter((k) => `${k.group}/${k.kind}` in contractColumns);
 }
 
 const WORKLOADS = ["Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob"];

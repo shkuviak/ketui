@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ketui/v1/services.proto.
  */
 export const file_ketui_v1_services: GenFile = /*@__PURE__*/
-  fileDesc("ChdrZXR1aS92MS9zZXJ2aWNlcy5wcm90bxIIa2V0dWkudjEiFQoTTmV3TG9naW5Db2RlUmVxdWVzdCJRChROZXdMb2dpbkNvZGVSZXNwb25zZRIMCgRjb2RlGAEgASgJEisKB2V4cGlyZXMYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjsKDEhlbGxvUmVxdWVzdBIWCg5jbGllbnRfdmVyc2lvbhgBIAEoCRITCgtjbGllbnRfa2luZBgCIAEoCSJOCg1IZWxsb1Jlc3BvbnNlEhcKD2JhY2tlbmRfdmVyc2lvbhgBIAEoCRISCgpjb21wYXRpYmxlGAIgASgIEhAKCHByb3RvY29sGAMgASgFIsUBCgtDb250ZXh0SW5mbxIMCgRuYW1lGAEgASgJEg8KB2NsdXN0ZXIYAiABKAkSDAoEdXNlchgDIAEoCRIZChFkZWZhdWx0X25hbWVzcGFjZRgEIAEoCRIPCgdjdXJyZW50GAUgASgIEhEKCXByb3RlY3RlZBgGIAEoCBIRCglyZWFkX29ubHkYByABKAgSKAoFc3RhdGUYCCABKA4yGS5rZXR1aS52MS5Db25uZWN0aW9uU3RhdGUSDQoFZXJyb3IYCSABKAkiFQoTTGlzdENvbnRleHRzUmVxdWVzdCI/ChRMaXN0Q29udGV4dHNSZXNwb25zZRInCghjb250ZXh0cxgBIAMoCzIVLmtldHVpLnYxLkNvbnRleHRJbmZvIhYKFFdhdGNoQ29udGV4dHNSZXF1ZXN0Ik0KFFNldFByb3RlY3Rpb25SZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkSEQoJcHJvdGVjdGVkGAIgASgIEhEKCXJlYWRfb25seRgDIAEoCCI/ChVTZXRQcm90ZWN0aW9uUmVzcG9uc2USJgoHY29udGV4dBgBIAEoCzIVLmtldHVpLnYxLkNvbnRleHRJbmZvIigKFUxpc3ROYW1lc3BhY2VzUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJIiwKFkxpc3ROYW1lc3BhY2VzUmVzcG9uc2USEgoKbmFtZXNwYWNlcxgBIAMoCSIjChBMaXN0S2luZHNSZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkiMgoRTGlzdEtpbmRzUmVzcG9uc2USHQoFa2luZHMYASADKAsyDi5rZXR1aS52MS5LaW5kIjcKFExpc3RSZWxhdGlvbnNSZXF1ZXN0Eh8KBGtpbmQYASABKAsyES5rZXR1aS52MS5LaW5kUmVmIkIKFUxpc3RSZWxhdGlvbnNSZXNwb25zZRIpCglyZWxhdGlvbnMYASADKAsyFi5rZXR1aS52MS5SZWxhdGlvbkluZm8ilQEKDFdhdGNoUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJEhIKCm5hbWVzcGFjZXMYAiADKAkSJgoEa2luZBgDIAEoCzIWLmtldHVpLnYxLktpbmRTZWxlY3RvckgAEiwKB3JlbGF0ZWQYBCABKAsyGS5rZXR1aS52MS5SZWxhdGVkU2VsZWN0b3JIAEIKCghzZWxlY3RvciJHCgxLaW5kU2VsZWN0b3ISHwoEa2luZBgBIAEoCzIRLmtldHVpLnYxLktpbmRSZWYSFgoObGFiZWxfc2VsZWN0b3IYAiABKAkiSAoPUmVsYXRlZFNlbGVjdG9yEiMKBGZyb20YASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZhIQCghyZWxhdGlvbhgCIAEoCSL4AQoKV2F0Y2hFdmVudBInCgR0eXBlGAEgASgOMhkua2V0dWkudjEuV2F0Y2hFdmVudC5UeXBlEiQKCXN1bW1hcmllcxgCIAMoCzIRLmtldHVpLnYxLlN1bW1hcnkSJgoGc3RhdHVzGAMgASgLMhYua2V0dWkudjEuU3RyZWFtU3RhdHVzInMKBFR5cGUSFAoQVFlQRV9VTlNQRUNJRklFRBAAEg4KClRZUEVfQURERUQQARIRCg1UWVBFX01PRElGSUVEEAISEAoMVFlQRV9ERUxFVEVEEAMSDwoLVFlQRV9TWU5DRUQQBBIPCgtUWVBFX1NUQVRVUxAFIskBCgxTdHJlYW1TdGF0dXMSKQoEY29kZRgBIAEoDjIbLmtldHVpLnYxLlN0cmVhbVN0YXR1cy5Db2RlEg8KB21lc3NhZ2UYAiABKAkifQoEQ29kZRIUChBDT0RFX1VOU1BFQ0lGSUVEEAASCwoHQ09ERV9PSxABEhUKEUNPREVfUkVDT05ORUNUSU5HEAISEgoOQ09ERV9GT1JCSURERU4QAxITCg9DT0RFX0FVVEhfRVJST1IQBBISCg5DT0RFX05PVF9GT1VORBAFIlsKEVdhdGNoR3JhcGhSZXF1ZXN0EiMKBHJvb3QYASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZhINCgVkZXB0aBgCIAEoBRISCgpuYW1lc3BhY2VzGAMgAygJIjYKEEdldE9iamVjdFJlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYiUAoRR2V0T2JqZWN0UmVzcG9uc2USDAoEeWFtbBgBIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAIgASgJEhMKC2pzb25fc2NoZW1hGAMgASgJIjUKD0Rlc2NyaWJlUmVxdWVzdBIiCgNyZWYYASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZiIgChBEZXNjcmliZVJlc3BvbnNlEgwKBHRleHQYASABKAkicAoMQXBwbHlSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEgwKBHlhbWwYAiABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCRIUCgxjb25maXJtX25hbWUYBCABKAkicwoNQXBwbHlSZXNwb25zZRIQCghjb25mbGljdBgBIAEoCBIUCgxjdXJyZW50X3lhbWwYAiABKAkSIAoYY3VycmVudF9yZXNvdXJjZV92ZXJzaW9uGAMgASgJEhgKEHJlc291cmNlX3ZlcnNpb24YBCABKAkiSQoNRGVsZXRlUmVxdWVzdBIiCgNyZWYYASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZhIUCgxjb25maXJtX25hbWUYAiABKAkiEAoORGVsZXRlUmVzcG9uc2UiWgoMU2NhbGVSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhAKCHJlcGxpY2FzGAIgASgFEhQKDGNvbmZpcm1fbmFtZRgDIAEoCSIPCg1TY2FsZVJlc3BvbnNlIkoKDlJlc3RhcnRSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhQKDGNvbmZpcm1fbmFtZRgCIAEoCSIRCg9SZXN0YXJ0UmVzcG9uc2UiXQoPUm9sbGJhY2tSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhAKCHJldmlzaW9uGAIgASgDEhQKDGNvbmZpcm1fbmFtZRgDIAEoCSI1ChBSb2xsYmFja1Jlc3BvbnNlEhAKCHJldmlzaW9uGAEgASgDEg8KB3NraXBwZWQYAiABKAgiOwoVUm9sbG91dEhpc3RvcnlSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmIkYKFlJvbGxvdXRIaXN0b3J5UmVzcG9uc2USLAoJcmV2aXNpb25zGAEgAygLMhkua2V0dWkudjEuUm9sbG91dFJldmlzaW9uIqcBCg9Sb2xsb3V0UmV2aXNpb24SEAoIcmV2aXNpb24YASABKAMSDAoEbmFtZRgCIAEoCRIrCgdjcmVhdGVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZpbWFnZXMYBCADKAkSFAoMY2hhbmdlX2NhdXNlGAUgASgJEg8KB2N1cnJlbnQYBiABKAgSEAoIcmVwbGljYXMYByABKAUiUgoNU2VhcmNoUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJEhIKCm5hbWVzcGFjZXMYAiADKAkSDQoFcXVlcnkYAyABKAkSDQoFbGltaXQYBCABKAUiNgoOU2VhcmNoUmVzcG9uc2USJAoJc3VtbWFyaWVzGAEgAygLMhEua2V0dWkudjEuU3VtbWFyeSJJChBDaGVja0V4ZWNSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhEKCWNvbnRhaW5lchgCIAEoCSJkChFDaGVja0V4ZWNSZXNwb25zZRIPCgdhbGxvd2VkGAEgASgIEg4KBnJlYXNvbhgCIAEoCRIaChJuZWVkc19jb25maXJtYXRpb24YAyABKAgSEgoKY29udGFpbmVycxgEIAMoCSLKAQoLTG9nc1JlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSEQoJY29udGFpbmVyGAIgASgJEg4KBmZvbGxvdxgDIAEoCBISCgp0YWlsX2xpbmVzGAQgASgDEhAKCHByZXZpb3VzGAUgASgIEhIKCnRpbWVzdGFtcHMYBiABKAgSIwoEcmVmcxgHIAMoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhUKDXNpbmNlX3NlY29uZHMYCCABKAMiOwoUV2F0Y2hQcm9ibGVtc1JlcXVlc3QSDwoHY29udGV4dBgBIAEoCRISCgpuYW1lc3BhY2VzGAIgAygJIjwKFVdhdGNoUHJvYmxlbXNSZXNwb25zZRIjCghwcm9ibGVtcxgBIAMoCzIRLmtldHVpLnYxLlByb2JsZW0iSQoITG9nQ2h1bmsSIAoFbGluZXMYASADKAsyES5rZXR1aS52MS5Mb2dMaW5lEg0KBWVycm9yGAIgASgJEgwKBGluZm8YAyABKAkiSgoHTG9nTGluZRILCgNwb2QYASABKAkSEQoJY29udGFpbmVyGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZXN0YW1wGAQgASgJIkkKE1dhdGNoTWV0cmljc1JlcXVlc3QSDwoHY29udGV4dBgBIAEoCRISCgpuYW1lc3BhY2VzGAIgAygJEg0KBW5vZGVzGAMgASgIIjcKDE1ldHJpY3NCYXRjaBInCgdzYW1wbGVzGAEgAygLMhYua2V0dWkudjEuTWV0cmljU2FtcGxlIhEKD0dldFN0YXRlUmVxdWVzdCIpChBHZXRTdGF0ZVJlc3BvbnNlEhUKDXVpX3N0YXRlX2pzb24YASABKAkiKQoQU2F2ZVN0YXRlUmVxdWVzdBIVCg11aV9zdGF0ZV9qc29uGAEgASgJIhMKEVNhdmVTdGF0ZVJlc3BvbnNlIrEBCgpMYXlvdXRQYW5lEhAKCHJlbGF0aW9uGAEgASgJEg0KBXRpdGxlGAIgASgJEhMKC2RyaXZlc19uZXh0GAMgASgIEgoKAmlkGAQgASgJEgwKBHZpZXcYBSABKAkSDgoGc291cmNlGAYgASgJEg8KB2NvbHVtbnMYByADKAkSIgoEc29ydBgIIAEoCzIULmtldHVpLnYxLkxheW91dFNvcnQSDgoGZmlsdGVyGAkgASgJIioKCkxheW91dFNvcnQSDgoGY29sdW1uGAEgASgJEgwKBGRlc2MYAiABKAgicQoLTGF5b3V0U3BsaXQSKwoJZGlyZWN0aW9uGAEgASgOMhgua2V0dWkudjEuU3BsaXREaXJlY3Rpb24SDQoFc2l6ZXMYAiADKAESJgoIY2hpbGRyZW4YAyADKAsyFC5rZXR1aS52MS5MYXlvdXROb2RlImIKCkxheW91dE5vZGUSJgoFc3BsaXQYASABKAsyFS5rZXR1aS52MS5MYXlvdXRTcGxpdEgAEiQKBHBhbmUYAiABKAsyFC5rZXR1aS52MS5MYXlvdXRQYW5lSABCBgoEbm9kZSJlCgxMYXlvdXRQcmVzZXQSDAoEbmFtZRgBIAEoCRIiCgRyb290GAIgASgLMhQua2V0dWkudjEuTGF5b3V0Tm9kZRIPCgdidWlsdGluGAMgASgIEhIKCm92ZXJyaWRkZW4YBCABKAgiaQoGTGF5b3V0Eh8KBGtpbmQYASABKAsyES5rZXR1aS52MS5LaW5kUmVmEg8KB2J1aWx0aW4YAyABKAgSJwoHcHJlc2V0cxgEIAMoCzIWLmtldHVpLnYxLkxheW91dFByZXNldEoECAIQAyJyChdTYXZlTGF5b3V0UHJlc2V0UmVxdWVzdBIfCgRraW5kGAEgASgLMhEua2V0dWkudjEuS2luZFJlZhImCgZwcmVzZXQYAiABKAsyFi5rZXR1aS52MS5MYXlvdXRQcmVzZXQSDgoGY3JlYXRlGAMgASgIIjwKGFNhdmVMYXlvdXRQcmVzZXRSZXNwb25zZRIgCgZsYXlvdXQYASABKAsyEC5rZXR1aS52MS5MYXlvdXQiSgoZRGVsZXRlTGF5b3V0UHJlc2V0UmVxdWVzdBIfCgRraW5kGAEgASgLMhEua2V0dWkudjEuS2luZFJlZhIMCgRuYW1lGAIgASgJIj4KGkRlbGV0ZUxheW91dFByZXNldFJlc3BvbnNlEiAKBmxheW91dBgBIAEoCzIQLmtldHVpLnYxLkxheW91dCITChFHZXRMYXlvdXRzUmVxdWVzdCJLChJHZXRMYXlvdXRzUmVzcG9uc2USIQoHbGF5b3V0cxgBIAMoCzIQLmtldHVpLnYxLkxheW91dBISCgpsb2FkX2Vycm9yGAIgASgJKrABCg9Db25uZWN0aW9uU3RhdGUSIAocQ09OTkVDVElPTl9TVEFURV9VTlNQRUNJRklFRBAAEh8KG0NPTk5FQ1RJT05fU1RBVEVfQ09OTkVDVElORxABEhoKFkNPTk5FQ1RJT05fU1RBVEVfUkVBRFkQAhIdChlDT05ORUNUSU9OX1NUQVRFX0RFR1JBREVEEAMSHwobQ09OTkVDVElPTl9TVEFURV9BVVRIX0VSUk9SEAQqZgoOU3BsaXREaXJlY3Rpb24SHwobU1BMSVRfRElSRUNUSU9OX1VOU1BFQ0lGSUVEEAASFwoTU1BMSVRfRElSRUNUSU9OX1JPVxABEhoKFlNQTElUX0RJUkVDVElPTl9DT0xVTU4QAjKYAQoNU3lzdGVtU2VydmljZRI4CgVIZWxsbxIWLmtldHVpLnYxLkhlbGxvUmVxdWVzdBoXLmtldHVpLnYxLkhlbGxvUmVzcG9uc2USTQoMTmV3TG9naW5Db2RlEh0ua2V0dWkudjEuTmV3TG9naW5Db2RlUmVxdWVzdBoeLmtldHVpLnYxLk5ld0xvZ2luQ29kZVJlc3BvbnNlMtkCCg5Db250ZXh0U2VydmljZRJNCgxMaXN0Q29udGV4dHMSHS5rZXR1aS52MS5MaXN0Q29udGV4dHNSZXF1ZXN0Gh4ua2V0dWkudjEuTGlzdENvbnRleHRzUmVzcG9uc2USUQoNV2F0Y2hDb250ZXh0cxIeLmtldHVpLnYxLldhdGNoQ29udGV4dHNSZXF1ZXN0Gh4ua2V0dWkudjEuTGlzdENvbnRleHRzUmVzcG9uc2UwARJQCg1TZXRQcm90ZWN0aW9uEh4ua2V0dWkudjEuU2V0UHJvdGVjdGlvblJlcXVlc3QaHy5rZXR1aS52MS5TZXRQcm90ZWN0aW9uUmVzcG9uc2USUwoOTGlzdE5hbWVzcGFjZXMSHy5rZXR1aS52MS5MaXN0TmFtZXNwYWNlc1JlcXVlc3QaIC5rZXR1aS52MS5MaXN0TmFtZXNwYWNlc1Jlc3BvbnNlMokICg9SZXNvdXJjZVNlcnZpY2USRAoJTGlzdEtpbmRzEhoua2V0dWkudjEuTGlzdEtpbmRzUmVxdWVzdBobLmtldHVpLnYxLkxpc3RLaW5kc1Jlc3BvbnNlElAKDUxpc3RSZWxhdGlvbnMSHi5rZXR1aS52MS5MaXN0UmVsYXRpb25zUmVxdWVzdBofLmtldHVpLnYxLkxpc3RSZWxhdGlvbnNSZXNwb25zZRI3CgVXYXRjaBIWLmtldHVpLnYxLldhdGNoUmVxdWVzdBoULmtldHVpLnYxLldhdGNoRXZlbnQwARI8CgpXYXRjaEdyYXBoEhsua2V0dWkudjEuV2F0Y2hHcmFwaFJlcXVlc3QaDy5rZXR1aS52MS5HcmFwaDABEkQKCUdldE9iamVjdBIaLmtldHVpLnYxLkdldE9iamVjdFJlcXVlc3QaGy5rZXR1aS52MS5HZXRPYmplY3RSZXNwb25zZRJBCghEZXNjcmliZRIZLmtldHVpLnYxLkRlc2NyaWJlUmVxdWVzdBoaLmtldHVpLnYxLkRlc2NyaWJlUmVzcG9uc2USOAoFQXBwbHkSFi5rZXR1aS52MS5BcHBseVJlcXVlc3QaFy5rZXR1aS52MS5BcHBseVJlc3BvbnNlEjsKBkRlbGV0ZRIXLmtldHVpLnYxLkRlbGV0ZVJlcXVlc3QaGC5rZXR1aS52MS5EZWxldGVSZXNwb25zZRI4CgVTY2FsZRIWLmtldHVpLnYxLlNjYWxlUmVxdWVzdBoXLmtldHVpLnYxLlNjYWxlUmVzcG9uc2USPgoHUmVzdGFydBIYLmtldHVpLnYxLlJlc3RhcnRSZXF1ZXN0Ghkua2V0dWkudjEuUmVzdGFydFJlc3BvbnNlEkEKCFJvbGxiYWNrEhkua2V0dWkudjEuUm9sbGJhY2tSZXF1ZXN0Ghoua2V0dWkudjEuUm9sbGJhY2tSZXNwb25zZRJTCg5Sb2xsb3V0SGlzdG9yeRIfLmtldHVpLnYxLlJvbGxvdXRIaXN0b3J5UmVxdWVzdBogLmtldHVpLnYxLlJvbGxvdXRIaXN0b3J5UmVzcG9uc2USOwoGU2VhcmNoEhcua2V0dWkudjEuU2VhcmNoUmVxdWVzdBoYLmtldHVpLnYxLlNlYXJjaFJlc3BvbnNlEkQKCUNoZWNrRXhlYxIaLmtldHVpLnYxLkNoZWNrRXhlY1JlcXVlc3QaGy5rZXR1aS52MS5DaGVja0V4ZWNSZXNwb25zZRJSCg1XYXRjaFByb2JsZW1zEh4ua2V0dWkudjEuV2F0Y2hQcm9ibGVtc1JlcXVlc3QaHy5rZXR1aS52MS5XYXRjaFByb2JsZW1zUmVzcG9uc2UwATJBCgpMb2dTZXJ2aWNlEjMKBExvZ3MSFS5rZXR1aS52MS5Mb2dzUmVxdWVzdBoSLmtldHVpLnYxLkxvZ0NodW5rMAEyWQoOTWV0cmljc1NlcnZpY2USRwoMV2F0Y2hNZXRyaWNzEh0ua2V0dWkudjEuV2F0Y2hNZXRyaWNzUmVxdWVzdBoWLmtldHVpLnYxLk1ldHJpY3NCYXRjaDABMukDCgxTdGF0ZVNlcnZpY2USQQoIR2V0U3RhdGUSGS5rZXR1aS52MS5HZXRTdGF0ZVJlcXVlc3QaGi5rZXR1aS52MS5HZXRTdGF0ZVJlc3BvbnNlEkQKCVNhdmVTdGF0ZRIaLmtldHVpLnYxLlNhdmVTdGF0ZVJlcXVlc3QaGy5rZXR1aS52MS5TYXZlU3RhdGVSZXNwb25zZRJHCgpHZXRMYXlvdXRzEhsua2V0dWkudjEuR2V0TGF5b3V0c1JlcXVlc3QaHC5rZXR1aS52MS5HZXRMYXlvdXRzUmVzcG9uc2USSwoMV2F0Y2hMYXlvdXRzEhsua2V0dWkudjEuR2V0TGF5b3V0c1JlcXVlc3QaHC5rZXR1aS52MS5HZXRMYXlvdXRzUmVzcG9uc2UwARJZChBTYXZlTGF5b3V0UHJlc2V0EiEua2V0dWkudjEuU2F2ZUxheW91dFByZXNldFJlcXVlc3QaIi5rZXR1aS52MS5TYXZlTGF5b3V0UHJlc2V0UmVzcG9uc2USXwoSRGVsZXRlTGF5b3V0UHJlc2V0EiMua2V0dWkudjEuRGVsZXRlTGF5b3V0UHJlc2V0UmVxdWVzdBokLmtldHVpLnYxLkRlbGV0ZUxheW91dFByZXNldFJlc3BvbnNlQhxaGmtldHVpL2dlbi9rZXR1aS92MTtrZXR1aXYxYgZwcm90bzM", [file_ketui_v1_types, file_google_protobuf_timestamp]);
+  fileDesc("ChdrZXR1aS92MS9zZXJ2aWNlcy5wcm90bxIIa2V0dWkudjEiFQoTTmV3TG9naW5Db2RlUmVxdWVzdCJRChROZXdMb2dpbkNvZGVSZXNwb25zZRIMCgRjb2RlGAEgASgJEisKB2V4cGlyZXMYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjsKDEhlbGxvUmVxdWVzdBIWCg5jbGllbnRfdmVyc2lvbhgBIAEoCRITCgtjbGllbnRfa2luZBgCIAEoCSJOCg1IZWxsb1Jlc3BvbnNlEhcKD2JhY2tlbmRfdmVyc2lvbhgBIAEoCRISCgpjb21wYXRpYmxlGAIgASgIEhAKCHByb3RvY29sGAMgASgFIsUBCgtDb250ZXh0SW5mbxIMCgRuYW1lGAEgASgJEg8KB2NsdXN0ZXIYAiABKAkSDAoEdXNlchgDIAEoCRIZChFkZWZhdWx0X25hbWVzcGFjZRgEIAEoCRIPCgdjdXJyZW50GAUgASgIEhEKCXByb3RlY3RlZBgGIAEoCBIRCglyZWFkX29ubHkYByABKAgSKAoFc3RhdGUYCCABKA4yGS5rZXR1aS52MS5Db25uZWN0aW9uU3RhdGUSDQoFZXJyb3IYCSABKAkiFQoTTGlzdENvbnRleHRzUmVxdWVzdCI/ChRMaXN0Q29udGV4dHNSZXNwb25zZRInCghjb250ZXh0cxgBIAMoCzIVLmtldHVpLnYxLkNvbnRleHRJbmZvIhYKFFdhdGNoQ29udGV4dHNSZXF1ZXN0Ik0KFFNldFByb3RlY3Rpb25SZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkSEQoJcHJvdGVjdGVkGAIgASgIEhEKCXJlYWRfb25seRgDIAEoCCI/ChVTZXRQcm90ZWN0aW9uUmVzcG9uc2USJgoHY29udGV4dBgBIAEoCzIVLmtldHVpLnYxLkNvbnRleHRJbmZvIigKFUxpc3ROYW1lc3BhY2VzUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJIiwKFkxpc3ROYW1lc3BhY2VzUmVzcG9uc2USEgoKbmFtZXNwYWNlcxgBIAMoCSIjChBMaXN0S2luZHNSZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkiMgoRTGlzdEtpbmRzUmVzcG9uc2USHQoFa2luZHMYASADKAsyDi5rZXR1aS52MS5LaW5kIhkKF0xpc3RCdWlsdGluS2luZHNSZXF1ZXN0IjkKGExpc3RCdWlsdGluS2luZHNSZXNwb25zZRIdCgVraW5kcxgBIAMoCzIOLmtldHVpLnYxLktpbmQiNwoUTGlzdFJlbGF0aW9uc1JlcXVlc3QSHwoEa2luZBgBIAEoCzIRLmtldHVpLnYxLktpbmRSZWYiQgoVTGlzdFJlbGF0aW9uc1Jlc3BvbnNlEikKCXJlbGF0aW9ucxgBIAMoCzIWLmtldHVpLnYxLlJlbGF0aW9uSW5mbyKVAQoMV2F0Y2hSZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkSEgoKbmFtZXNwYWNlcxgCIAMoCRImCgRraW5kGAMgASgLMhYua2V0dWkudjEuS2luZFNlbGVjdG9ySAASLAoHcmVsYXRlZBgEIAEoCzIZLmtldHVpLnYxLlJlbGF0ZWRTZWxlY3RvckgAQgoKCHNlbGVjdG9yIkcKDEtpbmRTZWxlY3RvchIfCgRraW5kGAEgASgLMhEua2V0dWkudjEuS2luZFJlZhIWCg5sYWJlbF9zZWxlY3RvchgCIAEoCSJICg9SZWxhdGVkU2VsZWN0b3ISIwoEZnJvbRgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhAKCHJlbGF0aW9uGAIgASgJIvgBCgpXYXRjaEV2ZW50EicKBHR5cGUYASABKA4yGS5rZXR1aS52MS5XYXRjaEV2ZW50LlR5cGUSJAoJc3VtbWFyaWVzGAIgAygLMhEua2V0dWkudjEuU3VtbWFyeRImCgZzdGF0dXMYAyABKAsyFi5rZXR1aS52MS5TdHJlYW1TdGF0dXMicwoEVHlwZRIUChBUWVBFX1VOU1BFQ0lGSUVEEAASDgoKVFlQRV9BRERFRBABEhEKDVRZUEVfTU9ESUZJRUQQAhIQCgxUWVBFX0RFTEVURUQQAxIPCgtUWVBFX1NZTkNFRBAEEg8KC1RZUEVfU1RBVFVTEAUiyQEKDFN0cmVhbVN0YXR1cxIpCgRjb2RlGAEgASgOMhsua2V0dWkudjEuU3RyZWFtU3RhdHVzLkNvZGUSDwoHbWVzc2FnZRgCIAEoCSJ9CgRDb2RlEhQKEENPREVfVU5TUEVDSUZJRUQQABILCgdDT0RFX09LEAESFQoRQ09ERV9SRUNPTk5FQ1RJTkcQAhISCg5DT0RFX0ZPUkJJRERFThADEhMKD0NPREVfQVVUSF9FUlJPUhAEEhIKDkNPREVfTk9UX0ZPVU5EEAUiWwoRV2F0Y2hHcmFwaFJlcXVlc3QSIwoEcm9vdBgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEg0KBWRlcHRoGAIgASgFEhIKCm5hbWVzcGFjZXMYAyADKAkiNgoQR2V0T2JqZWN0UmVxdWVzdBIiCgNyZWYYASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZiJQChFHZXRPYmplY3RSZXNwb25zZRIMCgR5YW1sGAEgASgJEhgKEHJlc291cmNlX3ZlcnNpb24YAiABKAkSEwoLanNvbl9zY2hlbWEYAyABKAkiNQoPRGVzY3JpYmVSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmIiAKEERlc2NyaWJlUmVzcG9uc2USDAoEdGV4dBgBIAEoCSJwCgxBcHBseVJlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSDAoEeWFtbBgCIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAMgASgJEhQKDGNvbmZpcm1fbmFtZRgEIAEoCSJzCg1BcHBseVJlc3BvbnNlEhAKCGNvbmZsaWN0GAEgASgIEhQKDGN1cnJlbnRfeWFtbBgCIAEoCRIgChhjdXJyZW50X3Jlc291cmNlX3ZlcnNpb24YAyABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgEIAEoCSJJCg1EZWxldGVSZXF1ZXN0EiIKA3JlZhgBIAEoCzIVLmtldHVpLnYxLlJlc291cmNlUmVmEhQKDGNvbmZpcm1fbmFtZRgCIAEoCSIQCg5EZWxldGVSZXNwb25zZSJaCgxTY2FsZVJlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSEAoIcmVwbGljYXMYAiABKAUSFAoMY29uZmlybV9uYW1lGAMgASgJIg8KDVNjYWxlUmVzcG9uc2UiSgoOUmVzdGFydFJlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSFAoMY29uZmlybV9uYW1lGAIgASgJIhEKD1Jlc3RhcnRSZXNwb25zZSJdCg9Sb2xsYmFja1JlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSEAoIcmV2aXNpb24YAiABKAMSFAoMY29uZmlybV9uYW1lGAMgASgJIjUKEFJvbGxiYWNrUmVzcG9uc2USEAoIcmV2aXNpb24YASABKAMSDwoHc2tpcHBlZBgCIAEoCCI7ChVSb2xsb3V0SGlzdG9yeVJlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYiRgoWUm9sbG91dEhpc3RvcnlSZXNwb25zZRIsCglyZXZpc2lvbnMYASADKAsyGS5rZXR1aS52MS5Sb2xsb3V0UmV2aXNpb24ipwEKD1JvbGxvdXRSZXZpc2lvbhIQCghyZXZpc2lvbhgBIAEoAxIMCgRuYW1lGAIgASgJEisKB2NyZWF0ZWQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBmltYWdlcxgEIAMoCRIUCgxjaGFuZ2VfY2F1c2UYBSABKAkSDwoHY3VycmVudBgGIAEoCBIQCghyZXBsaWNhcxgHIAEoBSJSCg1TZWFyY2hSZXF1ZXN0Eg8KB2NvbnRleHQYASABKAkSEgoKbmFtZXNwYWNlcxgCIAMoCRINCgVxdWVyeRgDIAEoCRINCgVsaW1pdBgEIAEoBSI2Cg5TZWFyY2hSZXNwb25zZRIkCglzdW1tYXJpZXMYASADKAsyES5rZXR1aS52MS5TdW1tYXJ5IkkKEENoZWNrRXhlY1JlcXVlc3QSIgoDcmVmGAEgASgLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSEQoJY29udGFpbmVyGAIgASgJImQKEUNoZWNrRXhlY1Jlc3BvbnNlEg8KB2FsbG93ZWQYASABKAgSDgoGcmVhc29uGAIgASgJEhoKEm5lZWRzX2NvbmZpcm1hdGlvbhgDIAEoCBISCgpjb250YWluZXJzGAQgAygJIsoBCgtMb2dzUmVxdWVzdBIiCgNyZWYYASABKAsyFS5rZXR1aS52MS5SZXNvdXJjZVJlZhIRCgljb250YWluZXIYAiABKAkSDgoGZm9sbG93GAMgASgIEhIKCnRhaWxfbGluZXMYBCABKAMSEAoIcHJldmlvdXMYBSABKAgSEgoKdGltZXN0YW1wcxgGIAEoCBIjCgRyZWZzGAcgAygLMhUua2V0dWkudjEuUmVzb3VyY2VSZWYSFQoNc2luY2Vfc2Vjb25kcxgIIAEoAyI7ChRXYXRjaFByb2JsZW1zUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJEhIKCm5hbWVzcGFjZXMYAiADKAkiPAoVV2F0Y2hQcm9ibGVtc1Jlc3BvbnNlEiMKCHByb2JsZW1zGAEgAygLMhEua2V0dWkudjEuUHJvYmxlbSJJCghMb2dDaHVuaxIgCgVsaW5lcxgBIAMoCzIRLmtldHVpLnYxLkxvZ0xpbmUSDQoFZXJyb3IYAiABKAkSDAoEaW5mbxgDIAEoCSJKCgdMb2dMaW5lEgsKA3BvZBgBIAEoCRIRCgljb250YWluZXIYAiABKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lc3RhbXAYBCABKAkiSQoTV2F0Y2hNZXRyaWNzUmVxdWVzdBIPCgdjb250ZXh0GAEgASgJEhIKCm5hbWVzcGFjZXMYAiADKAkSDQoFbm9kZXMYAyABKAgiNwoMTWV0cmljc0JhdGNoEicKB3NhbXBsZXMYASADKAsyFi5rZXR1aS52MS5NZXRyaWNTYW1wbGUiEQoPR2V0U3RhdGVSZXF1ZXN0IikKEEdldFN0YXRlUmVzcG9uc2USFQoNdWlfc3RhdGVfanNvbhgBIAEoCSIpChBTYXZlU3RhdGVSZXF1ZXN0EhUKDXVpX3N0YXRlX2pzb24YASABKAkiEwoRU2F2ZVN0YXRlUmVzcG9uc2UisQEKCkxheW91dFBhbmUSEAoIcmVsYXRpb24YASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZHJpdmVzX25leHQYAyABKAgSCgoCaWQYBCABKAkSDAoEdmlldxgFIAEoCRIOCgZzb3VyY2UYBiABKAkSDwoHY29sdW1ucxgHIAMoCRIiCgRzb3J0GAggASgLMhQua2V0dWkudjEuTGF5b3V0U29ydBIOCgZmaWx0ZXIYCSABKAkiKgoKTGF5b3V0U29ydBIOCgZjb2x1bW4YASABKAkSDAoEZGVzYxgCIAEoCCJxCgtMYXlvdXRTcGxpdBIrCglkaXJlY3Rpb24YASABKA4yGC5rZXR1aS52MS5TcGxpdERpcmVjdGlvbhINCgVzaXplcxgCIAMoARImCghjaGlsZHJlbhgDIAMoCzIULmtldHVpLnYxLkxheW91dE5vZGUiYgoKTGF5b3V0Tm9kZRImCgVzcGxpdBgBIAEoCzIVLmtldHVpLnYxLkxheW91dFNwbGl0SAASJAoEcGFuZRgCIAEoCzIULmtldHVpLnYxLkxheW91dFBhbmVIAEIGCgRub2RlImUKDExheW91dFByZXNldBIMCgRuYW1lGAEgASgJEiIKBHJvb3QYAiABKAsyFC5rZXR1aS52MS5MYXlvdXROb2RlEg8KB2J1aWx0aW4YAyABKAgSEgoKb3ZlcnJpZGRlbhgEIAEoCCJpCgZMYXlvdXQSHwoEa2luZBgBIAEoCzIRLmtldHVpLnYxLktpbmRSZWYSDwoHYnVpbHRpbhgDIAEoCBInCgdwcmVzZXRzGAQgAygLMhYua2V0dWkudjEuTGF5b3V0UHJlc2V0SgQIAhADInIKF1NhdmVMYXlvdXRQcmVzZXRSZXF1ZXN0Eh8KBGtpbmQYASABKAsyES5rZXR1aS52MS5LaW5kUmVmEiYKBnByZXNldBgCIAEoCzIWLmtldHVpLnYxLkxheW91dFByZXNldBIOCgZjcmVhdGUYAyABKAgiPAoYU2F2ZUxheW91dFByZXNldFJlc3BvbnNlEiAKBmxheW91dBgBIAEoCzIQLmtldHVpLnYxLkxheW91dCJKChlEZWxldGVMYXlvdXRQcmVzZXRSZXF1ZXN0Eh8KBGtpbmQYASABKAsyES5rZXR1aS52MS5LaW5kUmVmEgwKBG5hbWUYAiABKAkiPgoaRGVsZXRlTGF5b3V0UHJlc2V0UmVzcG9uc2USIAoGbGF5b3V0GAEgASgLMhAua2V0dWkudjEuTGF5b3V0IhMKEUdldExheW91dHNSZXF1ZXN0IksKEkdldExheW91dHNSZXNwb25zZRIhCgdsYXlvdXRzGAEgAygLMhAua2V0dWkudjEuTGF5b3V0EhIKCmxvYWRfZXJyb3IYAiABKAkqsAEKD0Nvbm5lY3Rpb25TdGF0ZRIgChxDT05ORUNUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASHwobQ09OTkVDVElPTl9TVEFURV9DT05ORUNUSU5HEAESGgoWQ09OTkVDVElPTl9TVEFURV9SRUFEWRACEh0KGUNPTk5FQ1RJT05fU1RBVEVfREVHUkFERUQQAxIfChtDT05ORUNUSU9OX1NUQVRFX0FVVEhfRVJST1IQBCpmCg5TcGxpdERpcmVjdGlvbhIfChtTUExJVF9ESVJFQ1RJT05fVU5TUEVDSUZJRUQQABIXChNTUExJVF9ESVJFQ1RJT05fUk9XEAESGgoWU1BMSVRfRElSRUNUSU9OX0NPTFVNThACMpgBCg1TeXN0ZW1TZXJ2aWNlEjgKBUhlbGxvEhYua2V0dWkudjEuSGVsbG9SZXF1ZXN0Ghcua2V0dWkudjEuSGVsbG9SZXNwb25zZRJNCgxOZXdMb2dpbkNvZGUSHS5rZXR1aS52MS5OZXdMb2dpbkNvZGVSZXF1ZXN0Gh4ua2V0dWkudjEuTmV3TG9naW5Db2RlUmVzcG9uc2Uy2QIKDkNvbnRleHRTZXJ2aWNlEk0KDExpc3RDb250ZXh0cxIdLmtldHVpLnYxLkxpc3RDb250ZXh0c1JlcXVlc3QaHi5rZXR1aS52MS5MaXN0Q29udGV4dHNSZXNwb25zZRJRCg1XYXRjaENvbnRleHRzEh4ua2V0dWkudjEuV2F0Y2hDb250ZXh0c1JlcXVlc3QaHi5rZXR1aS52MS5MaXN0Q29udGV4dHNSZXNwb25zZTABElAKDVNldFByb3RlY3Rpb24SHi5rZXR1aS52MS5TZXRQcm90ZWN0aW9uUmVxdWVzdBofLmtldHVpLnYxLlNldFByb3RlY3Rpb25SZXNwb25zZRJTCg5MaXN0TmFtZXNwYWNlcxIfLmtldHVpLnYxLkxpc3ROYW1lc3BhY2VzUmVxdWVzdBogLmtldHVpLnYxLkxpc3ROYW1lc3BhY2VzUmVzcG9uc2Uy5AgKD1Jlc291cmNlU2VydmljZRJECglMaXN0S2luZHMSGi5rZXR1aS52MS5MaXN0S2luZHNSZXF1ZXN0Ghsua2V0dWkudjEuTGlzdEtpbmRzUmVzcG9uc2USWQoQTGlzdEJ1aWx0aW5LaW5kcxIhLmtldHVpLnYxLkxpc3RCdWlsdGluS2luZHNSZXF1ZXN0GiIua2V0dWkudjEuTGlzdEJ1aWx0aW5LaW5kc1Jlc3BvbnNlElAKDUxpc3RSZWxhdGlvbnMSHi5rZXR1aS52MS5MaXN0UmVsYXRpb25zUmVxdWVzdBofLmtldHVpLnYxLkxpc3RSZWxhdGlvbnNSZXNwb25zZRI3CgVXYXRjaBIWLmtldHVpLnYxLldhdGNoUmVxdWVzdBoULmtldHVpLnYxLldhdGNoRXZlbnQwARI8CgpXYXRjaEdyYXBoEhsua2V0dWkudjEuV2F0Y2hHcmFwaFJlcXVlc3QaDy5rZXR1aS52MS5HcmFwaDABEkQKCUdldE9iamVjdBIaLmtldHVpLnYxLkdldE9iamVjdFJlcXVlc3QaGy5rZXR1aS52MS5HZXRPYmplY3RSZXNwb25zZRJBCghEZXNjcmliZRIZLmtldHVpLnYxLkRlc2NyaWJlUmVxdWVzdBoaLmtldHVpLnYxLkRlc2NyaWJlUmVzcG9uc2USOAoFQXBwbHkSFi5rZXR1aS52MS5BcHBseVJlcXVlc3QaFy5rZXR1aS52MS5BcHBseVJlc3BvbnNlEjsKBkRlbGV0ZRIXLmtldHVpLnYxLkRlbGV0ZVJlcXVlc3QaGC5rZXR1aS52MS5EZWxldGVSZXNwb25zZRI4CgVTY2FsZRIWLmtldHVpLnYxLlNjYWxlUmVxdWVzdBoXLmtldHVpLnYxLlNjYWxlUmVzcG9uc2USPgoHUmVzdGFydBIYLmtldHVpLnYxLlJlc3RhcnRSZXF1ZXN0Ghkua2V0dWkudjEuUmVzdGFydFJlc3BvbnNlEkEKCFJvbGxiYWNrEhkua2V0dWkudjEuUm9sbGJhY2tSZXF1ZXN0Ghoua2V0dWkudjEuUm9sbGJhY2tSZXNwb25zZRJTCg5Sb2xsb3V0SGlzdG9yeRIfLmtldHVpLnYxLlJvbGxvdXRIaXN0b3J5UmVxdWVzdBogLmtldHVpLnYxLlJvbGxvdXRIaXN0b3J5UmVzcG9uc2USOwoGU2VhcmNoEhcua2V0dWkudjEuU2VhcmNoUmVxdWVzdBoYLmtldHVpLnYxLlNlYXJjaFJlc3BvbnNlEkQKCUNoZWNrRXhlYxIaLmtldHVpLnYxLkNoZWNrRXhlY1JlcXVlc3QaGy5rZXR1aS52MS5DaGVja0V4ZWNSZXNwb25zZRJSCg1XYXRjaFByb2JsZW1zEh4ua2V0dWkudjEuV2F0Y2hQcm9ibGVtc1JlcXVlc3QaHy5rZXR1aS52MS5XYXRjaFByb2JsZW1zUmVzcG9uc2UwATJBCgpMb2dTZXJ2aWNlEjMKBExvZ3MSFS5rZXR1aS52MS5Mb2dzUmVxdWVzdBoSLmtldHVpLnYxLkxvZ0NodW5rMAEyWQoOTWV0cmljc1NlcnZpY2USRwoMV2F0Y2hNZXRyaWNzEh0ua2V0dWkudjEuV2F0Y2hNZXRyaWNzUmVxdWVzdBoWLmtldHVpLnYxLk1ldHJpY3NCYXRjaDABMukDCgxTdGF0ZVNlcnZpY2USQQoIR2V0U3RhdGUSGS5rZXR1aS52MS5HZXRTdGF0ZVJlcXVlc3QaGi5rZXR1aS52MS5HZXRTdGF0ZVJlc3BvbnNlEkQKCVNhdmVTdGF0ZRIaLmtldHVpLnYxLlNhdmVTdGF0ZVJlcXVlc3QaGy5rZXR1aS52MS5TYXZlU3RhdGVSZXNwb25zZRJHCgpHZXRMYXlvdXRzEhsua2V0dWkudjEuR2V0TGF5b3V0c1JlcXVlc3QaHC5rZXR1aS52MS5HZXRMYXlvdXRzUmVzcG9uc2USSwoMV2F0Y2hMYXlvdXRzEhsua2V0dWkudjEuR2V0TGF5b3V0c1JlcXVlc3QaHC5rZXR1aS52MS5HZXRMYXlvdXRzUmVzcG9uc2UwARJZChBTYXZlTGF5b3V0UHJlc2V0EiEua2V0dWkudjEuU2F2ZUxheW91dFByZXNldFJlcXVlc3QaIi5rZXR1aS52MS5TYXZlTGF5b3V0UHJlc2V0UmVzcG9uc2USXwoSRGVsZXRlTGF5b3V0UHJlc2V0EiMua2V0dWkudjEuRGVsZXRlTGF5b3V0UHJlc2V0UmVxdWVzdBokLmtldHVpLnYxLkRlbGV0ZUxheW91dFByZXNldFJlc3BvbnNlQhxaGmtldHVpL2dlbi9rZXR1aS92MTtrZXR1aXYxYgZwcm90bzM", [file_ketui_v1_types, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message ketui.v1.NewLoginCodeRequest
@@ -321,6 +321,36 @@ export const ListKindsResponseSchema: GenMessage<ListKindsResponse> = /*@__PURE_
   messageDesc(file_ketui_v1_services, 13);
 
 /**
+ * @generated from message ketui.v1.ListBuiltinKindsRequest
+ */
+export type ListBuiltinKindsRequest = Message<"ketui.v1.ListBuiltinKindsRequest"> & {
+};
+
+/**
+ * Describes the message ketui.v1.ListBuiltinKindsRequest.
+ * Use `create(ListBuiltinKindsRequestSchema)` to create a new message.
+ */
+export const ListBuiltinKindsRequestSchema: GenMessage<ListBuiltinKindsRequest> = /*@__PURE__*/
+  messageDesc(file_ketui_v1_services, 14);
+
+/**
+ * @generated from message ketui.v1.ListBuiltinKindsResponse
+ */
+export type ListBuiltinKindsResponse = Message<"ketui.v1.ListBuiltinKindsResponse"> & {
+  /**
+   * @generated from field: repeated ketui.v1.Kind kinds = 1;
+   */
+  kinds: Kind[];
+};
+
+/**
+ * Describes the message ketui.v1.ListBuiltinKindsResponse.
+ * Use `create(ListBuiltinKindsResponseSchema)` to create a new message.
+ */
+export const ListBuiltinKindsResponseSchema: GenMessage<ListBuiltinKindsResponse> = /*@__PURE__*/
+  messageDesc(file_ketui_v1_services, 15);
+
+/**
  * @generated from message ketui.v1.ListRelationsRequest
  */
 export type ListRelationsRequest = Message<"ketui.v1.ListRelationsRequest"> & {
@@ -335,7 +365,7 @@ export type ListRelationsRequest = Message<"ketui.v1.ListRelationsRequest"> & {
  * Use `create(ListRelationsRequestSchema)` to create a new message.
  */
 export const ListRelationsRequestSchema: GenMessage<ListRelationsRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 14);
+  messageDesc(file_ketui_v1_services, 16);
 
 /**
  * @generated from message ketui.v1.ListRelationsResponse
@@ -352,7 +382,7 @@ export type ListRelationsResponse = Message<"ketui.v1.ListRelationsResponse"> & 
  * Use `create(ListRelationsResponseSchema)` to create a new message.
  */
 export const ListRelationsResponseSchema: GenMessage<ListRelationsResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 15);
+  messageDesc(file_ketui_v1_services, 17);
 
 /**
  * What a Pane shows: either all resources of one kind, or the resources
@@ -396,7 +426,7 @@ export type WatchRequest = Message<"ketui.v1.WatchRequest"> & {
  * Use `create(WatchRequestSchema)` to create a new message.
  */
 export const WatchRequestSchema: GenMessage<WatchRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 16);
+  messageDesc(file_ketui_v1_services, 18);
 
 /**
  * @generated from message ketui.v1.KindSelector
@@ -420,7 +450,7 @@ export type KindSelector = Message<"ketui.v1.KindSelector"> & {
  * Use `create(KindSelectorSchema)` to create a new message.
  */
 export const KindSelectorSchema: GenMessage<KindSelector> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 17);
+  messageDesc(file_ketui_v1_services, 19);
 
 /**
  * @generated from message ketui.v1.RelatedSelector
@@ -444,7 +474,7 @@ export type RelatedSelector = Message<"ketui.v1.RelatedSelector"> & {
  * Use `create(RelatedSelectorSchema)` to create a new message.
  */
 export const RelatedSelectorSchema: GenMessage<RelatedSelector> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 18);
+  messageDesc(file_ketui_v1_services, 20);
 
 /**
  * @generated from message ketui.v1.WatchEvent
@@ -475,7 +505,7 @@ export type WatchEvent = Message<"ketui.v1.WatchEvent"> & {
  * Use `create(WatchEventSchema)` to create a new message.
  */
 export const WatchEventSchema: GenMessage<WatchEvent> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 19);
+  messageDesc(file_ketui_v1_services, 21);
 
 /**
  * @generated from enum ketui.v1.WatchEvent.Type
@@ -502,7 +532,7 @@ export enum WatchEvent_Type {
   DELETED = 3,
 
   /**
-   * initial snapshot complete (sent once, after the initial ADDED events)
+   * initial snapshot complete (sent once, after the initial ADDED events; MODIFIED and DELETED can correct those before it)
    *
    * @generated from enum value: TYPE_SYNCED = 4;
    */
@@ -520,7 +550,7 @@ export enum WatchEvent_Type {
  * Describes the enum ketui.v1.WatchEvent.Type.
  */
 export const WatchEvent_TypeSchema: GenEnum<WatchEvent_Type> = /*@__PURE__*/
-  enumDesc(file_ketui_v1_services, 19, 0);
+  enumDesc(file_ketui_v1_services, 21, 0);
 
 /**
  * @generated from message ketui.v1.StreamStatus
@@ -542,7 +572,7 @@ export type StreamStatus = Message<"ketui.v1.StreamStatus"> & {
  * Use `create(StreamStatusSchema)` to create a new message.
  */
 export const StreamStatusSchema: GenMessage<StreamStatus> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 20);
+  messageDesc(file_ketui_v1_services, 22);
 
 /**
  * @generated from enum ketui.v1.StreamStatus.Code
@@ -585,7 +615,7 @@ export enum StreamStatus_Code {
  * Describes the enum ketui.v1.StreamStatus.Code.
  */
 export const StreamStatus_CodeSchema: GenEnum<StreamStatus_Code> = /*@__PURE__*/
-  enumDesc(file_ketui_v1_services, 20, 0);
+  enumDesc(file_ketui_v1_services, 22, 0);
 
 /**
  * @generated from message ketui.v1.WatchGraphRequest
@@ -616,7 +646,7 @@ export type WatchGraphRequest = Message<"ketui.v1.WatchGraphRequest"> & {
  * Use `create(WatchGraphRequestSchema)` to create a new message.
  */
 export const WatchGraphRequestSchema: GenMessage<WatchGraphRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 21);
+  messageDesc(file_ketui_v1_services, 23);
 
 /**
  * @generated from message ketui.v1.GetObjectRequest
@@ -633,7 +663,7 @@ export type GetObjectRequest = Message<"ketui.v1.GetObjectRequest"> & {
  * Use `create(GetObjectRequestSchema)` to create a new message.
  */
 export const GetObjectRequestSchema: GenMessage<GetObjectRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 22);
+  messageDesc(file_ketui_v1_services, 24);
 
 /**
  * @generated from message ketui.v1.GetObjectResponse
@@ -664,7 +694,7 @@ export type GetObjectResponse = Message<"ketui.v1.GetObjectResponse"> & {
  * Use `create(GetObjectResponseSchema)` to create a new message.
  */
 export const GetObjectResponseSchema: GenMessage<GetObjectResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 23);
+  messageDesc(file_ketui_v1_services, 25);
 
 /**
  * @generated from message ketui.v1.DescribeRequest
@@ -681,7 +711,7 @@ export type DescribeRequest = Message<"ketui.v1.DescribeRequest"> & {
  * Use `create(DescribeRequestSchema)` to create a new message.
  */
 export const DescribeRequestSchema: GenMessage<DescribeRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 24);
+  messageDesc(file_ketui_v1_services, 26);
 
 /**
  * @generated from message ketui.v1.DescribeResponse
@@ -700,7 +730,7 @@ export type DescribeResponse = Message<"ketui.v1.DescribeResponse"> & {
  * Use `create(DescribeResponseSchema)` to create a new message.
  */
 export const DescribeResponseSchema: GenMessage<DescribeResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 25);
+  messageDesc(file_ketui_v1_services, 27);
 
 /**
  * @generated from message ketui.v1.ApplyRequest
@@ -734,7 +764,7 @@ export type ApplyRequest = Message<"ketui.v1.ApplyRequest"> & {
  * Use `create(ApplyRequestSchema)` to create a new message.
  */
 export const ApplyRequestSchema: GenMessage<ApplyRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 26);
+  messageDesc(file_ketui_v1_services, 28);
 
 /**
  * @generated from message ketui.v1.ApplyResponse
@@ -772,7 +802,7 @@ export type ApplyResponse = Message<"ketui.v1.ApplyResponse"> & {
  * Use `create(ApplyResponseSchema)` to create a new message.
  */
 export const ApplyResponseSchema: GenMessage<ApplyResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 27);
+  messageDesc(file_ketui_v1_services, 29);
 
 /**
  * @generated from message ketui.v1.DeleteRequest
@@ -794,7 +824,7 @@ export type DeleteRequest = Message<"ketui.v1.DeleteRequest"> & {
  * Use `create(DeleteRequestSchema)` to create a new message.
  */
 export const DeleteRequestSchema: GenMessage<DeleteRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 28);
+  messageDesc(file_ketui_v1_services, 30);
 
 /**
  * @generated from message ketui.v1.DeleteResponse
@@ -807,7 +837,7 @@ export type DeleteResponse = Message<"ketui.v1.DeleteResponse"> & {
  * Use `create(DeleteResponseSchema)` to create a new message.
  */
 export const DeleteResponseSchema: GenMessage<DeleteResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 29);
+  messageDesc(file_ketui_v1_services, 31);
 
 /**
  * @generated from message ketui.v1.ScaleRequest
@@ -834,7 +864,7 @@ export type ScaleRequest = Message<"ketui.v1.ScaleRequest"> & {
  * Use `create(ScaleRequestSchema)` to create a new message.
  */
 export const ScaleRequestSchema: GenMessage<ScaleRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 30);
+  messageDesc(file_ketui_v1_services, 32);
 
 /**
  * @generated from message ketui.v1.ScaleResponse
@@ -847,7 +877,7 @@ export type ScaleResponse = Message<"ketui.v1.ScaleResponse"> & {
  * Use `create(ScaleResponseSchema)` to create a new message.
  */
 export const ScaleResponseSchema: GenMessage<ScaleResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 31);
+  messageDesc(file_ketui_v1_services, 33);
 
 /**
  * @generated from message ketui.v1.RestartRequest
@@ -869,7 +899,7 @@ export type RestartRequest = Message<"ketui.v1.RestartRequest"> & {
  * Use `create(RestartRequestSchema)` to create a new message.
  */
 export const RestartRequestSchema: GenMessage<RestartRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 32);
+  messageDesc(file_ketui_v1_services, 34);
 
 /**
  * @generated from message ketui.v1.RestartResponse
@@ -882,7 +912,7 @@ export type RestartResponse = Message<"ketui.v1.RestartResponse"> & {
  * Use `create(RestartResponseSchema)` to create a new message.
  */
 export const RestartResponseSchema: GenMessage<RestartResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 33);
+  messageDesc(file_ketui_v1_services, 35);
 
 /**
  * @generated from message ketui.v1.RollbackRequest
@@ -909,7 +939,7 @@ export type RollbackRequest = Message<"ketui.v1.RollbackRequest"> & {
  * Use `create(RollbackRequestSchema)` to create a new message.
  */
 export const RollbackRequestSchema: GenMessage<RollbackRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 34);
+  messageDesc(file_ketui_v1_services, 36);
 
 /**
  * @generated from message ketui.v1.RollbackResponse
@@ -935,7 +965,7 @@ export type RollbackResponse = Message<"ketui.v1.RollbackResponse"> & {
  * Use `create(RollbackResponseSchema)` to create a new message.
  */
 export const RollbackResponseSchema: GenMessage<RollbackResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 35);
+  messageDesc(file_ketui_v1_services, 37);
 
 /**
  * @generated from message ketui.v1.RolloutHistoryRequest
@@ -952,7 +982,7 @@ export type RolloutHistoryRequest = Message<"ketui.v1.RolloutHistoryRequest"> & 
  * Use `create(RolloutHistoryRequestSchema)` to create a new message.
  */
 export const RolloutHistoryRequestSchema: GenMessage<RolloutHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 36);
+  messageDesc(file_ketui_v1_services, 38);
 
 /**
  * @generated from message ketui.v1.RolloutHistoryResponse
@@ -969,7 +999,7 @@ export type RolloutHistoryResponse = Message<"ketui.v1.RolloutHistoryResponse"> 
  * Use `create(RolloutHistoryResponseSchema)` to create a new message.
  */
 export const RolloutHistoryResponseSchema: GenMessage<RolloutHistoryResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 37);
+  messageDesc(file_ketui_v1_services, 39);
 
 /**
  * @generated from message ketui.v1.RolloutRevision
@@ -1026,7 +1056,7 @@ export type RolloutRevision = Message<"ketui.v1.RolloutRevision"> & {
  * Use `create(RolloutRevisionSchema)` to create a new message.
  */
 export const RolloutRevisionSchema: GenMessage<RolloutRevision> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 38);
+  messageDesc(file_ketui_v1_services, 40);
 
 /**
  * @generated from message ketui.v1.SearchRequest
@@ -1062,7 +1092,7 @@ export type SearchRequest = Message<"ketui.v1.SearchRequest"> & {
  * Use `create(SearchRequestSchema)` to create a new message.
  */
 export const SearchRequestSchema: GenMessage<SearchRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 39);
+  messageDesc(file_ketui_v1_services, 41);
 
 /**
  * @generated from message ketui.v1.SearchResponse
@@ -1079,7 +1109,7 @@ export type SearchResponse = Message<"ketui.v1.SearchResponse"> & {
  * Use `create(SearchResponseSchema)` to create a new message.
  */
 export const SearchResponseSchema: GenMessage<SearchResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 40);
+  messageDesc(file_ketui_v1_services, 42);
 
 /**
  * @generated from message ketui.v1.CheckExecRequest
@@ -1105,7 +1135,7 @@ export type CheckExecRequest = Message<"ketui.v1.CheckExecRequest"> & {
  * Use `create(CheckExecRequestSchema)` to create a new message.
  */
 export const CheckExecRequestSchema: GenMessage<CheckExecRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 41);
+  messageDesc(file_ketui_v1_services, 43);
 
 /**
  * @generated from message ketui.v1.CheckExecResponse
@@ -1143,7 +1173,7 @@ export type CheckExecResponse = Message<"ketui.v1.CheckExecResponse"> & {
  * Use `create(CheckExecResponseSchema)` to create a new message.
  */
 export const CheckExecResponseSchema: GenMessage<CheckExecResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 42);
+  messageDesc(file_ketui_v1_services, 44);
 
 /**
  * @generated from message ketui.v1.LogsRequest
@@ -1205,7 +1235,7 @@ export type LogsRequest = Message<"ketui.v1.LogsRequest"> & {
  * Use `create(LogsRequestSchema)` to create a new message.
  */
 export const LogsRequestSchema: GenMessage<LogsRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 43);
+  messageDesc(file_ketui_v1_services, 45);
 
 /**
  * @generated from message ketui.v1.WatchProblemsRequest
@@ -1229,7 +1259,7 @@ export type WatchProblemsRequest = Message<"ketui.v1.WatchProblemsRequest"> & {
  * Use `create(WatchProblemsRequestSchema)` to create a new message.
  */
 export const WatchProblemsRequestSchema: GenMessage<WatchProblemsRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 44);
+  messageDesc(file_ketui_v1_services, 46);
 
 /**
  * @generated from message ketui.v1.WatchProblemsResponse
@@ -1248,7 +1278,7 @@ export type WatchProblemsResponse = Message<"ketui.v1.WatchProblemsResponse"> & 
  * Use `create(WatchProblemsResponseSchema)` to create a new message.
  */
 export const WatchProblemsResponseSchema: GenMessage<WatchProblemsResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 45);
+  messageDesc(file_ketui_v1_services, 47);
 
 /**
  * @generated from message ketui.v1.LogChunk
@@ -1279,7 +1309,7 @@ export type LogChunk = Message<"ketui.v1.LogChunk"> & {
  * Use `create(LogChunkSchema)` to create a new message.
  */
 export const LogChunkSchema: GenMessage<LogChunk> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 46);
+  messageDesc(file_ketui_v1_services, 48);
 
 /**
  * @generated from message ketui.v1.LogLine
@@ -1315,7 +1345,7 @@ export type LogLine = Message<"ketui.v1.LogLine"> & {
  * Use `create(LogLineSchema)` to create a new message.
  */
 export const LogLineSchema: GenMessage<LogLine> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 47);
+  messageDesc(file_ketui_v1_services, 49);
 
 /**
  * @generated from message ketui.v1.WatchMetricsRequest
@@ -1344,7 +1374,7 @@ export type WatchMetricsRequest = Message<"ketui.v1.WatchMetricsRequest"> & {
  * Use `create(WatchMetricsRequestSchema)` to create a new message.
  */
 export const WatchMetricsRequestSchema: GenMessage<WatchMetricsRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 48);
+  messageDesc(file_ketui_v1_services, 50);
 
 /**
  * @generated from message ketui.v1.MetricsBatch
@@ -1361,7 +1391,7 @@ export type MetricsBatch = Message<"ketui.v1.MetricsBatch"> & {
  * Use `create(MetricsBatchSchema)` to create a new message.
  */
 export const MetricsBatchSchema: GenMessage<MetricsBatch> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 49);
+  messageDesc(file_ketui_v1_services, 51);
 
 /**
  * @generated from message ketui.v1.GetStateRequest
@@ -1374,7 +1404,7 @@ export type GetStateRequest = Message<"ketui.v1.GetStateRequest"> & {
  * Use `create(GetStateRequestSchema)` to create a new message.
  */
 export const GetStateRequestSchema: GenMessage<GetStateRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 50);
+  messageDesc(file_ketui_v1_services, 52);
 
 /**
  * @generated from message ketui.v1.GetStateResponse
@@ -1393,7 +1423,7 @@ export type GetStateResponse = Message<"ketui.v1.GetStateResponse"> & {
  * Use `create(GetStateResponseSchema)` to create a new message.
  */
 export const GetStateResponseSchema: GenMessage<GetStateResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 51);
+  messageDesc(file_ketui_v1_services, 53);
 
 /**
  * @generated from message ketui.v1.SaveStateRequest
@@ -1410,7 +1440,7 @@ export type SaveStateRequest = Message<"ketui.v1.SaveStateRequest"> & {
  * Use `create(SaveStateRequestSchema)` to create a new message.
  */
 export const SaveStateRequestSchema: GenMessage<SaveStateRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 52);
+  messageDesc(file_ketui_v1_services, 54);
 
 /**
  * @generated from message ketui.v1.SaveStateResponse
@@ -1423,7 +1453,7 @@ export type SaveStateResponse = Message<"ketui.v1.SaveStateResponse"> & {
  * Use `create(SaveStateResponseSchema)` to create a new message.
  */
 export const SaveStateResponseSchema: GenMessage<SaveStateResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 53);
+  messageDesc(file_ketui_v1_services, 55);
 
 /**
  * One Pane of a Layout (a leaf of the Layout tree). See GLOSSARY: Layout, Pane View.
@@ -1500,7 +1530,7 @@ export type LayoutPane = Message<"ketui.v1.LayoutPane"> & {
  * Use `create(LayoutPaneSchema)` to create a new message.
  */
 export const LayoutPaneSchema: GenMessage<LayoutPane> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 54);
+  messageDesc(file_ketui_v1_services, 56);
 
 /**
  * @generated from message ketui.v1.LayoutSort
@@ -1522,7 +1552,7 @@ export type LayoutSort = Message<"ketui.v1.LayoutSort"> & {
  * Use `create(LayoutSortSchema)` to create a new message.
  */
 export const LayoutSortSchema: GenMessage<LayoutSort> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 55);
+  messageDesc(file_ketui_v1_services, 57);
 
 /**
  * @generated from message ketui.v1.LayoutSplit
@@ -1553,7 +1583,7 @@ export type LayoutSplit = Message<"ketui.v1.LayoutSplit"> & {
  * Use `create(LayoutSplitSchema)` to create a new message.
  */
 export const LayoutSplitSchema: GenMessage<LayoutSplit> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 56);
+  messageDesc(file_ketui_v1_services, 58);
 
 /**
  * @generated from message ketui.v1.LayoutNode
@@ -1582,7 +1612,7 @@ export type LayoutNode = Message<"ketui.v1.LayoutNode"> & {
  * Use `create(LayoutNodeSchema)` to create a new message.
  */
 export const LayoutNodeSchema: GenMessage<LayoutNode> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 57);
+  messageDesc(file_ketui_v1_services, 59);
 
 /**
  * @generated from message ketui.v1.LayoutPreset
@@ -1618,7 +1648,7 @@ export type LayoutPreset = Message<"ketui.v1.LayoutPreset"> & {
  * Use `create(LayoutPresetSchema)` to create a new message.
  */
 export const LayoutPresetSchema: GenMessage<LayoutPreset> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 58);
+  messageDesc(file_ketui_v1_services, 60);
 
 /**
  * @generated from message ketui.v1.Layout
@@ -1651,7 +1681,7 @@ export type Layout = Message<"ketui.v1.Layout"> & {
  * Use `create(LayoutSchema)` to create a new message.
  */
 export const LayoutSchema: GenMessage<Layout> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 59);
+  messageDesc(file_ketui_v1_services, 61);
 
 /**
  * @generated from message ketui.v1.SaveLayoutPresetRequest
@@ -1684,7 +1714,7 @@ export type SaveLayoutPresetRequest = Message<"ketui.v1.SaveLayoutPresetRequest"
  * Use `create(SaveLayoutPresetRequestSchema)` to create a new message.
  */
 export const SaveLayoutPresetRequestSchema: GenMessage<SaveLayoutPresetRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 60);
+  messageDesc(file_ketui_v1_services, 62);
 
 /**
  * @generated from message ketui.v1.SaveLayoutPresetResponse
@@ -1701,7 +1731,7 @@ export type SaveLayoutPresetResponse = Message<"ketui.v1.SaveLayoutPresetRespons
  * Use `create(SaveLayoutPresetResponseSchema)` to create a new message.
  */
 export const SaveLayoutPresetResponseSchema: GenMessage<SaveLayoutPresetResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 61);
+  messageDesc(file_ketui_v1_services, 63);
 
 /**
  * @generated from message ketui.v1.DeleteLayoutPresetRequest
@@ -1725,7 +1755,7 @@ export type DeleteLayoutPresetRequest = Message<"ketui.v1.DeleteLayoutPresetRequ
  * Use `create(DeleteLayoutPresetRequestSchema)` to create a new message.
  */
 export const DeleteLayoutPresetRequestSchema: GenMessage<DeleteLayoutPresetRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 62);
+  messageDesc(file_ketui_v1_services, 64);
 
 /**
  * @generated from message ketui.v1.DeleteLayoutPresetResponse
@@ -1742,7 +1772,7 @@ export type DeleteLayoutPresetResponse = Message<"ketui.v1.DeleteLayoutPresetRes
  * Use `create(DeleteLayoutPresetResponseSchema)` to create a new message.
  */
 export const DeleteLayoutPresetResponseSchema: GenMessage<DeleteLayoutPresetResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 63);
+  messageDesc(file_ketui_v1_services, 65);
 
 /**
  * @generated from message ketui.v1.GetLayoutsRequest
@@ -1755,7 +1785,7 @@ export type GetLayoutsRequest = Message<"ketui.v1.GetLayoutsRequest"> & {
  * Use `create(GetLayoutsRequestSchema)` to create a new message.
  */
 export const GetLayoutsRequestSchema: GenMessage<GetLayoutsRequest> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 64);
+  messageDesc(file_ketui_v1_services, 66);
 
 /**
  * @generated from message ketui.v1.GetLayoutsResponse
@@ -1780,7 +1810,7 @@ export type GetLayoutsResponse = Message<"ketui.v1.GetLayoutsResponse"> & {
  * Use `create(GetLayoutsResponseSchema)` to create a new message.
  */
 export const GetLayoutsResponseSchema: GenMessage<GetLayoutsResponse> = /*@__PURE__*/
-  messageDesc(file_ketui_v1_services, 65);
+  messageDesc(file_ketui_v1_services, 67);
 
 /**
  * @generated from enum ketui.v1.ConnectionState
@@ -1930,12 +1960,25 @@ export const ContextService: GenService<{
  */
 export const ResourceService: GenService<{
   /**
+   * The kinds a Context serves, from discovery.
+   *
    * @generated from rpc ketui.v1.ResourceService.ListKinds
    */
   listKinds: {
     methodKind: "unary";
     input: typeof ListKindsRequestSchema;
     output: typeof ListKindsResponseSchema;
+  },
+  /**
+   * The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
+   * Panes don't wait for discovery.
+   *
+   * @generated from rpc ketui.v1.ResourceService.ListBuiltinKinds
+   */
+  listBuiltinKinds: {
+    methodKind: "unary";
+    input: typeof ListBuiltinKindsRequestSchema;
+    output: typeof ListBuiltinKindsResponseSchema;
   },
   /**
    * @generated from rpc ketui.v1.ResourceService.ListRelations

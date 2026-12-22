@@ -257,15 +257,19 @@ func (s *stream) emitStatus() bool {
 	return s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: &ketuiv1.StreamStatus{Code: st.Code, Message: st.Message}})
 }
 
-// sendSnapshot sends the initial set as ADDED batches followed by one SYNCED.
-func (s *stream) sendSnapshot(set []*ketuiv1.Summary) bool {
-	sortSummaries(set)
-	for _, sum := range set {
-		s.sent[types.UID(sum.GetRef().GetUid())] = sum
+// replace makes set the whole content of the stream: it sends what differs from what was sent.
+func (s *stream) replace(set map[types.UID]*ketuiv1.Summary) bool {
+	next := make(map[types.UID]*ketuiv1.Summary, len(set)+len(s.sent))
+	for uid := range s.sent {
+		next[uid] = nil
 	}
-	if !s.sendBatch(evAdded, set) {
-		return false
+	for uid, sum := range set {
+		next[uid] = sum
 	}
+	return s.diff(next)
+}
+
+func (s *stream) sendSynced() bool {
 	return s.send(&ketuiv1.WatchEvent{Type: evSynced})
 }
 
@@ -433,102 +437,6 @@ func (s *stream) cleanup(unsub func()) {
 	close(s.out)
 }
 
-// runKind serves a KindSelector: incremental updates from the kind's informer(s).
-func (s *stream) runKind(ki *kindInfo, namespaces []string, lsel labels.Selector) {
-	var unsub func()
-	defer func() { s.cleanup(unsub) }()
-
-	keys := []informerKey{{gvr: ki.gvr}}
-	if ki.gvr == gvrEvents {
-		if !s.cs.waitLargeDecided(s.ctx.Done()) {
-			s.endIfShutdown()
-			return
-		}
-		keys = s.cs.eventKeys(namespaces)
-	}
-	keySet := map[informerKey]bool{}
-	for _, k := range keys {
-		keySet[k] = true
-	}
-	unsub = s.cs.subscribe(func(c change) {
-		if !keySet[c.key] {
-			return
-		}
-		if c.typ == changeObject {
-			s.mu.Lock()
-			s.dirty[c.uid] = struct{}{}
-			s.mu.Unlock()
-		}
-		s.poke()
-	})
-	for _, k := range keys {
-		s.leases.addFixed(s.cs.acquireKind(&kindInfo{gvr: k.gvr, gvk: ki.gvk, kind: ki.kind, printer: ki.printer}, k.ns))
-	}
-
-	nsSet := map[string]bool{}
-	if ki.kind.GetNamespaced() {
-		for _, n := range namespaces {
-			if n != "" {
-				nsSet[n] = true
-			}
-		}
-	}
-	match := func(sum *ketuiv1.Summary) bool {
-		if sum == nil {
-			return false
-		}
-		if len(nsSet) > 0 && !nsSet[sum.GetRef().GetNamespace()] {
-			return false
-		}
-		return lsel.Empty() || lsel.Matches(labels.Set(sum.GetLabels()))
-	}
-	lookup := func(uid types.UID) *ketuiv1.Summary {
-		for _, ci := range s.leases.all() {
-			if sum := ci.summary(uid); sum != nil {
-				return sum
-			}
-		}
-		return nil
-	}
-
-	prepare := func() bool {
-		if !s.leases.synced() {
-			return false
-		}
-		s.mu.Lock()
-		s.dirty = map[types.UID]struct{}{}
-		s.mu.Unlock()
-		seen := map[types.UID]bool{}
-		var set []*ketuiv1.Summary
-		for _, ci := range s.leases.all() {
-			for _, sum := range ci.list() {
-				uid := types.UID(sum.GetRef().GetUid())
-				if !seen[uid] && match(sum) {
-					seen[uid] = true
-					set = append(set, sum)
-				}
-			}
-		}
-		return s.sendSnapshot(set)
-	}
-	flush := func() bool {
-		s.mu.Lock()
-		dirty := s.dirty
-		s.dirty = map[types.UID]struct{}{}
-		s.mu.Unlock()
-		next := make(map[types.UID]*ketuiv1.Summary, len(dirty))
-		for uid := range dirty {
-			if cur := lookup(uid); match(cur) {
-				next[uid] = cur
-			} else {
-				next[uid] = nil
-			}
-		}
-		return s.diff(next)
-	}
-	s.loop(prepare, flush)
-}
-
 // endIfShutdown sends the shutdown STATUS if the Context was dropped.
 func (s *stream) endIfShutdown() {
 	if s.cs.isShutdown() && s.cs.doneWhy != nil {
@@ -576,16 +484,6 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 		}
 		return set
 	}
-	nextOf := func(set map[types.UID]*ketuiv1.Summary) map[types.UID]*ketuiv1.Summary {
-		next := make(map[types.UID]*ketuiv1.Summary, len(set)+len(s.sent))
-		for uid := range s.sent {
-			next[uid] = nil
-		}
-		for uid, v := range set {
-			next[uid] = v
-		}
-		return next
-	}
 	// prepare sends members as soon as the hard needs synced (ADDED), and SYNCED once the soft
 	// ones (metadata-only `owned` candidates) synced or failed too.
 	prepare := func() bool {
@@ -597,10 +495,10 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 		if !s.emitStatus() {
 			return true // ctx done: loop ends on next select
 		}
-		if !s.diff(nextOf(set)) || !all {
+		if !s.replace(set) || !all {
 			return false
 		}
-		return s.send(&ketuiv1.WatchEvent{Type: evSynced})
+		return s.sendSynced()
 	}
 	flush := func() bool {
 		s.mu.Lock()
@@ -610,7 +508,7 @@ func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel str
 			return true
 		}
 		set := compute()
-		return s.emitStatus() && s.diff(nextOf(set))
+		return s.emitStatus() && s.replace(set)
 	}
 	s.loop(prepare, flush)
 }

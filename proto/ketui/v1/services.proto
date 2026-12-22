@@ -86,7 +86,11 @@ message ListNamespacesResponse { repeated string namespaces = 1; }
 // ================= Resources =================
 
 service ResourceService {
+  // The kinds a Context serves, from discovery.
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
+  // Panes don't wait for discovery.
+  rpc ListBuiltinKinds(ListBuiltinKindsRequest) returns (ListBuiltinKindsResponse);
   rpc ListRelations(ListRelationsRequest) returns (ListRelationsResponse);
 
   // Snapshot then changes, for one Pane. See WatchEvent for the order of events.
@@ -128,6 +132,9 @@ service ResourceService {
 message ListKindsRequest { string context = 1; }
 message ListKindsResponse { repeated Kind kinds = 1; }
 
+message ListBuiltinKindsRequest {}
+message ListBuiltinKindsResponse { repeated Kind kinds = 1; }
+
 message ListRelationsRequest { KindRef kind = 1; }
 message ListRelationsResponse { repeated RelationInfo relations = 1; }
 
@@ -158,7 +165,7 @@ message WatchEvent {
     TYPE_ADDED = 1;
     TYPE_MODIFIED = 2;
     TYPE_DELETED = 3;
-    TYPE_SYNCED = 4;   // initial snapshot complete (sent once, after the initial ADDED events)
+    TYPE_SYNCED = 4;   // initial snapshot complete (sent once, after the initial ADDED events; MODIFIED and DELETED can correct those before it)
     TYPE_STATUS = 5;   // stream-level status change, see `status`
   }
   Type type = 1;

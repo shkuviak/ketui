@@ -67,6 +67,10 @@ func (s *Server) ListKinds(ctx context.Context, req *connect.Request[ketuiv1.Lis
 	return connect.NewResponse(&ketuiv1.ListKindsResponse{Kinds: kinds}), nil
 }
 
+func (s *Server) ListBuiltinKinds(context.Context, *connect.Request[ketuiv1.ListBuiltinKindsRequest]) (*connect.Response[ketuiv1.ListBuiltinKindsResponse], error) {
+	return connect.NewResponse(&ketuiv1.ListBuiltinKindsResponse{Kinds: s.opts.Manager.BuiltinKinds()}), nil
+}
+
 func (s *Server) ListRelations(_ context.Context, req *connect.Request[ketuiv1.ListRelationsRequest]) (*connect.Response[ketuiv1.ListRelationsResponse], error) {
 	return connect.NewResponse(&ketuiv1.ListRelationsResponse{Relations: s.opts.Manager.Relations(req.Msg.GetKind())}), nil
 }

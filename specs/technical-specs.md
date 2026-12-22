@@ -212,13 +212,19 @@ The contract is `internal/kube/contract.go`.
   - Refreshed credentials are persisted to the Context's own file, unless its user was renamed.
 - Watched with fsnotify: the directories of the files and of the include globs, so a new matching file, an edit, or a `kubie.yaml` change reloads. A reload emits a `ContextEvent`.
 - Each Context has one `rest.Config` with `QPS=20, Burst=40` and a shared rate limiter.
-- Discovery is cached in memory with a 10-minute TTL.
-- **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once its Contexts' kinds have arrived, so a row's actions are known as soon as it is shown.
+- Discovery is cached in memory with a 10-minute TTL. It runs once at a time per Context, and nothing but a kind that needs it waits for it:
+  - **Built-in kinds** (`builtins` in `kinds.go`) resolve without it, so their Watches start at once.
+  - `ResourceService.ListBuiltinKinds` sends them (columns and capabilities included) without asking a cluster.
+- **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once their kind is known in its Contexts, so a row's actions are known as soon as it is shown: at once for a built-in kind (`ListBuiltinKinds`), with discovery for any other and for rows of mixed kinds (`kindSettled`, `store/cluster.ts`).
 
 ### 6.2 Cache
 - There's one **dynamic informer** per (Context, GVR), watching all namespaces. The namespace scope is applied in memory.
   - Exception: on large clusters (more than `LargeClusterPods` pods), `events` gets one informer per namespace in scope.
-- Informers use the default initial list (`resourceVersion=0`, served from the API server's cache) and a resync of 0.
+- Informers use client-go's default initial list and a resync of 0.
+- **First page** (`firstpage.go`): when a kind Watch opens before its informer has synced, the Backend also lists the first 500 objects of each namespace in scope (label selector included) and sends them as ADDED.
+  - Once the informer syncs, the Watch sends only what differs from that page (ADDED, MODIFIED, DELETED), then SYNCED.
+  - It is best-effort: when it fails, the rows and the STATUS come from the informer. Related Watches have no first page.
+- **Load times** are in the Backend log, per Context: `kinds discovered`, `first rows sent` and `kind synced`, each with `took`.
 - **Core kinds**, started eagerly when a Context warms up (on its first Watch):
   - pods, events (core `v1` Events), nodes, namespaces, services, configmaps, secrets (metadata only, never data), persistentvolumeclaims
   - deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs

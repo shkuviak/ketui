@@ -1,8 +1,12 @@
 package kube
 
 import (
+	"context"
 	"fmt"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
@@ -18,6 +22,37 @@ import (
 type ctxClients struct {
 	pub  *Clients
 	meta metadata.Interface
+}
+
+// metadataOnly says whether a resource is only ever listed as metadata: Secrets, never their data.
+func (cl *ctxClients) metadataOnly(gvr schema.GroupVersionResource) bool {
+	return gvr == gvrSecrets && cl.meta != nil
+}
+
+// listPage reads the first objects of a resource (ns "" = all namespaces), in the form its informer
+// holds: metadata if metadataOnly, else unstructured.
+func (cl *ctxClients) listPage(ctx context.Context, gvr schema.GroupVersionResource, ns string, sel labels.Selector, limit int64) ([]any, error) {
+	opts := metav1.ListOptions{Limit: limit, LabelSelector: sel.String()}
+	if cl.metadataOnly(gvr) {
+		list, err := cl.meta.Resource(gvr).Namespace(ns).List(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		return pointers(list.Items), nil
+	}
+	list, err := cl.pub.Dynamic.Resource(gvr).Namespace(ns).List(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return pointers(list.Items), nil
+}
+
+func pointers[T any](items []T) []any {
+	out := make([]any, len(items))
+	for i := range items {
+		out[i] = &items[i]
+	}
+	return out
 }
 
 // clientFactory builds the clients of a Context. Tests replace it with fakes.

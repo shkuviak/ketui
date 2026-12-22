@@ -5,7 +5,7 @@ import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
 import { useMetrics } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
-import { useCluster } from '@/store/cluster'
+import { kindSettled, useCluster } from '@/store/cluster'
 import { ui } from '@/store/ui'
 import { cn, clamp } from '@/lib/utils'
 import { isPod, NODE, resourceKey, sameKind } from '@/lib/k8s'
@@ -92,11 +92,10 @@ export function ResourcePane(p: ResourcePaneProps) {
   const parsedFilter = useMemo(() => parseFilter(filter, columns), [filter, columns])
   const metricVersion = metricsOn && (sort.id === 'cpu' || sort.id === 'mem' || usesMetrics(parsedFilter)) ? metrics.version : 0
 
-  // Rows wait for their Contexts' kinds: a row's actions follow its kind's capabilities, which
-  // arrive with the kinds (a failed load counts as arrived).
-  const kinds = useCluster((s) => s.kinds)
-  const kindsError = useCluster((s) => s.kindsError)
-  const kindsReady = contexts.every((c) => !!kinds[c] || !!kindsError[c])
+  // Rows wait until their kind is known in their Contexts: their columns and actions follow it.
+  // Rows of mixed kinds may be of any kind.
+  const rowKind = p.mixedKinds ? undefined : p.kind
+  const kindsReady = useCluster((s) => contexts.every((c) => kindSettled(s, c, rowKind)))
 
   // Feed and sort-metric changes are live; large tables apply them at a bounded rate (useLiveRows).
   const rows = useLiveRows(() => {

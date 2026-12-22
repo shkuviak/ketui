@@ -53,6 +53,8 @@ type Manager interface {
 	// Kinds lists the Context's kinds from discovery, with Column definitions filled in
 	// (typed columns for known kinds, additionalPrinterColumns for custom resources).
 	Kinds(ctx context.Context, contextName string) ([]*ketuiv1.Kind, error)
+	// BuiltinKinds lists the kinds KETUI knows without asking a cluster, as Kinds describes them.
+	BuiltinKinds() []*ketuiv1.Kind
 	// ResolveKind fills in the version/resource of a KindRef (preferred version if Version is empty).
 	ResolveKind(ctx context.Context, contextName string, k *ketuiv1.KindRef) (schema.GroupVersionResource, *ketuiv1.Kind, error)
 
@@ -60,7 +62,8 @@ type Manager interface {
 	Relations(k *ketuiv1.KindRef) []*ketuiv1.RelationInfo
 
 	// Watch serves one Pane. It sends ADDED events for the current snapshot (batched), then
-	// one SYNCED event, then changes as they happen (batched ≤100ms). STATUS events report
+	// one SYNCED event, then changes as they happen (batched ≤100ms). While a kind loads, a first
+	// page of it is ADDED early; MODIFIED and DELETED can then correct it before SYNCED. STATUS events report
 	// forbidden/reconnecting/etc. The channel is closed when ctx is done or on a fatal error
 	// (sent as STATUS first). It uses the shared cache; it never starts its own informer.
 	Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-chan *ketuiv1.WatchEvent, error)

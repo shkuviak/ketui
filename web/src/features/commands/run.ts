@@ -7,7 +7,7 @@ import { showBulkToast } from '@/features/actions/bulkToast'
 import { commandApplies, limiter, startRun, type CommandRun } from '@/store/commands'
 import { tabActions, useTabs, type SelRef } from '@/store/tabs'
 import { ui } from '@/store/ui'
-import { useCluster } from '@/store/cluster'
+import { knownKinds, useCluster } from '@/store/cluster'
 
 // Running a custom command from the UI (US-7.8): checks, confirmation, then one run per resource.
 
@@ -43,7 +43,7 @@ const FLUX_NOUN: Record<string, string> = {
  */
 export function previewArgv(cmd: Command, t: SelRef): string[] {
   const context = t.context
-  const kind = useCluster.getState().kinds[context]?.find((k) => k.group === t.kind.group && k.kind === t.kind.kind)
+  const kind = knownKinds(useCluster.getState(), context)?.find((k) => k.group === t.kind.group && k.kind === t.kind.kind)
   const vars: Record<string, string> = {
     Name: t.name,
     Namespace: t.namespace,

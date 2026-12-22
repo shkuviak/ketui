@@ -263,6 +263,7 @@ func (m *idleManager) SubscribeContexts(ctx context.Context) <-chan kube.Context
 	return ch
 }
 func (m *idleManager) Clients(string) (*kube.Clients, error) { return nil, errors.New("none") }
+func (*idleManager) BuiltinKinds() []*ketuiv1.Kind           { return nil }
 func (m *idleManager) Kinds(context.Context, string) ([]*ketuiv1.Kind, error) {
 	return nil, nil
 }

@@ -9,7 +9,7 @@ import { kindKey } from '@/lib/k8s'
 import { feedsKey, useFeedItem, type FeedSpec } from '@/store/feed'
 import { primaryFeedSpecs } from './primaryFeeds'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
-import { loadKinds, loadRelations, useCluster } from '@/store/cluster'
+import { knownKinds, loadKinds, loadRelations, useCluster } from '@/store/cluster'
 import { tabActions, type PaneId, type Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
 import { Split } from '@/components/Split'
@@ -29,7 +29,7 @@ const noRequest = () => create(WatchRequestSchema, {})
 export function TabView({ tab, active }: { tab: Tab; active: boolean }) {
   const scope = useTabScope(tab)
   // Columns and the Layout come from the home Context's kinds.
-  const kinds = useCluster((s) => s.kinds[scope.home])
+  const kinds = useCluster((s) => knownKinds(s, scope.home))
   const layouts = useCluster((s) => s.layouts)
   const contextsLoaded = useCluster((s) => s.contextsLoaded)
   // Members removed from the kubeconfig. A fleet Tab carries on with the others; only a Tab whose

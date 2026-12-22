@@ -17,7 +17,7 @@ import {
   type WatchEvent,
 } from "../../gen/ketui/v1/services_pb";
 import { MetricSampleSchema, type Graph, type MetricSample, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
-import { listKinds, relationInfos, resolveKind } from "./kinds";
+import { listBuiltinKinds, listKinds, relationInfos, resolveKind } from "./kinds";
 import { LogGen, logPods, nano } from "./logs";
 import { buildGraph, related } from "./relations";
 import { searchWorld } from "./search";
@@ -294,6 +294,9 @@ export function createMockTransport(): Transport {
         await latency(ctx.signal);
         getCtx(req.context);
         return { kinds: listKinds() };
+      },
+      async listBuiltinKinds() {
+        return { kinds: listBuiltinKinds() };
       },
       async listRelations(req, ctx) {
         await latency(ctx.signal);

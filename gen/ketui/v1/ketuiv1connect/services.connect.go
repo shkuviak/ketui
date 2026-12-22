@@ -63,6 +63,9 @@ const (
 	// ResourceServiceListKindsProcedure is the fully-qualified name of the ResourceService's ListKinds
 	// RPC.
 	ResourceServiceListKindsProcedure = "/ketui.v1.ResourceService/ListKinds"
+	// ResourceServiceListBuiltinKindsProcedure is the fully-qualified name of the ResourceService's
+	// ListBuiltinKinds RPC.
+	ResourceServiceListBuiltinKindsProcedure = "/ketui.v1.ResourceService/ListBuiltinKinds"
 	// ResourceServiceListRelationsProcedure is the fully-qualified name of the ResourceService's
 	// ListRelations RPC.
 	ResourceServiceListRelationsProcedure = "/ketui.v1.ResourceService/ListRelations"
@@ -123,41 +126,42 @@ const (
 
 // These variables are the protoreflect.Descriptor objects for the RPCs defined in this package.
 var (
-	systemServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("SystemService")
-	systemServiceHelloMethodDescriptor             = systemServiceServiceDescriptor.Methods().ByName("Hello")
-	systemServiceNewLoginCodeMethodDescriptor      = systemServiceServiceDescriptor.Methods().ByName("NewLoginCode")
-	contextServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
-	contextServiceListContextsMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
-	contextServiceWatchContextsMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
-	contextServiceSetProtectionMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("SetProtection")
-	contextServiceListNamespacesMethodDescriptor   = contextServiceServiceDescriptor.Methods().ByName("ListNamespaces")
-	resourceServiceServiceDescriptor               = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
-	resourceServiceListKindsMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
-	resourceServiceListRelationsMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("ListRelations")
-	resourceServiceWatchMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Watch")
-	resourceServiceWatchGraphMethodDescriptor      = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
-	resourceServiceGetObjectMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("GetObject")
-	resourceServiceDescribeMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Describe")
-	resourceServiceApplyMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Apply")
-	resourceServiceDeleteMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Delete")
-	resourceServiceScaleMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Scale")
-	resourceServiceRestartMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Restart")
-	resourceServiceRollbackMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("Rollback")
-	resourceServiceRolloutHistoryMethodDescriptor  = resourceServiceServiceDescriptor.Methods().ByName("RolloutHistory")
-	resourceServiceSearchMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Search")
-	resourceServiceCheckExecMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
-	resourceServiceWatchProblemsMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
-	logServiceServiceDescriptor                    = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
-	logServiceLogsMethodDescriptor                 = logServiceServiceDescriptor.Methods().ByName("Logs")
-	metricsServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
-	metricsServiceWatchMetricsMethodDescriptor     = metricsServiceServiceDescriptor.Methods().ByName("WatchMetrics")
-	stateServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("StateService")
-	stateServiceGetStateMethodDescriptor           = stateServiceServiceDescriptor.Methods().ByName("GetState")
-	stateServiceSaveStateMethodDescriptor          = stateServiceServiceDescriptor.Methods().ByName("SaveState")
-	stateServiceGetLayoutsMethodDescriptor         = stateServiceServiceDescriptor.Methods().ByName("GetLayouts")
-	stateServiceWatchLayoutsMethodDescriptor       = stateServiceServiceDescriptor.Methods().ByName("WatchLayouts")
-	stateServiceSaveLayoutPresetMethodDescriptor   = stateServiceServiceDescriptor.Methods().ByName("SaveLayoutPreset")
-	stateServiceDeleteLayoutPresetMethodDescriptor = stateServiceServiceDescriptor.Methods().ByName("DeleteLayoutPreset")
+	systemServiceServiceDescriptor                  = v1.File_ketui_v1_services_proto.Services().ByName("SystemService")
+	systemServiceHelloMethodDescriptor              = systemServiceServiceDescriptor.Methods().ByName("Hello")
+	systemServiceNewLoginCodeMethodDescriptor       = systemServiceServiceDescriptor.Methods().ByName("NewLoginCode")
+	contextServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("ContextService")
+	contextServiceListContextsMethodDescriptor      = contextServiceServiceDescriptor.Methods().ByName("ListContexts")
+	contextServiceWatchContextsMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("WatchContexts")
+	contextServiceSetProtectionMethodDescriptor     = contextServiceServiceDescriptor.Methods().ByName("SetProtection")
+	contextServiceListNamespacesMethodDescriptor    = contextServiceServiceDescriptor.Methods().ByName("ListNamespaces")
+	resourceServiceServiceDescriptor                = v1.File_ketui_v1_services_proto.Services().ByName("ResourceService")
+	resourceServiceListKindsMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("ListKinds")
+	resourceServiceListBuiltinKindsMethodDescriptor = resourceServiceServiceDescriptor.Methods().ByName("ListBuiltinKinds")
+	resourceServiceListRelationsMethodDescriptor    = resourceServiceServiceDescriptor.Methods().ByName("ListRelations")
+	resourceServiceWatchMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Watch")
+	resourceServiceWatchGraphMethodDescriptor       = resourceServiceServiceDescriptor.Methods().ByName("WatchGraph")
+	resourceServiceGetObjectMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("GetObject")
+	resourceServiceDescribeMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Describe")
+	resourceServiceApplyMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Apply")
+	resourceServiceDeleteMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Delete")
+	resourceServiceScaleMethodDescriptor            = resourceServiceServiceDescriptor.Methods().ByName("Scale")
+	resourceServiceRestartMethodDescriptor          = resourceServiceServiceDescriptor.Methods().ByName("Restart")
+	resourceServiceRollbackMethodDescriptor         = resourceServiceServiceDescriptor.Methods().ByName("Rollback")
+	resourceServiceRolloutHistoryMethodDescriptor   = resourceServiceServiceDescriptor.Methods().ByName("RolloutHistory")
+	resourceServiceSearchMethodDescriptor           = resourceServiceServiceDescriptor.Methods().ByName("Search")
+	resourceServiceCheckExecMethodDescriptor        = resourceServiceServiceDescriptor.Methods().ByName("CheckExec")
+	resourceServiceWatchProblemsMethodDescriptor    = resourceServiceServiceDescriptor.Methods().ByName("WatchProblems")
+	logServiceServiceDescriptor                     = v1.File_ketui_v1_services_proto.Services().ByName("LogService")
+	logServiceLogsMethodDescriptor                  = logServiceServiceDescriptor.Methods().ByName("Logs")
+	metricsServiceServiceDescriptor                 = v1.File_ketui_v1_services_proto.Services().ByName("MetricsService")
+	metricsServiceWatchMetricsMethodDescriptor      = metricsServiceServiceDescriptor.Methods().ByName("WatchMetrics")
+	stateServiceServiceDescriptor                   = v1.File_ketui_v1_services_proto.Services().ByName("StateService")
+	stateServiceGetStateMethodDescriptor            = stateServiceServiceDescriptor.Methods().ByName("GetState")
+	stateServiceSaveStateMethodDescriptor           = stateServiceServiceDescriptor.Methods().ByName("SaveState")
+	stateServiceGetLayoutsMethodDescriptor          = stateServiceServiceDescriptor.Methods().ByName("GetLayouts")
+	stateServiceWatchLayoutsMethodDescriptor        = stateServiceServiceDescriptor.Methods().ByName("WatchLayouts")
+	stateServiceSaveLayoutPresetMethodDescriptor    = stateServiceServiceDescriptor.Methods().ByName("SaveLayoutPreset")
+	stateServiceDeleteLayoutPresetMethodDescriptor  = stateServiceServiceDescriptor.Methods().ByName("DeleteLayoutPreset")
 )
 
 // SystemServiceClient is a client for the ketui.v1.SystemService service.
@@ -412,7 +416,11 @@ func (UnimplementedContextServiceHandler) ListNamespaces(context.Context, *conne
 
 // ResourceServiceClient is a client for the ketui.v1.ResourceService service.
 type ResourceServiceClient interface {
+	// The kinds a Context serves, from discovery.
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
+	// Panes don't wait for discovery.
+	ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error)
 	ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error)
 	// Snapshot then changes, for one Pane. See WatchEvent for the order of events.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.WatchEvent], error)
@@ -457,6 +465,12 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ResourceServiceListKindsProcedure,
 			connect.WithSchema(resourceServiceListKindsMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		listBuiltinKinds: connect.NewClient[v1.ListBuiltinKindsRequest, v1.ListBuiltinKindsResponse](
+			httpClient,
+			baseURL+ResourceServiceListBuiltinKindsProcedure,
+			connect.WithSchema(resourceServiceListBuiltinKindsMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		listRelations: connect.NewClient[v1.ListRelationsRequest, v1.ListRelationsResponse](
@@ -548,26 +562,32 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // resourceServiceClient implements ResourceServiceClient.
 type resourceServiceClient struct {
-	listKinds      *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
-	listRelations  *connect.Client[v1.ListRelationsRequest, v1.ListRelationsResponse]
-	watch          *connect.Client[v1.WatchRequest, v1.WatchEvent]
-	watchGraph     *connect.Client[v1.WatchGraphRequest, v1.Graph]
-	getObject      *connect.Client[v1.GetObjectRequest, v1.GetObjectResponse]
-	describe       *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
-	apply          *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
-	delete         *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	scale          *connect.Client[v1.ScaleRequest, v1.ScaleResponse]
-	restart        *connect.Client[v1.RestartRequest, v1.RestartResponse]
-	rollback       *connect.Client[v1.RollbackRequest, v1.RollbackResponse]
-	rolloutHistory *connect.Client[v1.RolloutHistoryRequest, v1.RolloutHistoryResponse]
-	search         *connect.Client[v1.SearchRequest, v1.SearchResponse]
-	checkExec      *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
-	watchProblems  *connect.Client[v1.WatchProblemsRequest, v1.WatchProblemsResponse]
+	listKinds        *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
+	listBuiltinKinds *connect.Client[v1.ListBuiltinKindsRequest, v1.ListBuiltinKindsResponse]
+	listRelations    *connect.Client[v1.ListRelationsRequest, v1.ListRelationsResponse]
+	watch            *connect.Client[v1.WatchRequest, v1.WatchEvent]
+	watchGraph       *connect.Client[v1.WatchGraphRequest, v1.Graph]
+	getObject        *connect.Client[v1.GetObjectRequest, v1.GetObjectResponse]
+	describe         *connect.Client[v1.DescribeRequest, v1.DescribeResponse]
+	apply            *connect.Client[v1.ApplyRequest, v1.ApplyResponse]
+	delete           *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	scale            *connect.Client[v1.ScaleRequest, v1.ScaleResponse]
+	restart          *connect.Client[v1.RestartRequest, v1.RestartResponse]
+	rollback         *connect.Client[v1.RollbackRequest, v1.RollbackResponse]
+	rolloutHistory   *connect.Client[v1.RolloutHistoryRequest, v1.RolloutHistoryResponse]
+	search           *connect.Client[v1.SearchRequest, v1.SearchResponse]
+	checkExec        *connect.Client[v1.CheckExecRequest, v1.CheckExecResponse]
+	watchProblems    *connect.Client[v1.WatchProblemsRequest, v1.WatchProblemsResponse]
 }
 
 // ListKinds calls ketui.v1.ResourceService.ListKinds.
 func (c *resourceServiceClient) ListKinds(ctx context.Context, req *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
 	return c.listKinds.CallUnary(ctx, req)
+}
+
+// ListBuiltinKinds calls ketui.v1.ResourceService.ListBuiltinKinds.
+func (c *resourceServiceClient) ListBuiltinKinds(ctx context.Context, req *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error) {
+	return c.listBuiltinKinds.CallUnary(ctx, req)
 }
 
 // ListRelations calls ketui.v1.ResourceService.ListRelations.
@@ -642,7 +662,11 @@ func (c *resourceServiceClient) WatchProblems(ctx context.Context, req *connect.
 
 // ResourceServiceHandler is an implementation of the ketui.v1.ResourceService service.
 type ResourceServiceHandler interface {
+	// The kinds a Context serves, from discovery.
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
+	// The kinds KETUI knows without asking a cluster (Pods, Deployments…): answers at once, so their
+	// Panes don't wait for discovery.
+	ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error)
 	ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error)
 	// Snapshot then changes, for one Pane. See WatchEvent for the order of events.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.WatchEvent]) error
@@ -683,6 +707,12 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		ResourceServiceListKindsProcedure,
 		svc.ListKinds,
 		connect.WithSchema(resourceServiceListKindsMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	resourceServiceListBuiltinKindsHandler := connect.NewUnaryHandler(
+		ResourceServiceListBuiltinKindsProcedure,
+		svc.ListBuiltinKinds,
+		connect.WithSchema(resourceServiceListBuiltinKindsMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	resourceServiceListRelationsHandler := connect.NewUnaryHandler(
@@ -773,6 +803,8 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		switch r.URL.Path {
 		case ResourceServiceListKindsProcedure:
 			resourceServiceListKindsHandler.ServeHTTP(w, r)
+		case ResourceServiceListBuiltinKindsProcedure:
+			resourceServiceListBuiltinKindsHandler.ServeHTTP(w, r)
 		case ResourceServiceListRelationsProcedure:
 			resourceServiceListRelationsHandler.ServeHTTP(w, r)
 		case ResourceServiceWatchProcedure:
@@ -812,6 +844,10 @@ type UnimplementedResourceServiceHandler struct{}
 
 func (UnimplementedResourceServiceHandler) ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.ListKinds is not implemented"))
+}
+
+func (UnimplementedResourceServiceHandler) ListBuiltinKinds(context.Context, *connect.Request[v1.ListBuiltinKindsRequest]) (*connect.Response[v1.ListBuiltinKindsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("ketui.v1.ResourceService.ListBuiltinKinds is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) ListRelations(context.Context, *connect.Request[v1.ListRelationsRequest]) (*connect.Response[v1.ListRelationsResponse], error) {

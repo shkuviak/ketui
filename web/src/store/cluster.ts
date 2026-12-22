@@ -5,7 +5,7 @@ import type { Kind, RelationInfo } from '@/gen/ketui/v1/types_pb'
 import type { Layout } from '@/gen/ketui/v1/services_pb'
 import { api } from '@/api/client'
 import { backoffDelay, errorMessage, isAbort, sleep } from '@/api/errors'
-import { kindKey, toKindRef, type KindId } from '@/lib/k8s'
+import { kindKey, sameKind, toKindRef, type KindId } from '@/lib/k8s'
 import { restartAllFeeds } from './feed'
 import { useCommands } from './commands'
 
@@ -17,7 +17,10 @@ interface ClusterState {
   backendError: string
   contexts: ContextInfo[]
   contextsLoaded: boolean
+  /** Kinds by Context, from its discovery. Read them through `knownKinds` unless only discovery's will do. */
   kinds: Record<string, Kind[]>
+  /** The kinds the Backend knows without asking a cluster: the same for every Context. */
+  builtinKinds: Kind[] | undefined
   kindsError: Record<string, string>
   namespaces: Record<string, string[]>
   relations: Record<string, RelationInfo[]>
@@ -33,12 +36,29 @@ export const useCluster = create<ClusterState>(() => ({
   contexts: [],
   contextsLoaded: false,
   kinds: {},
+  builtinKinds: undefined,
   kindsError: {},
   namespaces: {},
   relations: {},
   layouts: [],
   layoutsError: '',
 }))
+
+type KindsState = Pick<ClusterState, 'kinds' | 'kindsError' | 'builtinKinds'>
+
+/** What is known of a Context's kinds so far: the built-in ones until its discovery answers. */
+export function knownKinds(s: Pick<KindsState, 'kinds' | 'builtinKinds'>, context: string): Kind[] | undefined {
+  return s.kinds[context] ?? s.builtinKinds
+}
+
+/**
+ * Whether all there is to know about a kind in a Context has arrived: at once for a built-in kind,
+ * else with discovery (a failed one counts). `kind` undefined = rows of any kind.
+ */
+export function kindSettled(s: KindsState, context: string, kind: KindId | undefined): boolean {
+  if (s.kinds[context] || s.kindsError[context]) return true
+  return !!kind && !!s.builtinKinds?.some((k) => sameKind(k, kind))
+}
 
 const inflight = new Map<string, Promise<unknown>>()
 function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -74,6 +94,19 @@ export function loadKinds(context: string, force = false): Promise<Kind[]> {
       // The same error again: no new state, so subscribers don't re-render (and retry) for nothing.
       if (useCluster.getState().kindsError[context] !== msg) useCluster.setState((s) => ({ kindsError: { ...s.kindsError, [context]: msg } }))
       return []
+    }
+  })
+}
+
+/** Loads the built-in kinds, once. A failure only means that Panes wait for discovery. */
+export async function loadBuiltinKinds(): Promise<void> {
+  if (useCluster.getState().builtinKinds) return
+  await once('builtin-kinds', async () => {
+    try {
+      const res = await api().resources.listBuiltinKinds({})
+      useCluster.setState({ builtinKinds: res.kinds })
+    } catch {
+      // The next connection to the Backend asks again.
     }
   })
 }
@@ -139,6 +172,7 @@ async function contextsLoop(signal: AbortSignal) {
     try {
       const hello = await api().system.hello({ clientKind: 'web', clientVersion: __APP_VERSION__ }, { signal, timeoutMs: 5000 })
       useCluster.setState({ backend: 'up', backendVersion: hello.backendVersion, backendError: '' })
+      void loadBuiltinKinds()
       if (wasDown) {
         wasDown = false
         restartAllFeeds()
