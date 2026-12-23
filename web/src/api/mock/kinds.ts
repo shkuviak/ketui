@@ -1,6 +1,8 @@
 // Kind definitions (discovery) for the mock cluster.
 import contractCapabilities from "../../../../testdata/contract/capabilities.json";
 import contractColumns from "../../../../testdata/contract/columns.json";
+import contractKindRelations from "../../../../testdata/contract/kind-relations.json";
+import contractRelations from "../../../../testdata/contract/relations.json";
 import { create } from "@bufbuild/protobuf";
 import {
   Capability,
@@ -209,46 +211,22 @@ export function isWorkload(kind: string): boolean {
   return WORKLOADS.includes(kind);
 }
 
-const REL_TITLES: Record<string, [title: string, target: string]> = {
-  owner: ["Owner", ""],
-  owned: ["Owned", ""],
-  events: ["Events", "Event"],
-  pods: ["Pods", "Pod"],
-  node: ["Node", "Node"],
-  services: ["Services", "Service"],
-  configmaps: ["ConfigMaps", "ConfigMap"],
-  secrets: ["Secrets", "Secret"],
-  pvcs: ["PVCs", "PersistentVolumeClaim"],
-  pv: ["PersistentVolume", "PersistentVolume"],
-  policies: ["Policies", ""],
-  backends: ["Backends", ""],
-  gateways: ["Gateways", ""],
-  target: ["Target", ""],
-};
-
-/** What a Relation says about its members, besides their kind's columns. */
-const REL_COLUMNS: Record<string, Col[]> = { policies: [["via", "Via", S, 0]] };
-
-const ROUTES = ["HTTPRoute", "GRPCRoute", "TLSRoute"];
+/** The Backend's Relations, and those of each kind ("*": any other). */
+const RELATIONS: Record<string, { title: string; target?: string; columns?: Record<string, string> }> = contractRelations;
+const KIND_RELATIONS: Record<string, string[]> = contractKindRelations;
 
 /** Every Relation name the engine knows (layout validation). */
-export const RELATION_NAMES: ReadonlySet<string> = new Set(Object.keys(REL_TITLES));
-
-export function relationsFor(kind: string): string[] {
-  const rels = ["owner", "owned", "events"];
-  if (isWorkload(kind)) rels.push("pods", "configmaps", "secrets", "pvcs");
-  if (kind === "Pod") rels.push("node", "services", "configmaps", "secrets", "pvcs");
-  if (["Service", "Node", "ConfigMap", "Secret", "PersistentVolumeClaim"].includes(kind)) rels.push("pods");
-  if (kind === "PersistentVolumeClaim") rels.push("pv");
-  if (kind === "HorizontalPodAutoscaler") rels.push("target");
-  if (ROUTES.includes(kind)) rels.push("policies", "backends", "gateways");
-  return rels;
-}
+export const RELATION_NAMES: ReadonlySet<string> = new Set(Object.keys(RELATIONS));
 
 export function relationInfos(kind: string): RelationInfo[] {
-  return relationsFor(kind).map((name) => {
-    const [title, target] = REL_TITLES[name];
-    const columns = (REL_COLUMNS[name] ?? []).map(([key, t, type, priority]) => ({ key, title: t, type, priority: priority ?? 0 }));
-    return create(RelationInfoSchema, { name, title, target: target ? kindRef(target) : undefined, columns });
+  const { group = "" } = kindRef(kind);
+  return (KIND_RELATIONS[`${group}/${kind}`] ?? KIND_RELATIONS["*"]).map((name) => {
+    const { title, target, columns } = RELATIONS[name];
+    return create(RelationInfoSchema, {
+      name,
+      title,
+      target: target ? kindRef(target) : undefined,
+      columns: Object.entries(columns ?? {}).map(([key, t]) => ({ key, title: t, type: S })),
+    });
   });
 }

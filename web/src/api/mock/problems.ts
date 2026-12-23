@@ -62,7 +62,7 @@ function podFinding(w: World, o: Obj, mem: ProblemMemory, now: Date): Finding | 
     return undefined;
   }
   const main = p.containers.filter((c) => !c.init);
-  const multi = main.length > 1;
+  const multi = p.containers.length > 1;
   const label = (name: string, msg: string) => (multi && msg ? `${name}: ${msg}` : msg);
   const total = main.reduce((n, c) => n + c.restarts, 0);
   const prev = mem.restarts.get(o.uid);
@@ -76,7 +76,7 @@ function podFinding(w: World, o: Obj, mem: ProblemMemory, now: Date): Finding | 
   if (p.phase === "Failed") {
     return { severity: Health.ERROR, reason: "Failed", message: label(main[0]?.name ?? "", "terminated with exit code 1 (Error)"), since: p.started ?? o.created };
   }
-  for (const c of main) {
+  for (const c of p.containers) {
     const [state, reason = ""] = c.state.split(":");
     if (state === "waiting" && ERROR_WAITING.has(reason)) {
       const msg = reason === "CrashLoopBackOff" ? `restarted ${c.restarts}×, last exit code 1 (Error)` : reason === "ImagePullBackOff" ? `Back-off pulling image "${c.image}"` : "";
@@ -144,7 +144,8 @@ function workloadFinding(w: World, o: Obj, mem: ProblemMemory, now: Date): Findi
   return { severity: Health.WARNING, reason: "Degraded", message: msg, since, weak: true };
 }
 
-function finding(w: World, o: Obj, mem: ProblemMemory, now: Date): Finding | undefined {
+/** The Problem of an object by the Backend's rules (contract cases: testdata/contract/objects.json). */
+export function finding(w: World, o: Obj, mem: ProblemMemory, now: Date): Finding | undefined {
   switch (o.kind) {
     case "Pod":
       return podFinding(w, o, mem, now);

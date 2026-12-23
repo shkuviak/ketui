@@ -1,0 +1,138 @@
+{
+  "*": [
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/ConfigMap": [
+    "pods",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/Node": [
+    "pods",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/PersistentVolumeClaim": [
+    "pods",
+    "pv",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/Pod": [
+    "node",
+    "services",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/Secret": [
+    "pods",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "/Service": [
+    "pods",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "apps/DaemonSet": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "apps/Deployment": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "apps/ReplicaSet": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "apps/StatefulSet": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "autoscaling/HorizontalPodAutoscaler": [
+    "target",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "batch/CronJob": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "batch/Job": [
+    "pods",
+    "configmaps",
+    "secrets",
+    "pvcs",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "gateway.networking.k8s.io/GRPCRoute": [
+    "policies",
+    "backends",
+    "gateways",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "gateway.networking.k8s.io/HTTPRoute": [
+    "policies",
+    "backends",
+    "gateways",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "gateway.networking.k8s.io/ListenerSet": [
+    "gateways",
+    "owner",
+    "owned",
+    "events"
+  ],
+  "gateway.networking.k8s.io/TLSRoute": [
+    "policies",
+    "backends",
+    "gateways",
+    "owner",
+    "owned",
+    "events"
+  ]
+}

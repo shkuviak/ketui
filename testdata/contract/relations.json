@@ -1,0 +1,55 @@
+{
+  "backends": {
+    "title": "Backends"
+  },
+  "configmaps": {
+    "title": "ConfigMaps",
+    "target": "ConfigMap"
+  },
+  "events": {
+    "title": "Events",
+    "target": "Event"
+  },
+  "gateways": {
+    "title": "Gateways"
+  },
+  "node": {
+    "title": "Node",
+    "target": "Node"
+  },
+  "owned": {
+    "title": "Owned"
+  },
+  "owner": {
+    "title": "Owner"
+  },
+  "pods": {
+    "title": "Pods",
+    "target": "Pod"
+  },
+  "policies": {
+    "title": "Policies",
+    "columns": {
+      "via": "Via"
+    }
+  },
+  "pv": {
+    "title": "PV",
+    "target": "PersistentVolume"
+  },
+  "pvcs": {
+    "title": "PVCs",
+    "target": "PersistentVolumeClaim"
+  },
+  "secrets": {
+    "title": "Secrets",
+    "target": "Secret"
+  },
+  "services": {
+    "title": "Services",
+    "target": "Service"
+  },
+  "target": {
+    "title": "Target"
+  }
+}

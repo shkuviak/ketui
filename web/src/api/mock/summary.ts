@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Health, ResourceRefSchema, SummarySchema, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
 import { kindRef } from "./kinds";
-import { isPodReady, type ManifestStatus, type MetricEntry, type MetricValue, type Obj, type World } from "./world";
+import { isPodReady, type Condition, type ManifestStatus, type MetricEntry, type MetricValue, type Obj, type World } from "./world";
 
 const rfc3339 = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z");
 
@@ -14,6 +14,7 @@ export function refOf(w: World, o: Obj): ResourceRef {
 export function podStatus(o: Obj): string {
   const p = o.pod!;
   if (o.deleting) return "Terminating";
+  for (const c of p.containers) if (c.init && c.state.startsWith("waiting:")) return `Init:${c.state.slice(8)}`;
   const main = p.containers.filter((c) => !c.init);
   for (const c of main) {
     if (c.state.startsWith("waiting:") && !["waiting:ContainerCreating", "waiting:Pending"].includes(c.state)) return c.state.slice(8);
@@ -79,19 +80,40 @@ export function podState(o: Obj): { status: string; health: Health } {
 
 function podHealth(o: Obj, status: string): Health {
   const restarts = o.pod!.containers.reduce((n, c) => n + c.restarts, 0);
-  if (["CrashLoopBackOff", "ImagePullBackOff", "OOMKilled", "Error", "Failed"].includes(status) || status.startsWith("Err")) return Health.ERROR;
+  if (["CrashLoopBackOff", "ImagePullBackOff", "OOMKilled", "Error", "Failed"].includes(status.replace("Init:", "")) || status.startsWith("Err")) return Health.ERROR;
   if (status === "Completed") return Health.OK;
   if (status !== "Running" || !isPodReady(o)) return Health.PROGRESSING;
   if (restarts > 5) return Health.WARNING;
   return Health.OK;
 }
 
+/** Like Go's Duration.String: 1m30s, 1h0m5s. */
 function duration(ms: number): string {
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m${s % 60 ? `${s % 60}s` : ""}`;
-  return `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m`;
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return `${h ? `${h}h` : ""}${h || m ? `${m}m` : ""}${s % 60}s`;
 }
+
+/** The Generic Summary: the first of the conditions that say how an object is doing. */
+function genericState(conditions: Condition[]): [Health, string] {
+  for (const type of ["Ready", "Available", "Programmed"]) {
+    const c = conditions.find((x) => x.type === type);
+    if (!c) continue;
+    if (c.status === "False") return [Health.ERROR, c.reason || `Not${type}`];
+    return c.status === "True" ? [Health.OK, type] : [Health.PROGRESSING, c.reason || "Unknown"];
+  }
+  return [Health.UNSPECIFIED, ""];
+}
+
+/** A policy's: what its Gateway says about it. */
+function policyState(conditions: Condition[]): [Health, string] {
+  const bad = conditions.find((c) => ["Accepted", "ResolvedRefs"].includes(c.type) && c.status === "False");
+  if (bad) return [Health.ERROR, bad.reason];
+  const warn = conditions.find((c) => ["Overridden", "Warning"].includes(c.type) && c.status === "True");
+  return warn ? [Health.WARNING, warn.reason] : [Health.OK, "Accepted"];
+}
+
+const readyCondition = (ready: boolean, notReadyReason: string): Condition[] => [{ type: "Ready", status: ready ? "True" : "False", reason: ready ? "Ready" : notReadyReason }];
 
 const cache = new Map<string, { rv: string; s: Summary }>();
 
@@ -150,15 +172,10 @@ function build(w: World, o: Obj): Summary {
     case "StatefulSet":
     case "DaemonSet": {
       const st = w.workloadStatus(o);
-      if (st.desired === 0 && st.current === 0) health = o.kind === "ReplicaSet" ? Health.UNSPECIFIED : Health.OK;
-      else if (o.wl!.rolling || st.rolling) health = Health.PROGRESSING;
+      if ((o.wl!.rolling || st.rolling) && !o.wl!.paused) health = Health.PROGRESSING;
       else if (st.ready === st.desired) health = Health.OK;
-      else if (st.ready === 0) health = Health.ERROR;
-      else health = Health.WARNING;
-      status =
-        health === Health.PROGRESSING ? (o.wl!.rolling ? `rolling out ${st.updated}/${st.desired}` : `${st.ready}/${st.desired} ready`)
-        : st.desired === 0 ? "scaled to 0"
-        : `${st.ready}/${st.desired} ready`;
+      else health = st.ready === 0 ? Health.ERROR : Health.WARNING;
+      status = `${st.ready}/${st.desired} ready`;
       if (o.kind === "Deployment") Object.assign(fields, { ready: `${st.ready}/${st.desired}`, updated: String(st.updated), available: String(st.available) });
       else if (o.kind === "StatefulSet") fields.ready = `${st.ready}/${st.desired}`;
       else if (o.kind === "ReplicaSet") Object.assign(fields, { desired: String(st.desired), current: String(st.current), ready: String(st.ready) });
@@ -186,11 +203,14 @@ function build(w: World, o: Obj): Summary {
       } else if (st.failed > 0 && st.active === 0) {
         health = Health.ERROR;
         status = "Failed";
+      } else if (o.job!.suspend) {
+        health = Health.PROGRESSING;
+        status = "Suspended";
       } else {
         health = Health.PROGRESSING;
         status = "Running";
       }
-      const end = o.job?.end ?? (status === "Running" ? new Date() : undefined);
+      const end = o.job!.end;
       Object.assign(fields, { status, completions: `${st.succeeded}/${st.desired}`, duration: end ? duration(end.getTime() - o.job!.start.getTime()) : "" });
       detail = { case: "workload", value: { $typeName: "ketui.v1.WorkloadDetail", desired: st.desired, ready: st.succeeded, updated: 0, available: 0, selector: o.wl?.selector ?? {}, scalable: false, restartable: false } };
       break;
@@ -198,23 +218,24 @@ function build(w: World, o: Obj): Summary {
     case "CronJob": {
       const st = w.workloadStatus(o);
       health = Health.OK;
-      status = o.job?.suspend ? "Suspended" : st.active ? `${st.active} active` : "Scheduled";
+      status = o.job?.suspend ? "Suspended" : st.active ? "Active" : "Scheduled";
       Object.assign(fields, { schedule: o.job!.schedule ?? "", suspend: String(!!o.job!.suspend), active: String(st.active), last_schedule: o.job!.lastSchedule ? rfc3339(o.job!.lastSchedule) : "" });
-      detail = { case: "workload", value: { $typeName: "ketui.v1.WorkloadDetail", desired: 1, ready: 0, updated: 0, available: 0, selector: o.wl?.selector ?? {}, scalable: false, restartable: false } };
       break;
     }
     case "Service": {
       const s = o.svc!;
-      health = Health.OK;
-      status = s.type;
-      Object.assign(fields, { type: s.type, cluster_ip: s.clusterIp, external_ip: s.externalIp || "<none>", ports: s.ports.join(",") });
+      const pending = s.type === "LoadBalancer" && !s.externalIp;
+      health = pending ? Health.PROGRESSING : Health.OK;
+      status = pending ? "Pending" : s.type;
+      const ports = s.ports.map((p) => p.split("->")[0]).join(",") || "<none>";
+      Object.assign(fields, { type: s.type, cluster_ip: s.clusterIp, external_ip: s.externalIp || (pending ? "<pending>" : "<none>"), ports });
       detail = { case: "service", value: { $typeName: "ketui.v1.ServiceDetail", type: s.type, clusterIp: s.clusterIp, selector: s.selector, ports: s.ports } };
       break;
     }
     case "Node": {
       const n = o.node!;
       health = !n.ready ? Health.ERROR : n.pressure ? Health.WARNING : Health.OK;
-      status = !n.ready ? "NotReady" : n.unschedulable ? "Ready,SchedulingDisabled" : n.pressure ? `Ready,${n.pressure}` : "Ready";
+      status = [n.ready ? "Ready" : "NotReady", n.pressure, n.unschedulable && "SchedulingDisabled"].filter(Boolean).join(",");
       Object.assign(fields, { status, roles: n.roles.join(",") || "<none>", version: n.kubelet, internal_ip: n.ip });
       detail = {
         case: "node",
@@ -242,9 +263,10 @@ function build(w: World, o: Obj): Summary {
       break;
     case "PersistentVolumeClaim": {
       const c = o.pvc!;
-      status = c.phase;
+      const bound = c.phase === "Bound";
+      status = o.deleting ? "Terminating" : c.phase;
       health = c.phase === "Bound" ? Health.OK : c.phase === "Pending" ? Health.PROGRESSING : Health.ERROR;
-      Object.assign(fields, { status, volume: c.volume, capacity: c.phase === "Bound" ? c.capacity : "", access_modes: c.accessModes, storage_class: c.storageClass });
+      Object.assign(fields, { status, volume: c.volume, capacity: bound ? c.capacity : "", access_modes: bound ? c.accessModes : "", storage_class: c.storageClass });
       break;
     }
     case "PersistentVolume": {
@@ -277,24 +299,20 @@ function build(w: World, o: Obj): Summary {
     }
     case "Ingress": {
       const i = o.ing!;
-      health = Health.OK;
-      status = i.address;
-      Object.assign(fields, { class: i.className, hosts: i.hosts.join(","), address: i.address, ports: "80, 443" });
+      health = i.address ? Health.OK : Health.PROGRESSING;
+      status = i.address ? "Ready" : "Pending";
+      Object.assign(fields, { class: i.className, hosts: i.hosts.join(","), address: i.address, ports: "80,443" });
       break;
     }
     case "Certificate": {
-      // Generic Summary: status.conditions[type=Ready]
       const c = o.cert!;
-      health = c.ready ? Health.OK : Health.ERROR;
-      status = c.ready ? "Ready" : "NotReady";
+      [health, status] = genericState(readyCondition(c.ready, "Issuing"));
       Object.assign(fields, { ready: c.ready ? "True" : "False", secret: c.secret, issuer: c.issuer });
       break;
     }
     case "Kustomization": {
-      // Generic Summary: status.conditions[type=Ready], spec.suspend
       const f = o.flux!;
-      health = f.suspended ? Health.WARNING : f.ready ? Health.OK : Health.ERROR;
-      status = f.suspended ? "Suspended" : f.ready ? "Ready" : "NotReady";
+      [health, status] = genericState(readyCondition(f.ready, "BuildFailed"));
       Object.assign(fields, { ready: f.ready ? "True" : "False", suspended: f.suspended ? "True" : "False", status: f.message });
       break;
     }
@@ -313,19 +331,13 @@ function build(w: World, o: Obj): Summary {
     case "SecurityPolicy":
     case "BackendTrafficPolicy":
     case "ClientTrafficPolicy": {
-      // Generic Summary: a Gateway's Programmed condition, a policy's Accepted and Overridden ones.
-      const cond = o.manifest!.status.conditions ?? o.manifest!.status.ancestors![0].conditions;
-      const bad = cond.find((c) => c.status === "False");
-      const over = cond.find((c) => c.type === "Overridden");
-      health = bad ? Health.ERROR : over ? Health.WARNING : Health.OK;
-      status = (bad ?? over)?.reason ?? cond[0].type;
+      const { conditions, ancestors } = o.manifest!.status;
+      [health, status] = ancestors ? policyState(ancestors[0].conditions) : genericState(conditions ?? []);
       break;
     }
     case "CertificateRequest": {
-      // Generic Summary, like Certificate (cert holds the parent Certificate's data).
-      const c = o.cert!;
-      health = c.ready ? Health.OK : Health.ERROR;
-      status = c.ready ? "Ready" : "Failed";
+      const c = o.cert!; // the parent Certificate's data
+      [health, status] = genericState(readyCondition(c.ready, "Failed"));
       Object.assign(fields, { approved: "True", ready: c.ready ? "True" : "False", issuer: c.issuer });
       break;
     }

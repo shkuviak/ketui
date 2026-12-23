@@ -35,7 +35,7 @@ const REL_FALLBACK: Record<string, string> = {
   configmaps: 'ConfigMaps',
   secrets: 'Secrets',
   pvcs: 'PVCs',
-  pv: 'PersistentVolume',
+  pv: 'PV',
   policies: 'Policies',
   backends: 'Backends',
   gateways: 'Gateways',
