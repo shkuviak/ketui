@@ -1,13 +1,14 @@
 package kube
 
 import (
-	"context"
 	"reflect"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	ketuiv1 "ketui/gen/ketui/v1"
 )
 
 func vol(name string, src corev1.VolumeSource) corev1.Volume {
@@ -68,34 +69,14 @@ func relationFixture() []runtime.Object {
 	}
 }
 
-// evalWait evaluates a relation, leasing and waiting for the informers it needs.
+// evalWait evaluates a Relation of an object: the uids of its members.
 func evalWait(t *testing.T, cs *ctxState, gvr schema.GroupVersionResource, ns, name, rel string) []string {
 	t.Helper()
-	leases := newLeaseSet(cs)
-	defer leases.releaseAll()
-	ki := cs.kindByGVR(gvr)
-	if gvr == gvrWidgets {
-		ki, _ = cs.resolve(context.Background(), kindRefOf(gvrWidgets.Group, "Widget"))
+	gvk := schema.GroupVersionKind{Group: gvrWidgets.Group, Kind: "Widget"}
+	if gvr != gvrWidgets {
+		gvk = cs.kindByGVR(gvr).gvk
 	}
-	leases.addFixed(cs.acquireKind(ki, ""))
-	var got []string
-	eventually(t, "relation "+rel+" settled", func() bool {
-		if !leases.synced() {
-			return false
-		}
-		from, ok := cs.findObject(gvr, ns, name, "")
-		if !ok {
-			t.Fatalf("from %s/%s not found", ns, name)
-		}
-		r := cs.evalRelation(context.Background(), from, rel)
-		leases.setDynamic(r.needs, r.soft...)
-		if !leases.synced() {
-			return false
-		}
-		got = nodeUIDs(r.members)
-		return true
-	})
-	return got
+	return nodeUIDs(settleRelation(t, cs, &ketuiv1.ResourceRef{Kind: kindRefOf(gvk.Group, gvk.Kind), Namespace: ns, Name: name}, rel).members)
 }
 
 func TestRelations(t *testing.T) {

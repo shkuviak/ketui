@@ -576,3 +576,28 @@ func nodeUIDs(ns []node) []string {
 func kindRefOf(group, kind string) *ketuiv1.KindRef {
 	return &ketuiv1.KindRef{Group: group, Kind: kind}
 }
+
+// settleRelation evaluates a Relation as a Watch does, until all it reads is loaded.
+func settleRelation(t *testing.T, cs *ctxState, from *ketuiv1.ResourceRef, rel string) relResult {
+	t.Helper()
+	ki, err := cs.resolve(context.Background(), from.GetKind())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := newLive(context.Background(), cs.m, cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.end()
+	l.leases.addFixed(cs.acquireKind(ki, ""))
+	var r relResult
+	eventually(t, from.GetKind().GetKind()+" "+rel, func() bool {
+		n, ok := cs.findObject(ki.gvr, from.GetNamespace(), from.GetName(), "")
+		if !ok {
+			return false
+		}
+		r = l.relation(n, rel)
+		return l.leases.synced()
+	})
+	return r
+}

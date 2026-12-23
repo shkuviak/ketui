@@ -283,23 +283,7 @@ func TestOwnerGetWhenListDenied(t *testing.T) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "example.com", Resource: "widgets"}, "", errors.New("rbac says no"))
 	})
 	cs := e.warm(t)
-	from, ok := cs.findObject(gvrConfigMaps, "ns", "w-cfg", "")
-	if !ok {
-		t.Fatal("w-cfg not found")
-	}
-	leases := newLeaseSet(cs)
-	defer leases.releaseAll()
-	// Like runRelated: evaluate, lease what it needs, until settled.
-	eval := func() []string {
-		var got []string
-		eventually(t, "owner settled", func() bool {
-			r := cs.evalRelation(context.Background(), from, relOwner)
-			leases.setDynamic(r.needs, r.soft...)
-			got = nodeUIDs(r.members)
-			return leases.synced() && len(got) > 0
-		})
-		return got
-	}
+	eval := func() []string { return evalWait(t, cs, gvrConfigMaps, "ns", "w-cfg", relOwner) }
 	if got := eval(); !reflect.DeepEqual(got, []string{"w1"}) {
 		t.Fatalf("owner = %v", got)
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
@@ -22,9 +21,8 @@ const (
 // graphRelations are followed by the graph BFS (events are not).
 var graphRelations = []string{relOwner, relOwned, relPods, relServices, relNode, relConfigMaps, relSecrets, relPVCs, relPV}
 
-// buildGraph runs the BFS from root up to depth. It also returns the informers the graph
-// depends on, and the best-effort ones (metadata-only `owned` candidates).
-func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namespaces []string) (*ketuiv1.Graph, []informerKey, []informerKey) {
+// buildGraph runs the BFS from root up to depth. It also returns what the graph reads.
+func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namespaces []string) (*ketuiv1.Graph, reads) {
 	if depth <= 0 {
 		depth = graphDefaultDepth
 	}
@@ -37,7 +35,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 	g := &ketuiv1.Graph{RootUid: string(root.uid())}
 	index := map[types.UID]bool{}
 	edges := map[[2]types.UID]bool{}
-	var needs, soft []informerKey
+	var rd reads
 
 	addNode := func(n node, d int) bool {
 		if index[n.uid()] {
@@ -86,14 +84,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 				continue
 			}
 			r := cs.evalRelation(ctx, it.n, rel)
-			needs = append(needs, r.needs...)
-			if _, ok := linkRelationOf(gk, rel); ok {
-				// The first graph has the named objects: it waits for them, unless they can't be read.
-				pending, done := cs.pendingKeys(r.soft)
-				needs, soft = append(needs, pending...), append(soft, done...)
-			} else {
-				soft = append(soft, r.soft...)
-			}
+			rd.add(r.reads)
 			for _, m := range r.members {
 				known := index[m.uid()]
 				if !addNode(m, it.d+1) {
@@ -107,19 +98,7 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 		}
 	}
 	pruneRedundantEdges(g)
-	return g, needs, soft
-}
-
-// pendingKeys splits informers into those that may still load, and those that did or failed.
-func (cs *ctxState) pendingKeys(keys []informerKey) (pending, done []informerKey) {
-	for _, k := range keys {
-		if ci := cs.runningInformer(k); ci != nil && (ci.isSynced() || ci.getStatus() != nil) {
-			done = append(done, k)
-		} else {
-			pending = append(pending, k)
-		}
-	}
-	return pending, done
+	return g, rd
 }
 
 // graphFingerprint changes whenever anything visible in the graph changes.
@@ -148,118 +127,66 @@ func (m *manager) WatchGraph(ctx context.Context, req *ketuiv1.WatchGraphRequest
 	if err != nil {
 		return nil, err
 	}
-	if err := cs.acquire(); err != nil {
+	l, err := newLive(ctx, m, cs)
+	if err != nil {
 		return nil, err
 	}
-	out := make(chan *ketuiv1.Graph, 4)
-	go m.runGraph(ctx, cs, ki, req, out)
-	return out, nil
-}
-
-func (m *manager) runGraph(ctx context.Context, cs *ctxState, ki *kindInfo, req *ketuiv1.WatchGraphRequest, out chan *ketuiv1.Graph) {
-	leases := newLeaseSet(cs)
-	var (
-		mu      sync.Mutex
-		changed bool
-	)
-	signal := make(chan struct{}, 1)
-	flush := make(chan struct{}, 1)
-	unsub := cs.subscribe(func(change) {
-		mu.Lock()
-		changed = true
-		mu.Unlock()
-		select {
-		case signal <- struct{}{}:
-		default:
-		}
-	})
-	var timer Timer
-	defer func() {
-		unsub()
-		if timer != nil {
-			timer.Stop()
-		}
-		leases.releaseAll()
-		cs.release()
-		close(out)
+	s := &graphStream{live: l, ki: ki, req: req, out: make(chan *ketuiv1.Graph, 4)}
+	go func() {
+		defer close(s.out)
+		s.run(s, graphDebounce)
 	}()
-	leases.addFixed(cs.acquireKind(ki, ""))
-	root := req.GetRoot()
+	return s.out, nil
+}
 
-	build := func() *ketuiv1.Graph {
-		mu.Lock()
-		changed = false
-		mu.Unlock()
-		rn, ok := cs.findObject(ki.gvr, root.GetNamespace(), root.GetName(), root.GetUid())
-		if !ok {
-			leases.setDynamic(nil)
-			return &ketuiv1.Graph{RootUid: root.GetUid()}
-		}
-		g, needs, soft := cs.buildGraph(ctx, rn, int(req.GetDepth()), req.GetNamespaces())
-		leases.setDynamic(needs, soft...)
-		return g
-	}
-	send := func(g *ketuiv1.Graph) bool {
-		select {
-		case out <- g:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
+// graphStream keeps a graph up to date.
+type graphStream struct {
+	*live
+	ki     *kindInfo
+	req    *ketuiv1.WatchGraphRequest
+	out    chan *ketuiv1.Graph
+	lastFP string // fingerprint of the graph sent last
+}
 
-	lastFP := ""
-	sentOnce := false
-	// The first graph goes out once the hard needs synced; members found through `owned`
-	// candidates (soft) arrive in later graphs as their informers sync.
-	tryInitial := func() bool {
-		g := build()
-		if hard, _ := leases.syncState(); !hard {
-			return true
-		}
-		sentOnce = true
-		lastFP = graphFingerprint(g)
-		return send(g)
+func (s *graphStream) start() bool {
+	s.follow(func(change) bool { return true })
+	s.leases.addFixed(s.cs.acquireKind(s.ki, ""))
+	return true
+}
+
+func (s *graphStream) build() *ketuiv1.Graph {
+	root := s.req.GetRoot()
+	from, ok := s.cs.findObject(s.ki.gvr, root.GetNamespace(), root.GetName(), root.GetUid())
+	if !ok {
+		s.leases.setDynamic(reads{})
+		return &ketuiv1.Graph{RootUid: root.GetUid()}
 	}
-	if !tryInitial() {
-		return
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-cs.done:
-			return
-		case <-signal:
-			if !sentOnce {
-				if !tryInitial() {
-					return
-				}
-				continue
-			}
-			if timer == nil {
-				timer = m.clock.AfterFunc(graphDebounce, func() {
-					select {
-					case flush <- struct{}{}:
-					default:
-					}
-				})
-			}
-		case <-flush:
-			timer = nil
-			mu.Lock()
-			c := changed
-			mu.Unlock()
-			if !c {
-				continue
-			}
-			g := build()
-			if fp := graphFingerprint(g); fp != lastFP {
-				lastFP = fp
-				if !send(g) {
-					return
-				}
-			}
-		}
+	g, rd := s.cs.buildGraph(s.ctx, from, int(s.req.GetDepth()), s.req.GetNamespaces())
+	s.leases.setDynamic(rd)
+	return g
+}
+
+func (s *graphStream) send(g *ketuiv1.Graph) bool {
+	select {
+	case s.out <- g:
+		s.lastFP = graphFingerprint(g)
+		return true
+	case <-s.ctx.Done():
+		return false
 	}
 }
+
+// first waits for the objects that specs name; those found through `owned` candidates come in later graphs.
+func (s *graphStream) first() bool {
+	g := s.build()
+	return s.leases.loading() >= loadingSoft && s.send(g)
+}
+
+func (s *graphStream) update() {
+	if g := s.build(); graphFingerprint(g) != s.lastFP {
+		s.send(g)
+	}
+}
+
+// dropped: a Graph has no status, its stream just ends.
+func (s *graphStream) dropped(*ketuiv1.StreamStatus) {}

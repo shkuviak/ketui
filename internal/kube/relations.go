@@ -161,17 +161,12 @@ func (n node) unstructured() *unstructured.Unstructured {
 // relResult is the evaluation of one Relation from one object.
 type relResult struct {
 	members []node
-	needs   []informerKey // informers the result depends on (to lease and wait for)
-	// soft are best-effort informers (`owned` candidates, link Relations): leased like needs, but
-	// their errors never become the stream's status, and one that failed counts as synced.
-	soft []informerKey
+	reads
 	// notices tell the user what the result may lack.
 	notices []string
 }
 
-func (r *relResult) need(keys ...informerKey) { r.needs = append(r.needs, keys...) }
-
-func (r *relResult) add(ci *cachedInformer, obj any) {
+func (r *relResult) member(ci *cachedInformer, obj any) {
 	if obj == nil {
 		return
 	}
@@ -286,7 +281,7 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 			for _, obj := range objs {
 				if a, err := meta.Accessor(obj); err == nil && !seen[a.GetUID()] {
 					seen[a.GetUID()] = true
-					r.add(ci, obj)
+					r.member(ci, obj)
 				}
 			}
 		}
@@ -304,7 +299,7 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 				for _, f := range frontier {
 					for _, ci := range pods {
 						for _, obj := range ci.byIndex(idxOwnerUID, f) {
-							r.add(ci, obj)
+							r.member(ci, obj)
 						}
 					}
 					for _, ci := range intermediates {
@@ -329,21 +324,21 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 			for _, ci := range pods {
 				for _, obj := range ci.byIndex("namespace", ns) {
 					if a, err := meta.Accessor(obj); err == nil && s.Matches(labels.Set(a.GetLabels())) {
-						r.add(ci, obj)
+						r.member(ci, obj)
 					}
 				}
 			}
 		case gk == gkNode:
 			for _, ci := range pods {
 				for _, obj := range ci.byIndex(idxNodeName, acc.GetName()) {
-					r.add(ci, obj)
+					r.member(ci, obj)
 				}
 			}
 		case gk == gkConfigMap, gk == gkSecret, gk == gkPVC:
 			key := volumeKey(gk.Kind, ns, acc.GetName())
 			for _, ci := range pods {
 				for _, obj := range ci.byIndex(idxVolume, key) {
-					r.add(ci, obj)
+					r.member(ci, obj)
 				}
 			}
 		}
@@ -359,7 +354,7 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 				}
 				sel, _, _ := unstructured.NestedStringMap(su.Object, "spec", "selector")
 				if len(sel) > 0 && labels.SelectorFromSet(sel).Matches(podLabels) {
-					r.add(ci, obj)
+					r.member(ci, obj)
 				}
 			}
 		}

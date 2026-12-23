@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
@@ -14,33 +15,36 @@ import (
 type kindStream struct {
 	*stream
 	ki         *kindInfo
+	scope      []string        // as asked
 	namespaces map[string]bool // empty = all namespaces
 	sel        labels.Selector
 
 	early   *earlyRows // nil once the informer has its list
 	started time.Time
+
+	mu    sync.Mutex
+	dirty map[types.UID]struct{} // changed since the last send
 }
 
-// runKind serves one kind until the Watch ends.
-func (s *stream) runKind(ki *kindInfo, namespaces []string, sel labels.Selector) {
-	var unsub func()
-	defer func() { s.cleanup(unsub) }()
+func newKindStream(s *stream, ki *kindInfo, namespaces []string, sel labels.Selector) *kindStream {
+	return &kindStream{stream: s, ki: ki, scope: namespaces, namespaces: namespaceSet(ki, namespaces), sel: sel,
+		started: s.m.clock.Now(), dirty: map[types.UID]struct{}{}}
+}
 
-	keys := []informerKey{{gvr: ki.gvr}}
-	if ki.gvr == gvrEvents {
-		keys = s.cs.eventKeys(namespaces)
+func (k *kindStream) start() bool {
+	keys := []informerKey{{gvr: k.ki.gvr}}
+	if k.ki.gvr == gvrEvents {
+		keys = k.cs.eventKeys(k.scope)
 	}
-	k := &kindStream{stream: s, ki: ki, namespaces: namespaceSet(ki, namespaces), sel: sel, started: s.m.clock.Now()}
-	unsub = k.follow(keys)
-	if cl, err := s.cs.clients(); err == nil {
-		go s.cs.readColumns(s.ctx, cl, ki)
+	k.lease(keys)
+	if cl, err := k.cs.clients(); err == nil {
+		go k.cs.readColumns(k.ctx, cl, k.ki)
 	}
-	if !s.leases.synced() {
-		early := s.cs.startEarlyRows(s.ctx, ki, listNamespaces(k.namespaces), sel, s.poke)
-		defer early.stop()
-		k.early = early
+	if !k.leases.synced() {
+		k.early = k.cs.startEarlyRows(k.ctx, k.ki, listNamespaces(k.namespaces), k.sel, k.poke)
+		k.onEnd(k.early.stop)
 	}
-	s.loop(k.prepare, k.flush)
+	return true
 }
 
 // namespaceSet is the Namespace Scope that applies to a kind (none for a cluster-scoped one).
@@ -65,27 +69,23 @@ func listNamespaces(scope map[string]bool) []string {
 	return sortedKeys(scope)
 }
 
-// follow leases the informers of keys and marks the stream dirty when they change.
-func (k *kindStream) follow(keys []informerKey) (unsubscribe func()) {
+// lease leases the informers of keys and marks the objects that change in them.
+func (k *kindStream) lease(keys []informerKey) {
 	keySet := map[informerKey]bool{}
 	for _, key := range keys {
 		keySet[key] = true
 	}
-	unsubscribe = k.cs.subscribe(func(c change) {
-		if !keySet[c.key] {
-			return
-		}
-		if c.typ == changeObject {
+	k.follow(func(c change) bool {
+		if keySet[c.key] && c.typ == changeObject {
 			k.mu.Lock()
 			k.dirty[c.uid] = struct{}{}
 			k.mu.Unlock()
 		}
-		k.poke()
+		return keySet[c.key]
 	})
 	for _, key := range keys {
 		k.leases.addFixed(k.cs.acquireKind(k.ki, key.ns))
 	}
-	return unsubscribe
 }
 
 func (k *kindStream) match(sum *ketuiv1.Summary) bool {
@@ -108,8 +108,11 @@ func (k *kindStream) lookup(uid types.UID) *ketuiv1.Summary {
 	return nil
 }
 
-// prepare makes the snapshot: the early rows when they complete the scope, else the informer's list.
-func (k *kindStream) prepare() bool {
+// first sends the snapshot: the early rows when they complete the scope, else the informer's list.
+func (k *kindStream) first() bool {
+	if !k.emitStatus() {
+		return false
+	}
 	if k.leases.synced() {
 		return k.sendFullList() && k.sendSynced()
 	}
@@ -167,10 +170,16 @@ func (k *kindStream) members() map[types.UID]*ketuiv1.Summary {
 	return set
 }
 
-// flush sends the changes. After early rows, there are none until the informer has its list.
-func (k *kindStream) flush() bool {
+// update sends the changes. After early rows, there are none until the informer has its list.
+func (k *kindStream) update() {
+	if !k.emitStatus() {
+		return
+	}
 	if k.early != nil {
-		return !k.leases.synced() || k.sendFullList()
+		if k.leases.synced() {
+			k.sendFullList()
+		}
+		return
 	}
 	dirty := k.takeDirty()
 	next := make(map[types.UID]*ketuiv1.Summary, len(dirty))
@@ -181,7 +190,7 @@ func (k *kindStream) flush() bool {
 			next[uid] = nil
 		}
 	}
-	return k.diff(next)
+	k.diff(next)
 }
 
 // takeDirty returns the uids changed since the last call.

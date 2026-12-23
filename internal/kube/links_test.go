@@ -89,35 +89,12 @@ func linkFixture(t *testing.T) []runtime.Object {
 // evalLink evaluates a link Relation until all it reads is loaded: uid → via, and the notices.
 func evalLink(t *testing.T, cs *ctxState, gk schema.GroupKind, name, rel string) (map[string]string, []string) {
 	t.Helper()
-	ki, err := cs.resolve(context.Background(), kindRefOf(gk.Group, gk.Kind))
-	if err != nil {
-		t.Fatal(err)
+	r := settleRelation(t, cs, &ketuiv1.ResourceRef{Kind: kindRefOf(gk.Group, gk.Kind), Namespace: "shop", Name: name}, rel)
+	got := map[string]string{}
+	for _, n := range r.members {
+		got[string(n.uid())] = n.summary().GetFields()[fieldVia]
 	}
-	leases := newLeaseSet(cs)
-	defer leases.releaseAll()
-	leases.addFixed(cs.acquireKind(ki, ""))
-	var got map[string]string
-	var notices []string
-	eventually(t, gk.Kind+" "+rel, func() bool {
-		if !leases.synced() {
-			return false
-		}
-		from, ok := cs.findObject(ki.gvr, "shop", name, "")
-		if !ok {
-			t.Fatalf("no %s %s", gk.Kind, name)
-		}
-		r := cs.evalRelation(context.Background(), from, rel)
-		leases.setDynamic(r.needs, r.soft...)
-		if !leases.synced() {
-			return false
-		}
-		got, notices = map[string]string{}, r.notices
-		for _, n := range r.members {
-			got[string(n.uid())] = n.summary().GetFields()[fieldVia]
-		}
-		return true
-	})
-	return got, notices
+	return got, r.notices
 }
 
 func TestLinkRelations(t *testing.T) {

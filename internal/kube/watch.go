@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
@@ -32,170 +31,12 @@ var (
 	codeOK     = ketuiv1.StreamStatus_CODE_OK
 )
 
-// ---------- leases ----------
-
-// leaseSet holds the informer leases of one Watch: fixed ones for its lifetime, and dynamic
-// ones that follow what a Relation currently depends on.
-type leaseSet struct {
-	cs    *ctxState
-	mu    sync.Mutex
-	fixed map[informerKey]*cachedInformer
-	dyn   map[informerKey]*cachedInformer
-	soft  map[informerKey]bool // dynamic leases that are best-effort (see relResult.soft)
-}
-
-func newLeaseSet(cs *ctxState) *leaseSet {
-	return &leaseSet{cs: cs, fixed: map[informerKey]*cachedInformer{}, dyn: map[informerKey]*cachedInformer{},
-		soft: map[informerKey]bool{}}
-}
-
-func (l *leaseSet) addFixed(ci *cachedInformer) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if _, ok := l.fixed[ci.key]; ok {
-		l.cs.releaseKey(ci)
-		return
-	}
-	l.fixed[ci.key] = ci
-}
-
-// setDynamic leases keys and soft keys (that are not fixed) and releases dynamic leases no longer
-// needed. A key in both is hard.
-func (l *leaseSet) setDynamic(keys []informerKey, soft ...informerKey) {
-	want := map[informerKey]bool{}
-	for _, k := range soft {
-		want[k] = true
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.soft = map[informerKey]bool{}
-	for k := range want {
-		l.soft[k] = true
-	}
-	for _, k := range keys {
-		want[k] = true
-		delete(l.soft, k)
-	}
-	for k := range want {
-		if _, ok := l.fixed[k]; ok {
-			continue
-		}
-		if _, ok := l.dyn[k]; !ok {
-			l.dyn[k] = l.cs.acquireKey(k)
-		}
-	}
-	for k, ci := range l.dyn {
-		if !want[k] {
-			l.cs.releaseKey(ci)
-			delete(l.dyn, k)
-		}
-	}
-}
-
-func (l *leaseSet) all() []*cachedInformer {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	out := make([]*cachedInformer, 0, len(l.fixed)+len(l.dyn))
-	for _, ci := range l.fixed {
-		out = append(out, ci)
-	}
-	for _, ci := range l.dyn {
-		out = append(out, ci)
-	}
-	return out
-}
-
-func (l *leaseSet) has(k informerKey) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, a := l.fixed[k]
-	_, b := l.dyn[k]
-	return a || b
-}
-
-func (l *leaseSet) synced() bool {
-	_, all := l.syncState()
-	return all
-}
-
-// syncState reports whether the hard leases synced, and whether every lease is done: soft
-// leases count as done once synced, failed (status set) or stopped.
-func (l *leaseSet) syncState() (hard, all bool) {
-	hard, all = true, true
-	for _, ci := range l.all() {
-		if ci.isSynced() {
-			continue
-		}
-		if l.isSoft(ci.key) {
-			if ci.getStatus() == nil && !ci.isStopped() {
-				all = false
-			}
-			continue
-		}
-		hard, all = false, false
-	}
-	return hard, all
-}
-
-func (l *leaseSet) isSoft(k informerKey) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, fixed := l.fixed[k]
-	return !fixed && l.soft[k]
-}
-
-var statusRank = map[ketuiv1.StreamStatus_Code]int{
-	ketuiv1.StreamStatus_CODE_AUTH_ERROR:   4,
-	ketuiv1.StreamStatus_CODE_FORBIDDEN:    3,
-	ketuiv1.StreamStatus_CODE_NOT_FOUND:    2,
-	ketuiv1.StreamStatus_CODE_RECONNECTING: 1,
-}
-
-// status is the worst status of the leased informers (nil = OK).
-func (l *leaseSet) status() *ketuiv1.StreamStatus {
-	var worstSt *ketuiv1.StreamStatus
-	for _, ci := range l.all() {
-		if l.isSoft(ci.key) {
-			continue
-		}
-		if st := ci.getStatus(); st != nil && (worstSt == nil || statusRank[st.Code] > statusRank[worstSt.Code]) {
-			worstSt = st
-		}
-	}
-	return worstSt
-}
-
-func (l *leaseSet) releaseAll() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for k, ci := range l.fixed {
-		l.cs.releaseKey(ci)
-		delete(l.fixed, k)
-	}
-	for k, ci := range l.dyn {
-		l.cs.releaseKey(ci)
-		delete(l.dyn, k)
-	}
-}
-
 // ---------- stream ----------
 
-// stream is the machinery shared by kind and relation Watches: change notification,
-// batching, the set of Summaries already sent, and STATUS tracking.
+// stream is what kind and relation Watches share: the set of Summaries already sent, and the STATUS.
 type stream struct {
-	m      *manager
-	cs     *ctxState
-	ctx    context.Context
-	out    chan *ketuiv1.WatchEvent
-	leases *leaseSet
-
-	mu      sync.Mutex
-	dirty   map[types.UID]struct{}
-	changed bool
-
-	signal chan struct{}
-	flush  chan struct{}
-	timer  Timer
+	*live
+	out chan *ketuiv1.WatchEvent
 
 	sent       map[types.UID]*ketuiv1.Summary
 	lastStatus ketuiv1.StreamStatus_Code
@@ -204,24 +45,25 @@ type stream struct {
 	lastNotice []string
 }
 
-func newStream(m *manager, cs *ctxState, ctx context.Context) *stream {
-	return &stream{
-		m: m, cs: cs, ctx: ctx,
-		out:        make(chan *ketuiv1.WatchEvent, watchBuffer),
-		leases:     newLeaseSet(cs),
-		dirty:      map[types.UID]struct{}{},
-		signal:     make(chan struct{}, 1),
-		flush:      make(chan struct{}, 1),
-		sent:       map[types.UID]*ketuiv1.Summary{},
-		lastStatus: codeOK,
+func newStream(ctx context.Context, m *manager, cs *ctxState) (*stream, error) {
+	l, err := newLive(ctx, m, cs)
+	if err != nil {
+		return nil, err
 	}
+	return &stream{live: l, out: make(chan *ketuiv1.WatchEvent, watchBuffer), sent: map[types.UID]*ketuiv1.Summary{}, lastStatus: codeOK}, nil
 }
 
-func (s *stream) poke() {
-	select {
-	case s.signal <- struct{}{}:
-	default:
-	}
+// serve runs the Watch, and closes its channel at the end.
+func (s *stream) serve(v liveView) <-chan *ketuiv1.WatchEvent {
+	go func() {
+		defer close(s.out)
+		s.run(v, watchBatchWindow)
+	}()
+	return s.out
+}
+
+func (s *stream) dropped(why *ketuiv1.StreamStatus) {
+	s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: why})
 }
 
 func (s *stream) send(ev *ketuiv1.WatchEvent) bool {
@@ -301,60 +143,6 @@ func (s *stream) diff(next map[types.UID]*ketuiv1.Summary) bool {
 	return s.sendBatch(evAdded, added) && s.sendBatch(evModified, modified) && s.sendBatch(evDeleted, deleted)
 }
 
-// loop drives a stream: prepare() is retried until it has sent the snapshot, then every
-// notification schedules a flush() at most watchBatchWindow later.
-func (s *stream) loop(prepare func() bool, flush func() bool) {
-	synced := false
-	try := func() bool {
-		if !s.emitStatus() {
-			return false
-		}
-		if prepare() {
-			synced = true
-		}
-		return true
-	}
-	if !try() {
-		return
-	}
-	defer func() {
-		if s.timer != nil {
-			s.timer.Stop()
-		}
-	}()
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case <-s.cs.done:
-			if why := s.cs.doneWhy; why != nil {
-				s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: why})
-			}
-			return
-		case <-s.signal:
-			if !synced {
-				if !try() {
-					return
-				}
-				continue
-			}
-			if s.timer == nil {
-				s.timer = s.m.clock.AfterFunc(watchBatchWindow, func() {
-					select {
-					case s.flush <- struct{}{}:
-					default:
-					}
-				})
-			}
-		case <-s.flush:
-			s.timer = nil
-			if !s.emitStatus() || !flush() {
-				return
-			}
-		}
-	}
-}
-
 func sortSummaries(ss []*ketuiv1.Summary) {
 	sort.Slice(ss, func(i, j int) bool {
 		a, b := ss[i].GetRef(), ss[j].GetRef()
@@ -390,12 +178,11 @@ func (m *manager) Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-chan 
 				return nil, fmt.Errorf("%w: label selector: %v", ErrInvalidRequest, err)
 			}
 		}
-		if err := cs.acquire(); err != nil {
+		s, err := newStream(ctx, m, cs)
+		if err != nil {
 			return nil, err
 		}
-		s := newStream(m, cs, ctx)
-		go s.runKind(ki, req.GetNamespaces(), lsel)
-		return s.out, nil
+		return s.serve(newKindStream(s, ki, req.GetNamespaces(), lsel)), nil
 
 	case *ketuiv1.WatchRequest_Related:
 		from := sel.Related.GetFrom()
@@ -407,12 +194,11 @@ func (m *manager) Watch(ctx context.Context, req *ketuiv1.WatchRequest) (<-chan 
 		if !relationApplies(ki.gvk.GroupKind(), rel) {
 			return nil, fmt.Errorf("%w: %q for %s", ErrUnknownRelation, rel, ki.gvk.Kind)
 		}
-		if err := cs.acquire(); err != nil {
+		s, err := newStream(ctx, m, cs)
+		if err != nil {
 			return nil, err
 		}
-		s := newStream(m, cs, ctx)
-		go s.runRelated(ki, from, rel)
-		return s.out, nil
+		return s.serve(&relatedStream{stream: s, fromKI: ki, from: from, rel: rel}), nil
 
 	default:
 		return nil, fmt.Errorf("%w: watch needs a kind or related selector", ErrInvalidRequest)
@@ -431,87 +217,60 @@ func canWatch(ki *kindInfo) bool {
 	return has["list"] && has["watch"]
 }
 
-func (s *stream) cleanup(unsub func()) {
-	if unsub != nil {
-		unsub()
-	}
-	s.leases.releaseAll()
-	s.cs.release()
-	close(s.out)
+// relatedStream serves a RelatedSelector: the member set is evaluated again whenever anything in the
+// Context changes, and membership changes are sent as ADDED/DELETED.
+type relatedStream struct {
+	*stream
+	fromKI *kindInfo
+	from   *ketuiv1.ResourceRef
+	rel    string
 }
 
-// endIfShutdown sends the shutdown STATUS if the Context was dropped.
-func (s *stream) endIfShutdown() {
-	if s.cs.isShutdown() && s.cs.doneWhy != nil {
-		s.send(&ketuiv1.WatchEvent{Type: evStatus, Status: s.cs.doneWhy})
-	}
+func (s *relatedStream) start() bool {
+	s.follow(func(change) bool { return true })
+	s.leases.addFixed(s.cs.acquireKind(s.fromKI, ""))
+	return true
 }
 
-// runRelated serves a RelatedSelector: the member set is re-evaluated whenever anything in the
-// Context changes (batched), and membership changes are sent as ADDED/DELETED.
-func (s *stream) runRelated(fromKI *kindInfo, from *ketuiv1.ResourceRef, rel string) {
-	var unsub func()
-	defer func() { s.cleanup(unsub) }()
-
-	unsub = s.cs.subscribe(func(c change) {
-		s.mu.Lock()
-		s.changed = true
-		s.mu.Unlock()
-		s.poke()
-	})
-	s.leases.addFixed(s.cs.acquireKind(fromKI, ""))
-
-	compute := func() map[types.UID]*ketuiv1.Summary {
-		s.mu.Lock()
-		s.changed = false
-		s.mu.Unlock()
-		set := map[types.UID]*ketuiv1.Summary{}
-		fromNode, ok := s.cs.findObject(fromKI.gvr, from.GetNamespace(), from.GetName(), from.GetUid())
-		if !ok {
-			s.leases.setDynamic(nil)
-			s.notices = nil
-			if s.leases.synced() {
-				s.extra = &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_NOT_FOUND,
-					Message: fmt.Sprintf("%s %s not found", fromKI.gvk.Kind, refName(from))}
-			}
-			return set
-		}
-		s.extra = nil
-		r := s.cs.evalRelation(s.ctx, fromNode, rel)
-		s.leases.setDynamic(r.needs, r.soft...)
-		s.notices = r.notices
-		for _, n := range r.members {
-			set[n.uid()] = n.summary()
+func (s *relatedStream) compute() map[types.UID]*ketuiv1.Summary {
+	set := map[types.UID]*ketuiv1.Summary{}
+	from, ok := s.cs.findObject(s.fromKI.gvr, s.from.GetNamespace(), s.from.GetName(), s.from.GetUid())
+	if !ok {
+		s.leases.setDynamic(reads{})
+		s.notices = nil
+		if s.leases.synced() {
+			s.extra = &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_NOT_FOUND,
+				Message: fmt.Sprintf("%s %s not found", s.fromKI.gvk.Kind, refName(s.from))}
 		}
 		return set
 	}
-	// prepare sends members as soon as the hard needs synced (ADDED), and SYNCED once the soft
-	// ones (`owned` candidates, link Relations) synced or failed too.
-	prepare := func() bool {
-		set := compute()
-		hard, all := s.leases.syncState()
-		if !hard {
-			return false
-		}
-		if !s.emitStatus() {
-			return true // ctx done: loop ends on next select
-		}
-		if !s.replace(set) || !all {
-			return false
-		}
-		return s.sendSynced()
+	s.extra = nil
+	r := s.relation(from, s.rel)
+	s.notices = r.notices
+	for _, n := range r.members {
+		set[n.uid()] = n.summary()
 	}
-	flush := func() bool {
-		s.mu.Lock()
-		changed := s.changed
-		s.mu.Unlock()
-		if !changed {
-			return true
-		}
-		set := compute()
-		return s.emitStatus() && s.replace(set)
+	return set
+}
+
+// first sends members as soon as what the Relation needs synced (ADDED), and SYNCED once the rest is done.
+func (s *relatedStream) first() bool {
+	if !s.emitStatus() {
+		return false
 	}
-	s.loop(prepare, flush)
+	set := s.compute()
+	stage := s.leases.loading()
+	if stage == loadingNeeds || !s.emitStatus() || !s.replace(set) {
+		return false
+	}
+	return stage == allLoaded && s.sendSynced()
+}
+
+func (s *relatedStream) update() {
+	if s.emitStatus() {
+		set := s.compute()
+		_ = s.emitStatus() && s.replace(set)
+	}
 }
 
 func refName(r *ketuiv1.ResourceRef) string {

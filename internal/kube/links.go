@@ -19,7 +19,7 @@ import (
 // Link Relations: objects linked by names in specs, and the policies attached to them. This file
 // evaluates them for any kind; links_table.go says which kinds have which.
 //
-// What they read is best-effort (relResult.soft): a kind the cluster doesn't have is skipped, and one
+// What they read is best-effort (reads.named): a kind the cluster doesn't have is skipped, and one
 // that can't be read is reported in relResult.notices, so that an empty result is never misleading.
 
 // fieldVia is the Summary field that says why an object is a member of a Relation.
@@ -184,7 +184,7 @@ func (e *linkEval) informer(gk schema.GroupKind, ns string) (ci *cachedInformer,
 		return nil, false
 	}
 	key := e.cs.linkKey(ki, ns)
-	e.res.soft = append(e.res.soft, key)
+	e.res.named = append(e.res.named, key)
 	if ci = e.cs.runningInformer(key); ci == nil {
 		return nil, true
 	}

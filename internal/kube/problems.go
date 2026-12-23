@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -65,139 +64,56 @@ func (m *manager) WatchProblems(ctx context.Context, req *ketuiv1.WatchProblemsR
 	if err != nil {
 		return nil, err
 	}
-	if err := cs.acquire(); err != nil {
+	l, err := newLive(ctx, m, cs)
+	if err != nil {
 		return nil, err
 	}
-	p := &problemStream{
-		m: m, cs: cs, ctx: ctx,
-		out:    make(chan *ketuiv1.WatchProblemsResponse, 4),
-		leases: newLeaseSet(cs),
-		scope:  map[string]bool{},
-		signal: make(chan struct{}, 1),
-		flush:  make(chan struct{}, 1),
-	}
+	p := &problemStream{live: l, out: make(chan *ketuiv1.WatchProblemsResponse, 4), scope: map[string]bool{}}
 	for _, ns := range req.GetNamespaces() {
 		if ns != "" {
 			p.scope[ns] = true
 		}
 	}
 	p.namespaces = req.GetNamespaces()
-	go p.run()
+	go func() {
+		defer close(p.out)
+		p.run(p, problemsDebounce)
+	}()
 	return p.out, nil
 }
 
 type problemStream struct {
-	m          *manager
-	cs         *ctxState
-	ctx        context.Context
+	*live      // leases the events informers; the others are core kinds
 	out        chan *ketuiv1.WatchProblemsResponse
-	leases     *leaseSet // events informers
 	namespaces []string
 	scope      map[string]bool // empty = all namespaces
-
-	signal chan struct{} // something changed
-	flush  chan struct{} // the debounce timer fired
-	mu     sync.Mutex
-	timer  Timer
-	tick   Timer
-	ended  bool
 
 	last *ketuiv1.WatchProblemsResponse // nil until the first send
 }
 
-func (p *problemStream) poke() {
-	select {
-	case p.signal <- struct{}{}:
-	default:
-	}
-}
-
-func (p *problemStream) run() {
-	var unsub func()
-	defer func() {
-		if unsub != nil {
-			unsub()
-		}
-		p.mu.Lock()
-		p.ended = true
-		if p.timer != nil {
-			p.timer.Stop()
-		}
-		if p.tick != nil {
-			p.tick.Stop()
-		}
-		p.mu.Unlock()
-		p.leases.releaseAll()
-		p.cs.release()
-		close(p.out)
-	}()
+func (p *problemStream) start() bool {
 	if !p.cs.waitLargeDecided(p.ctx.Done()) {
-		return
+		return false
 	}
 	relevant := map[schema.GroupVersionResource]bool{gvrEvents: true}
 	for _, g := range problemGVRs {
 		relevant[g] = true
 	}
-	unsub = p.cs.subscribe(func(c change) {
-		if relevant[c.key.gvr] {
-			p.poke()
-		}
-	})
+	p.follow(func(c change) bool { return relevant[c.key.gvr] })
 	for _, k := range p.cs.eventKeys(p.namespaces) {
 		p.leases.addFixed(p.cs.acquireKey(k))
 	}
-	p.scheduleTick()
-
-	if !p.trySend() {
-		return
-	}
-	for {
-		select {
-		case <-p.ctx.Done():
-			return
-		case <-p.cs.done:
-			return
-		case <-p.signal:
-			if p.last == nil {
-				if !p.trySend() {
-					return
-				}
-				continue
-			}
-			p.mu.Lock()
-			if p.timer == nil {
-				p.timer = p.m.clock.AfterFunc(problemsDebounce, func() {
-					select {
-					case p.flush <- struct{}{}:
-					default:
-					}
-				})
-			}
-			p.mu.Unlock()
-		case <-p.flush:
-			p.mu.Lock()
-			p.timer = nil
-			p.mu.Unlock()
-			if !p.trySend() {
-				return
-			}
-		}
-	}
+	p.every(problemsTick) // thresholds are crossed and events age out without any object changing
+	return true
 }
 
-// scheduleTick re-evaluates periodically: thresholds are crossed and events age out without
-// any object changing.
-func (p *problemStream) scheduleTick() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.ended {
-		return
-	}
-	p.tick = p.m.clock.AfterFunc(problemsTick, func() {
-		p.poke()
-		p.scheduleTick()
-	})
+func (p *problemStream) first() bool {
+	p.update()
+	return p.last != nil
 }
+
+// dropped: the response has no status, its stream just ends.
+func (p *problemStream) dropped(*ketuiv1.StreamStatus) {}
 
 // ready reports whether every informer the rules read has its initial list, or can never get
 // it (forbidden, not found). An unreachable cluster or expired credentials are waited out: an
@@ -222,21 +138,19 @@ func (p *problemStream) ready() bool {
 	return true
 }
 
-// trySend computes the list and sends it when it changed. It returns false when the stream ended.
-func (p *problemStream) trySend() bool {
+// update computes the list and sends it when it changed.
+func (p *problemStream) update() {
 	if !p.ready() {
-		return true
+		return
 	}
 	resp := &ketuiv1.WatchProblemsResponse{Problems: p.compute(p.m.clock.Now())}
 	if p.last != nil && proto.Equal(resp, p.last) {
-		return true
+		return
 	}
 	select {
 	case p.out <- resp:
 		p.last = resp
-		return true
 	case <-p.ctx.Done():
-		return false
 	}
 }
 
