@@ -1,12 +1,18 @@
 package kube
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	clienttesting "k8s.io/client-go/testing"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
@@ -129,5 +135,23 @@ func TestRelations(t *testing.T) {
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s %s/%s %s: got %v, want %v", c.gvr.Resource, c.ns, c.name, c.rel, got, c.want)
 		}
+	}
+}
+
+// The pods of a StatefulSet don't go through Jobs: they show without the right to list them.
+func TestPodsWithoutUnrelatedRights(t *testing.T) {
+	sts := &appsv1.StatefulSet{TypeMeta: metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"}, ObjectMeta: om("ns", "db", "st1")}
+	e := newTestEnv(t, realClock{}, Options{LazyKindDelayMs: 1}, sts, runningPod(ownedBy(om("ns", "db-0", "p1"), "apps/v1", "StatefulSet", "db", "st1"), "n1"))
+	e.fc.dyn.PrependReactor("list", "jobs", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Group: "batch", Resource: "jobs"}, "", errors.New("rbac says no"))
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, err := e.m.Watch(ctx, relWatch(&ketuiv1.ResourceRef{Kind: kindRefOf("apps", "StatefulSet"), Namespace: "ns", Name: "db"}, relPods))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := uids(flat(snapshot(t, ch))); !reflect.DeepEqual(got, []string{"p1"}) {
+		t.Errorf("pods = %v", got)
 	}
 }

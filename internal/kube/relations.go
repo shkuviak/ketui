@@ -217,6 +217,10 @@ func podTemplateSpec(gk schema.GroupKind, u *unstructured.Unstructured) map[stri
 	return m
 }
 
+// podsThrough are the workloads that own their pods through another one. Only that one is read: the user
+// may not have the right to list the others.
+var podsThrough = map[schema.GroupKind]schema.GroupVersionResource{gkDeployment: gvrReplicaSets, gkCronJob: gvrJobs}
+
 // evalRelation computes the members of a Relation from an object, using the running informers.
 func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) relResult {
 	var r relResult
@@ -291,10 +295,13 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 		pods := cs.informersFor(gvrPods)
 		switch {
 		case isWorkload(gk):
-			r.need(informerKey{gvr: gvrReplicaSets}, informerKey{gvr: gvrJobs})
-			intermediates := append(cs.informersFor(gvrReplicaSets), cs.informersFor(gvrJobs)...)
+			var intermediates []*cachedInformer
+			if gvr, ok := podsThrough[gk]; ok {
+				r.need(informerKey{gvr: gvr})
+				intermediates = cs.informersFor(gvr)
+			}
 			frontier := []string{uid}
-			for depth := 0; depth < 3 && len(frontier) > 0; depth++ {
+			for depth := 0; depth < 2 && len(frontier) > 0; depth++ {
 				var next []string
 				for _, f := range frontier {
 					for _, ci := range pods {
