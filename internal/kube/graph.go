@@ -87,7 +87,13 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 			}
 			r := cs.evalRelation(ctx, it.n, rel)
 			needs = append(needs, r.needs...)
-			soft = append(soft, r.soft...)
+			if _, ok := linkRelationOf(gk, rel); ok {
+				// The first graph has the named objects: it waits for them, unless they can't be read.
+				pending, done := cs.pendingKeys(r.soft)
+				needs, soft = append(needs, pending...), append(soft, done...)
+			} else {
+				soft = append(soft, r.soft...)
+			}
 			for _, m := range r.members {
 				known := index[m.uid()]
 				if !addNode(m, it.d+1) {
@@ -102,6 +108,18 @@ func (cs *ctxState) buildGraph(ctx context.Context, root node, depth int, namesp
 	}
 	pruneRedundantEdges(g)
 	return g, needs, soft
+}
+
+// pendingKeys splits informers into those that may still load, and those that did or failed.
+func (cs *ctxState) pendingKeys(keys []informerKey) (pending, done []informerKey) {
+	for _, k := range keys {
+		if ci := cs.runningInformer(k); ci != nil && (ci.isSynced() || ci.getStatus() != nil) {
+			done = append(done, k)
+		} else {
+			pending = append(pending, k)
+		}
+	}
+	return pending, done
 }
 
 // graphFingerprint changes whenever anything visible in the graph changes.

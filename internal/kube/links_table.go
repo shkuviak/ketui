@@ -62,7 +62,22 @@ var routeLinks = []linkRelation{
 	{name: relGateways, refs: routeParents},
 }
 
+// podLinks are what a pod, or the pod template of a workload, uses.
+var podLinks = []linkRelation{
+	{name: relConfigMaps, refs: podRefs(gkConfigMap)},
+	{name: relSecrets, refs: podRefs(gkSecret)},
+	{name: relPVCs, refs: podRefs(gkPVC)},
+}
+
 var linkRelations = map[schema.GroupKind][]linkRelation{
+	gkPod:         append([]linkRelation{{name: relNode, refs: namedAt(gkNode, "spec", "nodeName")}}, podLinks...),
+	gkDeployment:  podLinks,
+	gkReplicaSet:  podLinks,
+	gkStatefulSet: podLinks,
+	gkDaemonSet:   podLinks,
+	gkJob:         podLinks,
+	gkCronJob:     podLinks,
+	gkPVC:         {{name: relPV, refs: namedAt(gkPV, "spec", "volumeName")}},
 	gkHTTPRoute:   routeLinks,
 	gkGRPCRoute:   routeLinks,
 	gkTLSRoute:    routeLinks,
@@ -77,6 +92,31 @@ var sectionWords = map[schema.GroupKind]string{
 
 // viaColumn says why a policy is in the list.
 func viaColumn() *ketuiv1.Column { return col(fieldVia, "Via", tStr, 0) }
+
+// ---------- core references ----------
+
+// namedAt reads the name of a cluster-scoped object at a path.
+func namedAt(gk schema.GroupKind, path ...string) func(*unstructured.Unstructured) []objectRef {
+	return func(u *unstructured.Unstructured) []objectRef {
+		if name := nestedString(u, path...); name != "" {
+			return []objectRef{{gk: gk, name: name}}
+		}
+		return nil
+	}
+}
+
+// podRefs reads the objects of one kind that a pod spec uses.
+func podRefs(gk schema.GroupKind) func(*unstructured.Unstructured) []objectRef {
+	return func(u *unstructured.Unstructured) []objectRef {
+		var out []objectRef
+		for _, v := range volumeRefsFromSpec(podTemplateSpec(u.GroupVersionKind().GroupKind(), u)) {
+			if v.kind == gk.Kind {
+				out = append(out, objectRef{gk: gk, ns: u.GetNamespace(), name: v.name, optional: v.optional})
+			}
+		}
+		return out
+	}
+}
 
 // ---------- Gateway API references ----------
 

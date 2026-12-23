@@ -32,6 +32,7 @@ type objectRef struct {
 	section  string // the part of it that is named (a listener, a port); "" = all of it
 	// inherited: reached through another ref, so that none of its own sections is concerned.
 	inherited bool
+	optional  bool // it may not exist
 }
 
 // key identifies the object, whatever the section.
@@ -105,8 +106,8 @@ func (e *linkEval) refMembers(from node, lr linkRelation) {
 		switch {
 		case l.found:
 			e.res.members = append(e.res.members, l.node)
-		case l.missing:
-			e.notice("%s not found in %s", l.ref.label(), l.ref.ns)
+		case l.missing && !l.ref.optional:
+			e.notice("%s not found%s", l.ref.label(), inNamespace(l.ref.ns))
 		}
 	}
 }
@@ -186,9 +187,9 @@ func (e *linkEval) informer(gk schema.GroupKind, ns string) (ci *cachedInformer,
 	}
 	switch st := ci.getStatus(); {
 	case st.GetCode() == ketuiv1.StreamStatus_CODE_FORBIDDEN:
-		e.notice("No permission to list %s in %s", gk.Kind, ns)
+		e.notice("No permission to list %s%s", gk.Kind, inNamespace(ns))
 	case st != nil && !ci.isSynced():
-		e.notice("Can't list %s in %s: %s", gk.Kind, ns, st.GetMessage())
+		e.notice("Can't list %s%s: %s", gk.Kind, inNamespace(ns), st.GetMessage())
 	}
 	return ci, true
 }
@@ -198,6 +199,13 @@ func (e *linkEval) notice(format string, args ...any) {
 	if n := fmt.Sprintf(format, args...); !slices.Contains(e.res.notices, n) {
 		e.res.notices = append(e.res.notices, n)
 	}
+}
+
+func inNamespace(ns string) string {
+	if ns == "" {
+		return ""
+	}
+	return " in " + ns
 }
 
 // linkKey is the informer that holds the objects of a kind in a namespace: that namespace's own, unless

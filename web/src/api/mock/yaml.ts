@@ -58,7 +58,7 @@ export function manifest(w: World, o: Obj): Record<string, unknown> {
       ? { ownerReferences: o.owners.map((ow) => ({ apiVersion: apiVersion(ow.kind), kind: ow.kind, name: ow.name, uid: ow.uid, controller: ow.controller, blockOwnerDeletion: true })) }
       : {}),
   };
-  const m: Record<string, unknown> = { apiVersion: apiVersion(o.kind), kind: o.kind, metadata };
+  const m: Record<string, unknown> = { apiVersion: apiVersion(o.kind), kind: o.kind, metadata, ...o.manifest };
   switch (o.kind) {
     case "Pod": {
       const p = o.pod!;
@@ -195,19 +195,6 @@ export function manifest(w: World, o: Obj): Record<string, unknown> {
       };
       m.status = { loadBalancer: { ingress: [{ ip: o.ing!.address }] } };
       break;
-    case "HTTPRoute":
-    case "GRPCRoute":
-    case "TLSRoute":
-    case "Gateway":
-    case "BackendTLSPolicy":
-    case "SecurityPolicy":
-    case "BackendTrafficPolicy":
-    case "ClientTrafficPolicy": {
-      const { spec, conditions } = o.gw!;
-      m.spec = spec;
-      m.status = o.kind === "Gateway" ? { conditions } : spec.targetRefs ? { ancestors: [{ controllerName: "gateway.envoyproxy.io/gatewayclass-controller", conditions }] } : {};
-      break;
-    }
     case "Certificate": {
       const c = o.cert!;
       m.spec = { secretName: c.secret, dnsNames: c.dnsNames, issuerRef: { name: c.issuer, kind: "ClusterIssuer" } };

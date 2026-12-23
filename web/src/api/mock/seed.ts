@@ -1,5 +1,5 @@
 // Builds the initial fake cluster of each Context.
-import { daysAgo, type Amounts, type ContainerSpec, type Failure, type GatewaySpec, type Obj, type Template, type Vol, World } from "./world";
+import { daysAgo, type Amounts, type ContainerSpec, type Failure, type ManifestSpec, type Obj, type Template, type Vol, World } from "./world";
 import { hashString, suffix } from "./util";
 
 const MI = 1024 * 1024;
@@ -284,12 +284,13 @@ class Builder {
   }
 
   /** A Gateway API object or one of its policies. `reason`: why it isn't simply accepted. */
-  gateway(kind: string, ns: string, name: string, spec: GatewaySpec, reason?: "Overridden" | "Conflicted"): Obj {
+  gateway(kind: string, ns: string, name: string, spec: ManifestSpec, reason?: "Overridden" | "Conflicted"): Obj {
     const o = this.meta(kind, ns, name, daysAgo(12));
     const ok = kind === "Gateway" ? "Programmed" : "Accepted";
     const conditions = [{ type: ok, status: reason === "Conflicted" ? "False" : "True", reason: reason === "Conflicted" ? reason : ok }];
     if (reason === "Overridden") conditions.push({ type: "Overridden", status: "True", reason });
-    o.gw = { spec, conditions };
+    const status = spec.targetRefs ? { ancestors: [{ controllerName: "gateway.envoyproxy.io/gatewayclass-controller", conditions }] } : kind === "Gateway" ? { conditions } : {};
+    o.manifest = { spec, status };
     return this.w.add(o);
   }
 }

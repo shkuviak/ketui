@@ -20,7 +20,7 @@ export function urlService(deps: URLDeps): ServiceImpl<typeof URLService> {
       const route = k?.group === "gateway.networking.k8s.io" && k.kind === "HTTPRoute";
       if (!ingress && !route) throw new ConnectError("only Ingresses and HTTPRoutes serve URLs", Code.InvalidArgument);
       const o = deps.world(ref.context).find(ingress ? "Ingress" : "HTTPRoute", ref.namespace, ref.name);
-      const hosts = o?.ing?.hosts ?? o?.gw?.spec.hostnames;
+      const hosts = o?.ing?.hosts ?? o?.manifest?.spec.hostnames;
       if (!hosts) throw new ConnectError(`${k?.kind} ${ref.namespace}/${ref.name} not found`, Code.NotFound);
       const urls = hosts.filter((h) => !h.includes("*")).map((h) => `https://${h}/`);
       return { urls, reason: urls.length ? "" : "Its rules have only wildcard hosts." };

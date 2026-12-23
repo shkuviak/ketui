@@ -108,7 +108,7 @@ func (t *policyTarget) via(sections []string) string {
 // Gateway): the worst one. ok = false when the object has no such status.
 func policyHealth(obj map[string]any) (health ketuiv1.Health, status string, ok bool) {
 	for _, a := range mapsAt(obj, "status", "ancestors") {
-		h, s := ancestorHealth(mapsAt(a, "conditions"))
+		h, s := ancestorHealth(conditionsAt(a, "conditions"))
 		if !ok || worst(health, h) != health {
 			health, status = h, s
 		}
@@ -117,26 +117,16 @@ func policyHealth(obj map[string]any) (health ketuiv1.Health, status string, ok 
 	return health, status, ok
 }
 
-func ancestorHealth(conditions []map[string]any) (ketuiv1.Health, string) {
-	byType := map[any]map[string]any{}
-	for _, c := range conditions {
-		byType[c["type"]] = c
-	}
-	reason := func(c map[string]any, fallback string) string {
-		r, _ := c["reason"].(string)
-		return firstNonEmpty(r, fallback)
-	}
-	for _, t := range []string{"Accepted", "ResolvedRefs"} {
-		if c := byType[t]; c["status"] == "False" {
-			return hError, reason(c, "Not"+t)
-		}
+func ancestorHealth(cs conditions) (ketuiv1.Health, string) {
+	if reason, failed := cs.failed("Accepted", "ResolvedRefs"); failed {
+		return hError, reason
 	}
 	for _, t := range []string{"Overridden", "Warning"} {
-		if c := byType[t]; c["status"] == "True" {
-			return hWarning, reason(c, t)
+		if cs.is(t, "True") {
+			return hWarning, firstNonEmpty(cs[t].reason, t)
 		}
 	}
-	if byType["Accepted"]["status"] == "True" {
+	if cs.is("Accepted", "True") {
 		return hOK, "Accepted"
 	}
 	return hUnknown, ""

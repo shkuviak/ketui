@@ -89,7 +89,10 @@ func involvedNameKey(kind, ns, name string) string { return "name:" + kind + "/"
 
 func volumeKey(kind, ns, name string) string { return kind + "/" + ns + "/" + name }
 
-type volRef struct{ kind, name string }
+type volRef struct {
+	kind, name string
+	optional   bool // the pod runs without it
+}
 
 // volumeRefsFromSpec reads the ConfigMaps, Secrets and PVCs a pod spec (unstructured) uses:
 // mounted as volumes (projected ones included), read by its containers' environment
@@ -101,18 +104,22 @@ func volumeRefsFromSpec(spec map[string]any) []volRef {
 	}
 	vols, _ := spec["volumes"].([]any)
 	var out []volRef
-	seen := map[volRef]bool{}
+	seen := map[[2]string]int{} // kind and name → its place in out
 	add := func(kind string, m map[string]any, field string) {
 		if m == nil {
 			return
 		}
 		name, _ := m[field].(string)
-		r := volRef{kind, name}
-		if name == "" || seen[r] {
+		if name == "" {
 			return
 		}
-		seen[r] = true
-		out = append(out, r)
+		optional, _ := m["optional"].(bool)
+		if i, ok := seen[[2]string{kind, name}]; ok {
+			out[i].optional = out[i].optional && optional
+			return
+		}
+		seen[[2]string{kind, name}] = len(out)
+		out = append(out, volRef{kind, name, optional})
 	}
 	for _, v := range vols {
 		vm, ok := v.(map[string]any)

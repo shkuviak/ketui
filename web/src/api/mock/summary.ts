@@ -262,7 +262,7 @@ function build(w: World, o: Obj): Summary {
     case "BackendTrafficPolicy":
     case "ClientTrafficPolicy": {
       // Generic Summary: a Gateway's Programmed condition, a policy's Accepted and Overridden ones.
-      const cond = o.gw!.conditions;
+      const cond = o.manifest!.status.conditions ?? o.manifest!.status.ancestors![0].conditions;
       const bad = cond.find((c) => c.status === "False");
       const over = cond.find((c) => c.type === "Overridden");
       health = bad ? Health.ERROR : over ? Health.WARNING : Health.OK;

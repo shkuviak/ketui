@@ -2,10 +2,10 @@ import { pruneRedundantEdges } from "./graphPrune";
 // Relations (technical-specs §6.4) and graph BFS (§6.5) over the mock world.
 import { create } from "@bufbuild/protobuf";
 import { GraphSchema, type Graph } from "../../gen/ketui/v1/types_pb";
-import { isNamespaced, isWorkload } from "./kinds";
-import { backendsOf, gatewaysOf, policiesOf } from "./links";
+import { isNamespaced } from "./kinds";
+import { linkedTo, policiesOf } from "./links";
 import { summarize } from "./summary";
-import type { Obj, VolKind, World } from "./world";
+import type { Obj, World } from "./world";
 
 function matches(sel: Record<string, string>, labels: Record<string, string>): boolean {
   const keys = Object.keys(sel);
@@ -34,20 +34,6 @@ function podsOf(w: World, o: Obj): Obj[] {
   return [];
 }
 
-function volumesOf(w: World, o: Obj, kind: VolKind): Obj[] {
-  const vols =
-    o.kind === "Pod" ? o.pod!.volumes.map((v) => ({ ...v, namespace: v.namespace ?? o.ns }))
-    : isWorkload(o.kind) && o.wl ? [...o.wl.template.volumes, ...podsOf(w, o).flatMap((p) => p.pod!.volumes)].map((v) => ({ ...v, namespace: v.namespace ?? o.ns }))
-    : [];
-  const out = new Map<string, Obj>();
-  for (const v of vols) {
-    if (v.kind !== kind) continue;
-    const t = w.find(kind, v.namespace, v.name);
-    if (t) out.set(t.uid, t);
-  }
-  return [...out.values()];
-}
-
 /** Evaluate one relation from `from`. Returns [] for relations that don't apply. */
 export function related(w: World, from: Obj, relation: string): Obj[] {
   switch (relation) {
@@ -59,33 +45,13 @@ export function related(w: World, from: Obj, relation: string): Obj[] {
       return w.eventsOf(from.uid);
     case "pods":
       return podsOf(w, from);
-    case "node": {
-      if (from.kind !== "Pod" || !from.pod!.node) return [];
-      const n = w.find("Node", "", from.pod!.node);
-      return n ? [n] : [];
-    }
     case "services":
       if (from.kind !== "Pod") return [];
       return [...w.ofKind("Service")].filter((s) => s.ns === from.ns && matches(s.svc!.selector, from.labels));
-    case "configmaps":
-      return volumesOf(w, from, "ConfigMap");
-    case "secrets":
-      return volumesOf(w, from, "Secret");
-    case "pvcs":
-      return volumesOf(w, from, "PersistentVolumeClaim");
-    case "pv": {
-      if (from.kind !== "PersistentVolumeClaim" || !from.pvc!.volume) return [];
-      const pv = w.find("PersistentVolume", "", from.pvc!.volume);
-      return pv ? [pv] : [];
-    }
     case "policies":
       return [...policiesOf(w, from).keys()];
-    case "backends":
-      return backendsOf(w, from);
-    case "gateways":
-      return gatewaysOf(w, from);
   }
-  return [];
+  return linkedTo(w, from, relation);
 }
 
 /** What a Relation says about its members (`RelationInfo.columns`): field values by uid. */

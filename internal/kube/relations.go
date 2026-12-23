@@ -65,6 +65,7 @@ var (
 	gkDaemonSet   = schema.GroupKind{Group: "apps", Kind: "DaemonSet"}
 	gkJob         = schema.GroupKind{Group: "batch", Kind: "Job"}
 	gkCronJob     = schema.GroupKind{Group: "batch", Kind: "CronJob"}
+	gkPV          = schema.GroupKind{Kind: "PersistentVolume"}
 )
 
 func isWorkload(gk schema.GroupKind) bool {
@@ -90,17 +91,14 @@ func RelationNames() []string {
 func relationNames(gk schema.GroupKind) []string {
 	var specific []string
 	switch {
-	case isWorkload(gk):
-		specific = []string{relPods, relConfigMaps, relSecrets, relPVCs}
-	case gk == gkPod:
-		specific = []string{relNode, relServices, relConfigMaps, relSecrets, relPVCs}
-	case gk == gkService, gk == gkNode, gk == gkConfigMap, gk == gkSecret:
+	case isWorkload(gk), gk == gkService, gk == gkNode, gk == gkConfigMap, gk == gkSecret, gk == gkPVC:
 		specific = []string{relPods}
-	case gk == gkPVC:
-		specific = []string{relPods, relPV}
 	}
 	for _, lr := range linkRelations[gk] {
 		specific = append(specific, lr.name)
+	}
+	if gk == gkPod {
+		specific = slices.Insert(specific, 1, relServices) // after its node
 	}
 	return append(specific, relOwner, relOwned, relEvents)
 }
@@ -347,14 +345,6 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 			}
 		}
 
-	case relNode:
-		r.need(informerKey{gvr: gvrNodes})
-		if name := nestedString(u, "spec", "nodeName"); name != "" {
-			if n, ok := cs.findObject(gvrNodes, "", name, ""); ok {
-				r.members = append(r.members, n)
-			}
-		}
-
 	case relServices:
 		r.need(informerKey{gvr: gvrServices})
 		podLabels := labels.Set(acc.GetLabels())
@@ -368,32 +358,6 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 				if len(sel) > 0 && labels.SelectorFromSet(sel).Matches(podLabels) {
 					r.add(ci, obj)
 				}
-			}
-		}
-
-	case relConfigMaps, relSecrets, relPVCs:
-		kind, gvr := "ConfigMap", gvrConfigMaps
-		switch rel {
-		case relSecrets:
-			kind, gvr = "Secret", gvrSecrets
-		case relPVCs:
-			kind, gvr = "PersistentVolumeClaim", gvrPVCs
-		}
-		r.need(informerKey{gvr: gvr})
-		for _, v := range volumeRefsFromSpec(podTemplateSpec(gk, u)) {
-			if v.kind != kind {
-				continue
-			}
-			if n, ok := cs.findObject(gvr, ns, v.name, ""); ok {
-				r.members = append(r.members, n)
-			}
-		}
-
-	case relPV:
-		r.need(informerKey{gvr: gvrPVs})
-		if name := nestedString(u, "spec", "volumeName"); name != "" {
-			if n, ok := cs.findObject(gvrPVs, "", name, ""); ok {
-				r.members = append(r.members, n)
 			}
 		}
 	}

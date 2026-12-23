@@ -128,25 +128,20 @@ func summarizeGeneric(s *ketuiv1.Summary, ki *kindInfo, u *unstructured.Unstruct
 var healthConditions = []string{"Ready", "Available", "Programmed"}
 
 func genericHealth(obj map[string]any) (ketuiv1.Health, string) {
-	conds, _, _ := unstructured.NestedSlice(obj, "status", "conditions")
 	phase, _, _ := unstructured.NestedString(obj, "status", "phase")
+	cs := conditionsAt(obj, "status", "conditions")
 	for _, want := range healthConditions {
-		for _, c := range conds {
-			cm, ok := c.(map[string]any)
-			if !ok || cm["type"] != want {
-				continue
-			}
-			status, _ := cm["status"].(string)
-			reason, _ := cm["reason"].(string)
-			switch status {
-			case "True":
-				return hOK, firstNonEmpty(phase, want)
-			case "False":
-				return hError, firstNonEmpty(reason, "Not"+want)
-			default:
-				return hProgressing, firstNonEmpty(reason, "Unknown")
-			}
+		c, ok := cs[want]
+		if !ok {
+			continue
 		}
+		if reason, failed := cs.failed(want); failed {
+			return hError, reason
+		}
+		if c.status == "True" {
+			return hOK, firstNonEmpty(phase, want)
+		}
+		return hProgressing, firstNonEmpty(c.reason, "Unknown")
 	}
 	return hUnknown, phase
 }
