@@ -676,6 +676,7 @@ web/src/
 - The registry (`PRIMARY_VIEWS`) declares, per view: its pseudo-kind, label and icon (page history, back trail, Layout edit mode), its Layout rule (`selection`: the Tab shows the selected resource kind's Layout with the view as its Primary Pane; `none`: the view fills the Tab), how it renders, how it finds its selected resource's Summary (`item`, for Containers / Metrics), and its App Command (open from the Command Bar, toggle with its key). TabView, LayoutView, `layoutKindOf`, edit mode, visits and the history panel ask `primaryViewOf(kind)`; no module outside a view tests for it.
 - **Lists** (`features/panes`): `listKeys` has the keys of every list (move, page, first / last, `/` and Esc for the filter), `markKeys` those of the Selection, and `unreadable` what a Pane shows when its rows can't be read (forbidden, credentials, not found).
   - `useRowCursor` is the cursor of a resource Pane: it follows its resource, goes to a neighbour when it vanishes, and stays on the first row while the list loads.
+  - `useCursorVisible` keeps the cursor row in view when it moves or when the list gets shorter (a panel opens), in every list. The virtualizer doesn't: the sticky header hides one row from its arithmetic.
   - `useSelectionList` is that of the views whose row drives the Linked Panes (Problems, Timeline), where several rows can stand for one resource. It keeps the Tab's selection in step; Enter drills in.
 
 ### 8.3.2 Problems view (`features/problems`, user-specs §15)
