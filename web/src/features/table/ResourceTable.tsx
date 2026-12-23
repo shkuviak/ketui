@@ -19,7 +19,7 @@ import type { SortSpec } from '@/store/tabs'
 import { isLabelFilter } from './rows'
 import { parseFilter } from './filter'
 import { Sparkline } from './Sparkline'
-import { viewColumns, type ViewColumn } from './columns'
+import { metricValues, viewColumns, type ViewColumn } from './columns'
 
 export const ROW_HEIGHT = 26
 
@@ -355,6 +355,8 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
           if (c.key === 'object') return <span className="mono truncate text-fg-muted">{v}</span>
           if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
         } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
+        const values = c.key === 'metrics' ? metricValues(v) : undefined
+        if (values) return <span className="truncate tabular-nums" title={v.replaceAll(', ', '\n')}>{values}</span>
         return (
           <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 16 ? v : undefined}>
             {v}

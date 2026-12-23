@@ -50,11 +50,11 @@ describe('HPAs', () => {
 
   it('show their metrics, replicas and status, and the workload they scale', async () => {
     render(<App />)
-    await waitFor(() => expect(within(pane('main')).getByText('cpu 93%/80%')).toBeTruthy(), TIMEOUT)
+    await waitFor(() => expect(within(pane('main')).getByText('93%/80%')).toBeTruthy(), TIMEOUT)
     const list = within(pane('main'))
     expect(list.getByText('4 → 6')).toBeTruthy()
     expect(list.getByText('Scaling up')).toBeTruthy()
-    expect(list.getByText('cpu ?/80%')).toBeTruthy()
+    expect(list.getByText('?/80%').title).toBe('cpu ?/80%') // the names are in the tooltip
     expect(list.getByText('FailedGetResourceMetric')).toBeTruthy()
     // The first row is `cart`: its Deployment.
     await waitFor(() => expect(within(pane('target')).getByText('Deployment')).toBeTruthy(), TIMEOUT)

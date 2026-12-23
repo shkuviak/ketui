@@ -105,7 +105,16 @@ export function viewColumns(o: ViewColumnsOpts): ViewColumn[] {
 /** A row's latest metric value (CPU millis / memory bytes), or undefined without metrics. */
 export type MetricOf = (s: Summary, which: 'cpu' | 'mem') => number | undefined
 
-/** A cell's text as the table shows it (ages relative to `now`). */
+/**
+ * The values of an HPA's `metrics` (`cpu 45%/80%, queue_depth 120/30` → `45%/80%, 120/30`), whose names
+ * can be long. Undefined for a `metrics` column that is something else (a custom resource's).
+ */
+export function metricValues(text: string): string | undefined {
+  const parts = text.split(', ').map((m) => /^\S+ (\S+\/\S+)$/.exec(m)?.[1])
+  return parts.every((v) => v !== undefined) ? parts.join(', ') : undefined
+}
+
+/** A cell's text as the table shows it (ages relative to `now`), with the names the table only shows on hover. */
 export function cellText(col: ViewColumn, s: Summary, now: number, metric?: MetricOf): string {
   switch (col.id) {
     case 'name':
