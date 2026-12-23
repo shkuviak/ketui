@@ -116,7 +116,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 - A policy kind the cluster doesn't have is skipped. One I'm not allowed to list, or a backend that doesn't exist, is said above the rows, so an empty list means there is no policy. One exception: a policy that selects its targets by label from another namespace (`targetSelectors[].namespaces`) is not found.
 
 **US-5.12 HPA status**: the HPA table says at a glance how each one is doing.
-- **Metrics** shows `current/target` for each metric (`cpu 45%/80%`), with `?` when there is no value. The full list shows on hover.
+- **Metrics** shows `current/target` for each metric (`45%/80%, 120/30`), with `?` when there is no value. Names can be long, so they show on hover, one metric per line (`cpu 45%/80%`). Filters (`metrics:cpu`) and the Markdown copy have them too.
 - **Replicas** is the current count, or `4 → 6` while the HPA wants another one, next to **Min** and **Max**.
 - **Status**: OK, Scaling up, Scaling down, At max (it wants more replicas than its maximum), Disabled (its target is scaled to 0), or the HPA's own reason when it can't scale or read its metrics.
 

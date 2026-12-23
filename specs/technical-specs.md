@@ -297,7 +297,7 @@ Health rules:
 
 `fields` holds the Kind's Column keys:
 - Known kinds have typed columns, for example Pod: `ready, status, restarts, node, ip, age`.
-- HPA: `target, metrics, replicas, min, max, status, age`. `metrics` is `name current/target` for each metric of the spec, in its terms (percentage, average per pod or total), with `?` for a value the controller doesn't have. `replicas` is `4 → 6` while the HPA wants another count; it sorts and filters on the current one.
+- HPA: `target, metrics, replicas, min, max, status, age`. `metrics` is `name current/target` for each metric of the spec, in its terms (percentage, average per pod or total), with `?` for a value the controller doesn't have; the table shows the values, and the names in the tooltip (`metricValues`). `replicas` is `4 → 6` while the HPA wants another count; it sorts and filters on the current one.
 - Custom resources get columns from `additionalPrinterColumns`, evaluated with JSONPath. They always also get `age`.
 
 ### 6.4 Relations
