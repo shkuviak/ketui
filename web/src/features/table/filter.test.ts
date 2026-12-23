@@ -26,7 +26,7 @@ const pods = [
 ]
 const names = (filter: string, metric?: (s: Summary, w: 'cpu' | 'mem') => number) => {
   const pf = parseFilter(filter, columns)
-  return pods.filter((s) => matchesTerms(s, pf, { columns, metric, now: NOW })).map((s) => s.ref!.name)
+  return pods.filter((s) => matchesTerms(s, pf, { metric, now: NOW })).map((s) => s.ref!.name)
 }
 
 describe('column filters', () => {
@@ -56,7 +56,7 @@ describe('column filters', () => {
   it('compare a count that is changing by its current value', () => {
     const cols = [create(ColumnSchema, { key: 'replicas', title: 'Replicas', type: ColumnType.NUMBER })]
     const hpa = create(SummarySchema, { ref: { name: 'web' }, fields: { replicas: '4 → 6' } })
-    const matches = (filter: string) => matchesTerms(hpa, parseFilter(filter, cols), { columns: cols, now: NOW })
+    const matches = (filter: string) => matchesTerms(hpa, parseFilter(filter, cols), { now: NOW })
     expect([matches('replicas:>3'), matches('replicas:>5')]).toEqual([true, false])
   })
 

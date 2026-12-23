@@ -1,8 +1,9 @@
-import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
+import type { Column, Summary } from '@/gen/ketui/v1/types_pb'
 import { fuzzyScore } from '@/lib/fuzzy'
-import { healthName, healthRank, matchLabelSelector, parseQuantity } from '@/lib/k8s'
-import { parseTime, tsToMs } from '@/lib/time'
+import { healthName, healthRank, matchLabelSelector } from '@/lib/k8s'
 import type { SortSpec } from '@/store/tabs'
+import { allColumns, type MetricOf, type SortValue } from './columns'
+import { isEventTable } from './fit'
 import { matchesTerms, parseFilter } from './filter'
 
 /** Is the filter a label selector (`app=api`, `tier!=db`) rather than a fuzzy name? */
@@ -20,56 +21,6 @@ export function matchesFilter(s: Summary, filter: string): boolean {
   if (f.includes('/')) return fuzzyScore(f, `${s.ref?.namespace}/${name}`) >= 0 || fuzzyScore(f, `${s.ref?.context}/${s.ref?.namespace}/${name}`) >= 0
   return false
 }
-
-export type SortValue = string | number
-
-export function sortValue(s: Summary, id: string, columns: Column[], metric?: (s: Summary, which: 'cpu' | 'mem') => number): SortValue {
-  switch (id) {
-    case 'name':
-      return s.ref?.name ?? ''
-    case 'namespace':
-      return s.ref?.namespace ?? ''
-    case 'context':
-      return s.ref?.context ?? ''
-    case 'kind':
-      return s.ref?.kind?.kind ?? ''
-    case 'health':
-      return healthRank[healthName(s.health)]
-    case 'status':
-      return s.status
-    case 'created':
-      return tsToMs(s.created)
-    case 'cpu':
-    case 'mem':
-      return metric ? metric(s, id) : -1
-  }
-  if (id.startsWith('f:')) {
-    const key = id.slice(2)
-    const col = columns.find((c) => c.key === key)
-    const v = s.fields[key] ?? ''
-    switch (col?.type) {
-      case ColumnType.AGE:
-        // Older = larger age; sort by timestamp inverted so "asc" means youngest first like kubectl.
-        return -parseTime(v)
-      case ColumnType.NUMBER: {
-        const n = parseFloat(v)
-        return Number.isNaN(n) ? -Infinity : n
-      }
-      case ColumnType.QUANTITY: {
-        const n = parseQuantity(v)
-        return Number.isNaN(n) ? -Infinity : n
-      }
-      default:
-        if (key === 'ready' && /^\d+\/\d+$/.test(v)) {
-          const [a, b] = v.split('/').map(Number)
-          return b ? a / b : 1
-        }
-        return v
-    }
-  }
-  return ''
-}
-
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -93,12 +44,12 @@ export function computeRows(
   filter: string,
   sort: SortSpec | undefined,
   columns: Column[],
-  metric?: (s: Summary, which: 'cpu' | 'mem') => number,
+  metric?: MetricOf,
 ): Summary[] {
   const out: Summary[] = []
   const pf = parseFilter(filter, columns)
-  const now = Date.now()
-  for (const s of items) if (matchesFilter(s, pf.text) && matchesTerms(s, pf, { columns, metric, now })) out.push(s)
+  const env = { now: Date.now(), metric }
+  for (const s of items) if (matchesFilter(s, pf.text) && matchesTerms(s, pf, env)) out.push(s)
   const id = sort?.id ?? 'name'
   const dir = sort?.desc ? -1 : 1
   if (id === 'name' || id === 'namespace') {
@@ -108,17 +59,14 @@ export function computeRows(
     })
     return out
   }
-  const keyed = out.map((s) => ({ s, v: sortValue(s, id, columns, metric) }))
+  const value = id === 'health' ? (s: Summary) => healthRank[healthName(s.health)] : allColumns(columns).find((c) => c.key === id)?.sort
+  const keyed = out.map((s) => ({ s, v: value?.(s, env) ?? '' }))
   keyed.sort((a, b) => cmp(a.v, b.v) * dir || byPlace(a.s, b.s))
   return keyed.map((k) => k.s)
 }
 
 /** Default sort per kind: events newest first, everything else by name. */
 export function defaultSort(kind: string, columns: Column[]): SortSpec {
-  if (kind === 'Event') {
-    const ls = columns.find((c) => c.key === 'last_seen')
-    if (ls) return { id: `f:${ls.key}`, desc: false }
-    return { id: 'created', desc: true }
-  }
+  if (isEventTable(kind)) return { id: columns.some((c) => c.key === 'last_seen') ? 'last_seen' : 'age', desc: false }
   return { id: 'name', desc: false }
 }

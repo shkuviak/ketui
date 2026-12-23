@@ -1,31 +1,22 @@
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type Row } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Check, Minus } from 'lucide-react'
-import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
-import { fitColumns, METRIC_WIDTH, specForColumn, STATUS_MIN, type ColSpec } from './fit'
-import { HealthDot } from '@/components/HealthDot'
-import { healthTextClass } from '@/lib/health'
-import { fuzzyIndices } from '@/lib/fuzzy'
-import { formatBytes, formatCpu, healthName } from '@/lib/k8s'
-import { rowId } from './selection'
-import { contextTone } from '@/features/contexts/accent'
-import { useCluster } from '@/store/cluster'
-import { formatAge, parseTime, tsToMs } from '@/lib/time'
-import { useAgeClock } from '@/lib/clock'
+import type { Summary } from '@/gen/ketui/v1/types_pb'
+import { useNow, useWidth } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
-import type { MetricsView } from '@/store/metrics'
 import type { SortSpec } from '@/store/tabs'
-import { isLabelFilter } from './rows'
+import { cellRenderer, MetricsCtx, type TableMetrics } from './cells'
+import type { TableColumn } from './columns'
 import { parseFilter } from './filter'
-import { Sparkline } from './Sparkline'
-import { metricValues, viewColumns, type ViewColumn } from './columns'
+import { fitColumns, type ColSpec } from './fit'
+import { isLabelFilter } from './rows'
+import { rowId } from './selection'
 
 export const ROW_HEIGHT = 26
 
 interface ColMeta {
   align?: 'right'
-  sortId?: string
   title: string
 }
 
@@ -39,14 +30,10 @@ const FIT = { padding: 24, gap: 12 }
 
 export interface ResourceTableProps {
   rows: Summary[]
-  columns: Column[]
-  /** Kind of every row (undefined when rows mix kinds). Events get their own column set. */
+  /** What to show (`viewColumns`); the least important ones are dropped when they don't fit. */
+  columns: TableColumn[]
+  /** Kind of every row (undefined when rows mix kinds). */
   kind?: string
-  /** Rows may mix kinds (owner / owned relations): show a Kind column. */
-  mixedKinds: boolean
-  showNamespace: boolean
-  /** Fleet Tab: rows come from several Contexts, shown in a Context column. */
-  showContext?: boolean
   /** Namespace Scope used to dim out-of-scope rows (empty = all in scope). */
   scope: string[]
   selectedKey?: string
@@ -57,13 +44,11 @@ export interface ResourceTableProps {
   onRowActivate: (s: Summary, index: number) => void
   /** When a row (by `rowId`) last changed live, for the highlight. */
   changedAt: (id: string) => number | undefined
-  metrics?: { view: MetricsView; nodes: boolean }
+  metrics?: TableMetrics
   filter: string
   dimmed?: boolean
   /** Row ids in the Pane's Selection (marked for bulk actions). Non-empty shows the marker column. */
   marked?: ReadonlySet<string>
-  /** Layout column keys to show, in order (`LayoutPane.columns`); empty = the kind's defaults. Name always shows. */
-  visible?: string[]
 }
 
 /** Modifier keys of a row click: Ctrl/⌘ toggles the row in the Selection, Shift extends a range. */
@@ -90,113 +75,6 @@ function Marker({ on, partial }: { on: boolean; partial?: boolean }) {
   )
 }
 
-
-/** A row's Context, in its colour. */
-function ContextCell({ context }: { context: string }) {
-  const tone = contextTone(
-    useCluster((s) => s.contexts.find((c) => c.name === context)),
-    'text-fg-muted',
-  )
-  return (
-    <span {...tone} className={cn('mono truncate', tone.className)}>
-      {context}
-    </span>
-  )
-}
-
-function useNow(ms: number) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(t)
-  }, [ms])
-  return now
-}
-
-// ---------- live cell inputs ----------
-// Cells that change with time or metrics read them here, not through the column definitions: a
-// new definition rebuilds react-table's row model and re-renders every row, while these refresh
-// only the cells on screen.
-
-function AgeCell({ ms }: { ms: number }) {
-  return <span className="tabular-nums text-fg-muted">{formatAge(ms, useAgeClock())}</span>
-}
-
-/** The table's metrics, for its metric cells. */
-const MetricsCtx = createContext<{ view: MetricsView; nodes: boolean } | undefined>(undefined)
-
-function MetricCellLive(p: { s: Summary; which: 'cpu' | 'mem' }) {
-  const m = useContext(MetricsCtx)
-  return m ? <MetricCell s={p.s} view={m.view} which={p.which} nodes={m.nodes} /> : null
-}
-
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(1000)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver((e) => setW(e[0].contentRect.width))
-    ro.observe(el)
-    setW(el.clientWidth || 1000)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
-}
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  const idx = useMemo(() => (query && !isLabelFilter(query) ? new Set(fuzzyIndices(query, text)) : null), [query, text])
-  if (!idx || idx.size === 0) return <>{text}</>
-  return (
-    <>
-      {[...text].map((ch, i) =>
-        idx.has(i) ? (
-          <mark key={i} className="rounded-[2px] bg-accent-soft text-accent">
-            {ch}
-          </mark>
-        ) : (
-          ch
-        ),
-      )}
-    </>
-  )
-}
-
-function pct(v: number, of: number) {
-  if (!of) return ''
-  return `${Math.round((v / of) * 100)}%`
-}
-
-function MetricCell({ s, view, which, nodes }: { s: Summary; view: MetricsView; which: 'cpu' | 'mem'; nodes: boolean }) {
-  const ser = view.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
-  if (!ser || !ser.t.length) return <span className="text-fg-subtle">–</span>
-  const values = which === 'cpu' ? ser.cpu : ser.mem
-  const last = values[values.length - 1]
-  let req = 0
-  let lim = 0
-  if (s.detail.case === 'pod') {
-    req = Number(which === 'cpu' ? (s.detail.value.requests?.cpuMillis ?? 0n) : (s.detail.value.requests?.memoryBytes ?? 0n))
-    lim = Number(which === 'cpu' ? (s.detail.value.limits?.cpuMillis ?? 0n) : (s.detail.value.limits?.memoryBytes ?? 0n))
-  } else if (s.detail.case === 'node') {
-    req = Number(which === 'cpu' ? (s.detail.value.allocatable?.cpuMillis ?? 0n) : (s.detail.value.allocatable?.memoryBytes ?? 0n))
-  }
-  const p = req ? last / req : 0
-  const pl = lim ? last / lim : 0
-  const tone = pl > 0.9 || (nodes && p > 0.9) ? 'text-error' : pl > 0.75 || p > 1 ? 'text-warning' : 'text-fg-subtle'
-  const title = [
-    `${which === 'cpu' ? 'CPU' : 'Memory'}: ${which === 'cpu' ? formatCpu(last) : formatBytes(last)}`,
-    req ? `${pct(last, req)} of ${nodes ? 'allocatable' : 'request'}` : '',
-    lim ? `${pct(last, lim)} of limit` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return (
-    <span className="flex min-w-0 items-center justify-end gap-1.5" title={title}>
-      <Sparkline values={values} className={cn(tone === 'text-fg-subtle' ? 'text-accent/70' : tone)} />
-      <span className="w-[42px] text-right tabular-nums">{which === 'cpu' ? formatCpu(last) : formatBytes(last)}</span>
-      <span className={cn('w-[30px] text-right text-2xs tabular-nums', tone)}>{req ? pct(last, req) : ''}</span>
-    </span>
-  )
-}
 
 /**
  * One table row, memoized: moving the cursor re-renders the two rows whose selection changed, not
@@ -266,120 +144,18 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   const width = useWidth(scrollRef)
   const now = useNow(5000)
   const scopeSet = useMemo(() => new Set(p.scope), [p.scope])
-  const showMetrics = !!p.metrics && p.metrics.view.status === 'available'
-  const isEvent = p.kind === 'Event'
 
   // Only the free text of the filter highlights names (not `column:value` terms).
   const nameQuery = useMemo(() => parseFilter(p.filter).text, [p.filter])
   const all = useMemo(() => {
-    const spec = (vc: ViewColumn): Omit<ColSpec, 'id'> => {
-      switch (vc.id) {
-        case 'name':
-          return { min: 224, grow: 0, priority: 0, flex: true }
-        case 'context':
-          return { min: 90, max: 180, grow: 0.4, priority: 0.5 }
-        case 'kind':
-          return { min: 80, max: 140, grow: 0.3, priority: 0.25 }
-        case 'namespace':
-          return { min: 90, max: 160, grow: 0.4, priority: 0.25 }
-        case 'status':
-          return { min: STATUS_MIN, max: 150, grow: 0.1, priority: 0 }
-        case 'created':
-          return { min: 52, max: 64, grow: 0, priority: 0 }
-        case 'cpu':
-        case 'mem':
-          // A sparkline column is one unit: shown whole or hidden, after the kind's optional columns.
-          return { min: METRIC_WIDTH, max: METRIC_WIDTH, grow: 0, priority: 0.5 }
-      }
-      return specForColumn(vc.column!, p.kind)
-    }
-    const cell = (vc: ViewColumn): ColumnDef<Summary>['cell'] => {
-      switch (vc.id) {
-        case 'name':
-          return ({ row }) => {
-            const s = row.original
-            const ns = s.ref?.namespace ?? ''
-            const outOfScope = !!ns && scopeSet.size > 0 && !scopeSet.has(ns)
-            return (
-              <span className="flex min-w-0 items-center gap-2">
-                <HealthDot health={healthName(s.health)} pulse />
-                <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
-                  <Highlight text={s.ref?.name ?? ''} query={nameQuery} />
-                </span>
-                {outOfScope && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
-              </span>
-            )
-          }
-        case 'context':
-          return ({ row }) => <ContextCell context={row.original.ref?.context ?? ''} />
-        case 'kind':
-          return ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.kind?.kind}</span>
-        case 'namespace':
-          return ({ row }) => <span className="truncate text-fg-muted">{row.original.ref?.namespace}</span>
-        case 'status':
-          return ({ row }) => {
-            const s = row.original
-            return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : s.status}</span>
-          }
-        case 'created':
-          return ({ row }) => <AgeCell ms={tsToMs(row.original.created)} />
-        case 'cpu':
-        case 'mem': {
-          const which = vc.id
-          return ({ row }) => <MetricCellLive s={row.original} which={which} />
-        }
-      }
-      const c = vc.column!
-      const right = vc.align === 'right'
-      return ({ row }) => {
-        const s = row.original
-        const v = s.fields[c.key] ?? ''
-        if (c.key === 'status') {
-          return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{s.deleting ? 'Terminating' : v || s.status}</span>
-        }
-        if (c.type === ColumnType.AGE) return <AgeCell ms={parseTime(v)} />
-        if (c.key === 'restarts' && Number(v) > 0) {
-          return <span className={cn('tabular-nums', Number(v) > 5 ? 'text-warning' : '')}>{v}</span>
-        }
-        if (isEvent) {
-          const warn = s.fields.type === 'Warning'
-          if (c.key === 'type') return <span className={cn('truncate', warn ? 'font-medium text-warning' : 'text-fg-muted')}>{v}</span>
-          if (c.key === 'reason') {
-            return (
-              <span className={cn('flex min-w-0 items-center gap-1.5', warn && 'text-warning')}>
-                {warn && <HealthDot health="warning" />}
-                <span className="truncate">{v}</span>
-              </span>
-            )
-          }
-          if (c.key === 'object') return <span className="mono truncate text-fg-muted">{v}</span>
-          if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
-        } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
-        const values = c.key === 'metrics' ? metricValues(v) : undefined
-        if (values) return <span className="truncate tabular-nums" title={v.replaceAll(', ', '\n')}>{values}</span>
-        return (
-          <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 16 ? v : undefined}>
-            {v}
-          </span>
-        )
-      }
-    }
-    const shown = viewColumns({
-      columns: p.columns,
-      kind: p.kind,
-      mixedKinds: p.mixedKinds,
-      showNamespace: p.showNamespace,
-      showContext: p.showContext,
-      metrics: showMetrics,
-      visible: p.visible,
-    })
-    return shown.map((vc): TableCol => {
-      const meta: ColMeta = { align: vc.align, sortId: vc.id, title: vc.title }
-      return { spec: { ...spec(vc), id: vc.id }, def: { id: vc.id, meta, cell: cell(vc) } }
-    })
+    const cell = cellRenderer({ kind: p.kind, query: isLabelFilter(nameQuery) ? '' : nameQuery, outOfScope: (ns) => scopeSet.size > 0 && !scopeSet.has(ns) })
+    return p.columns.map((c): TableCol => ({
+      spec: { ...c.size, id: c.key },
+      def: { id: c.key, meta: { align: c.align, title: c.title } satisfies ColMeta, cell: ({ row }) => cell(c, row.original) },
+    }))
     // Age and metric cells refresh themselves (AgeCell, MetricsCtx): neither the clock nor the
     // metrics version may be a dependency here.
-  }, [p.columns, p.kind, isEvent, p.mixedKinds, p.showNamespace, p.showContext, nameQuery, showMetrics, scopeSet, p.visible])
+  }, [p.columns, p.kind, nameQuery, scopeSet])
 
   const marked = p.marked ?? NO_MARKS
   const marking = marked.size > 0
@@ -440,16 +216,15 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
         )}
         {headerGroup.headers.map((h) => {
           const m = h.column.columnDef.meta as ColMeta
-          const active = p.sort.id === m.sortId
+          const active = p.sort.id === h.column.id
           return (
             <button
               key={h.id}
               type="button"
               tabIndex={-1}
               className={cn('flex min-w-0 items-center gap-0.5 truncate text-left uppercase hover:text-fg', m.align === 'right' && 'justify-end', active && 'text-fg')}
-              onClick={() => m.sortId && p.onSort({ id: m.sortId, desc: active ? !p.sort.desc : false })}
+              onClick={() => p.onSort({ id: h.column.id, desc: active ? !p.sort.desc : false })}
               role="columnheader"
-              data-sort-id={m.sortId}
               aria-sort={active ? (p.sort.desc ? 'descending' : 'ascending') : undefined}
             >
               <span className="truncate">{m.title}</span>

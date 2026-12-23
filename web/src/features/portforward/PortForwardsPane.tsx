@@ -6,6 +6,7 @@ import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { HealthDot } from '@/components/HealthDot'
 import type { HealthName } from '@/lib/k8s'
+import { useNow } from '@/lib/hooks'
 import { clamp, cn } from '@/lib/utils'
 import { formatAge, tsToMs } from '@/lib/time'
 import { setPaneStatus } from '@/store/status'
@@ -43,15 +44,6 @@ function formatBytes(n: bigint): string {
   if (v < 1024) return `${v} B`
   if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KiB`
   return `${(v / 1024 / 1024).toFixed(1)} MiB`
-}
-
-function useNow(ms: number) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(t)
-  }, [ms])
-  return now
 }
 
 /**

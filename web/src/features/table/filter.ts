@@ -1,6 +1,5 @@
-import { ColumnType, type Column, type Summary } from '@/gen/ketui/v1/types_pb'
-import { parseQuantity } from '@/lib/k8s'
-import { formatAge, parseDuration, parseTime, tsToMs } from '@/lib/time'
+import type { Column, Summary } from '@/gen/ketui/v1/types_pb'
+import { allColumns, type CellEnv, type TableColumn } from './columns'
 
 /**
  * Column filters in a Pane's filter (US-5.5): space-separated `column:value` terms, all of which
@@ -16,8 +15,7 @@ import { formatAge, parseDuration, parseTime, tsToMs } from '@/lib/time'
 export type Op = '~' | '=' | '>' | '<' | '>=' | '<='
 
 export interface ColumnTerm {
-  /** The resolved column key. */
-  key: string
+  column: TableColumn
   op: Op
   value: string
   negate: boolean
@@ -31,36 +29,10 @@ export interface ParsedFilter {
   unknown: string[]
 }
 
-/** Values the filter compares, beyond the Backend's per-kind fields. */
-export type Metric = (s: Summary, which: 'cpu' | 'mem') => number
-
-interface Col {
-  key: string
-  title: string
-  type?: ColumnType
-}
-
-const BUILT_IN: Col[] = [
-  { key: 'name', title: 'Name' },
-  { key: 'namespace', title: 'Namespace' },
-  { key: 'context', title: 'Context' },
-  { key: 'kind', title: 'Kind' },
-  { key: 'status', title: 'Status' },
-  { key: 'age', title: 'Age', type: ColumnType.AGE },
-  { key: 'cpu', title: 'CPU', type: ColumnType.QUANTITY },
-  { key: 'mem', title: 'Memory', type: ColumnType.QUANTITY },
-]
 const ALIASES: Record<string, string> = { ns: 'namespace', ctx: 'context', memory: 'mem' }
 const TERM = /^([A-Za-z][\w.-]*):(.*)$/
 
-/** The columns a filter can name: the kind's columns first (they win over built-ins of the same key). */
-function filterColumns(columns: readonly Column[]): Col[] {
-  const out: Col[] = columns.map((c) => ({ key: c.key, title: c.title, type: c.type }))
-  for (const b of BUILT_IN) if (!out.some((c) => c.key === b.key)) out.push(b)
-  return out
-}
-
-function resolve(name: string, cols: Col[]): Col | undefined {
+function resolve(name: string, cols: TableColumn[]): TableColumn | undefined {
   const n = ALIASES[name.toLowerCase()] ?? name.toLowerCase()
   const exact = cols.find((c) => c.key.toLowerCase() === n || c.title.toLowerCase() === n)
   if (exact) return exact
@@ -69,7 +41,7 @@ function resolve(name: string, cols: Col[]): Col | undefined {
 }
 
 export function parseFilter(filter: string, columns: readonly Column[] = []): ParsedFilter {
-  const cols = filterColumns(columns)
+  const cols = allColumns(columns)
   const terms: ColumnTerm[] = []
   const unknown: string[] = []
   const rest: string[] = []
@@ -91,83 +63,27 @@ export function parseFilter(filter: string, columns: readonly Column[] = []): Pa
     const op = (/^(>=|<=|>|<|=)/.exec(v)?.[1] ?? '~') as Op
     v = v.slice(op === '~' ? 0 : op.length)
     if (!v) continue
-    terms.push({ key: col.key, op, value: v, negate })
+    terms.push({ column: col, op, value: v, negate })
   }
   return { text: rest.join(' '), terms, unknown }
 }
 
 /** Whether the filter needs live metrics (a `cpu:` or `mem:` term). */
 export function usesMetrics(pf: ParsedFilter): boolean {
-  return pf.terms.some((t) => t.key === 'cpu' || t.key === 'mem')
+  return pf.terms.some((t) => t.column.key === 'cpu' || t.column.key === 'mem')
 }
 
-function cellText(s: Summary, key: string, metric: Metric | undefined, now: number): string {
-  switch (key) {
-    case 'name':
-      return s.ref?.name ?? ''
-    case 'namespace':
-      return s.ref?.namespace ?? ''
-    case 'context':
-      return s.ref?.context ?? ''
-    case 'kind':
-      return s.ref?.kind?.kind ?? ''
-    case 'status':
-      return s.fields.status ?? s.status
-    case 'age':
-      return formatAge(s.fields.age ? parseTime(s.fields.age) : tsToMs(s.created), now)
-    case 'cpu':
-    case 'mem': {
-      const v = metric?.(s, key) ?? -1
-      return v < 0 ? '' : String(v)
-    }
+function matchesTerm(s: Summary, t: ColumnTerm, env: CellEnv): boolean {
+  if (t.op === '~' || t.op === '=') {
+    const cell = t.column.text(s, env).toLowerCase()
+    const want = t.value.toLowerCase()
+    return t.op === '=' ? cell === want : cell.includes(want)
   }
-  return s.fields[key] ?? ''
-}
-
-/** A cell and a term's value as comparable numbers (NaN when either isn't one). */
-function numbers(s: Summary, t: ColumnTerm, col: Col | undefined, metric: Metric | undefined, now: number): [number, number] {
-  if (t.key === 'cpu' || t.key === 'mem') {
-    const v = metric?.(s, t.key) ?? -1
-    // CPU metrics are millicores, memory bytes.
-    const want = parseQuantity(t.value) * (t.key === 'cpu' ? 1000 : 1)
-    return [v < 0 ? Number.NaN : v, want]
-  }
-  if (col?.type === ColumnType.AGE) {
-    const from = t.key === 'age' && !s.fields.age ? tsToMs(s.created) : parseTime(s.fields[t.key] ?? '')
-    return [from ? now - from : Number.NaN, parseDuration(t.value)]
-  }
-  const cell = cellText(s, t.key, metric, now)
-  if (col?.type === ColumnType.QUANTITY) return [parseQuantity(cell), parseQuantity(t.value)]
-  return [parseFloat(cell), parseFloat(t.value)]
-}
-
-export interface MatchContext {
-  columns: readonly Column[]
-  metric?: Metric
-  now?: number
+  const [a, b] = [t.column.number(s, env), t.column.parse(t.value)] // NaN: every comparison is false
+  return t.op === '>' ? a > b : t.op === '<' ? a < b : t.op === '>=' ? a >= b : a <= b
 }
 
 /** Whether a row passes every column term (the free text is `matchesFilter`'s). */
-export function matchesTerms(s: Summary, pf: ParsedFilter, ctx: MatchContext): boolean {
-  if (pf.unknown.length) return false
-  if (!pf.terms.length) return true
-  const now = ctx.now ?? Date.now()
-  const cols = filterColumns(ctx.columns)
-  for (const t of pf.terms) {
-    let ok: boolean
-    const col = cols.find((c) => c.key === t.key)
-    if (t.op === '~' || t.op === '=') {
-      // Ages match as shown (`3d`), not as the timestamp behind them.
-      const raw = col?.type === ColumnType.AGE && t.key !== 'age' ? formatAge(parseTime(s.fields[t.key] ?? ''), now) : cellText(s, t.key, ctx.metric, now)
-      const cell = raw.toLowerCase()
-      const want = t.value.toLowerCase()
-      ok = t.op === '=' ? cell === want : cell.includes(want)
-    } else {
-      const [a, b] = numbers(s, t, col, ctx.metric, now)
-      if (Number.isNaN(a) || Number.isNaN(b)) ok = false
-      else ok = t.op === '>' ? a > b : t.op === '<' ? a < b : t.op === '>=' ? a >= b : a <= b
-    }
-    if (ok === t.negate) return false
-  }
-  return true
+export function matchesTerms(s: Summary, pf: ParsedFilter, env: CellEnv): boolean {
+  return !pf.unknown.length && pf.terms.every((t) => matchesTerm(s, t, env) !== t.negate)
 }

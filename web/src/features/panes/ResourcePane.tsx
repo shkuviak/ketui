@@ -3,7 +3,7 @@ import { AlertTriangle, KeyRound, Lock, SearchX, WifiOff } from 'lucide-react'
 import type { Column, Kind, Summary } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
-import { useMetrics } from '@/store/metrics'
+import { useMetrics, type MetricsView } from '@/store/metrics'
 import { tabActions, type PaneId, type SelRef, type SortSpec, type Tab } from '@/store/tabs'
 import { kindSettled, loadKind, useCluster } from '@/store/cluster'
 import { ui } from '@/store/ui'
@@ -23,7 +23,7 @@ import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
 import { PaneHeader } from './PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
-import { viewColumns, withExtraColumns } from '@/features/table/columns'
+import { viewColumns, withExtraColumns, type MetricOf } from '@/features/table/columns'
 import { copyViewMarkdown, useViewExport, viewKey } from '@/features/export/viewExport'
 
 export interface ResourcePaneProps {
@@ -72,6 +72,12 @@ function matchSel(s: Summary, sel: SelRef | undefined) {
   return s.ref?.name === sel.name && (s.ref?.namespace ?? '') === sel.namespace && sameKind(s.ref?.kind, sel.kind)
 }
 
+/** The latest value of each metric. */
+const latest =
+  (metrics: MetricsView): MetricOf =>
+  (s, which) =>
+    metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')?.[which].at(-1)
+
 const genericColumns: Column[] = []
 const noRows: Summary[] = []
 
@@ -114,18 +120,18 @@ export function ResourcePane(p: ResourcePaneProps) {
   // large table may also be a moment behind its feed.
   const { rows, complete } = useLiveRows(() => {
     if (!view || !kindsReady) return { rows: noRows, complete: false }
-    const metric = metricsOn
-      ? (s: Summary, which: 'cpu' | 'mem') => {
-          const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
-          const arr = which === 'cpu' ? ser?.cpu : ser?.mem
-          return arr?.length ? arr[arr.length - 1] : -1
-        }
-      : undefined
-    return { rows: computeRows(view.values(), filter, sort, columns, metric), complete: view.synced }
+    return { rows: computeRows(view.values(), filter, sort, columns, metricsOn ? latest(metrics) : undefined), complete: view.synced }
   }, version + metricVersion, [view, kindsReady, filter, sort.id, sort.desc, columns, metricsOn])
 
   // Stable while metrics don't change: a new object would rebuild the table's columns and row model.
   const tableMetrics = useMemo(() => (isPodKind || isNodeKind ? { view: metrics, nodes: isNodeKind } : undefined), [isPodKind, isNodeKind, metrics])
+
+  const showMetrics = metricsOn && !!tableMetrics
+  const kindName = p.mixedKinds ? undefined : p.kind?.kind
+  const shownColumns = useMemo(
+    () => viewColumns({ columns, kind: kindName, mixedKinds: p.mixedKinds, showNamespace: p.showNamespace, showContext: fleet, metrics: showMetrics, visible: p.columnKeys }),
+    [columns, kindName, p.mixedKinds, p.showNamespace, fleet, showMetrics, p.columnKeys],
+  )
 
   const total = view?.size ?? 0
   const status: FeedStatus = (kindsReady && view?.status) || 'connecting'
@@ -243,31 +249,16 @@ export function ResourcePane(p: ResourcePaneProps) {
   const exportKey = viewKey(tab.id, paneId)
   useViewExport(exportKey, () => {
     if (p.placeholder || !view) return undefined
-    const metric = metricsOn && tableMetrics
-      ? (s: Summary, which: 'cpu' | 'mem') => {
-          const ser = metrics.series(s.ref?.context ?? '', s.ref?.namespace ?? '', s.ref?.name ?? '')
-          const arr = which === 'cpu' ? ser?.cpu : ser?.mem
-          return arr?.length ? arr[arr.length - 1] : undefined
-        }
-      : undefined
     const picked = marked.size ? rows.filter((r) => marked.has(rowId(r))) : rows
     return {
       title: p.title,
       contexts,
       namespaces: p.namespaces,
       filter,
-      columns: viewColumns({
-        columns,
-        kind: p.mixedKinds ? undefined : p.kind?.kind,
-        mixedKinds: p.mixedKinds,
-        showNamespace: p.showNamespace,
-        showContext: fleet,
-        metrics: !!metric,
-        visible: p.columnKeys,
-      }),
+      columns: shownColumns,
       rows: picked,
       shownOf: marked.size ? rows.length : undefined,
-      metric,
+      metric: showMetrics ? latest(metrics) : undefined,
     }
   })
 
@@ -340,8 +331,7 @@ export function ResourcePane(p: ResourcePaneProps) {
       description: 'Sort by…',
       group: 'Pane',
       handler: () => {
-        const cols = [...document.querySelectorAll<HTMLElement>(`[data-pane="${scope}"] [data-sort-id]`)].map((el) => ({ id: el.dataset.sortId ?? '', title: el.textContent ?? '' }))
-        ui.open({ type: 'sort', columns: cols, current: sort, onPick: onSort })
+        ui.open({ type: 'sort', columns: shownColumns.map((c) => ({ id: c.key, title: c.title })), current: sort, onPick: onSort })
       },
     },
     {
@@ -405,11 +395,8 @@ export function ResourcePane(p: ResourcePaneProps) {
     body = (
       <ResourceTable
         rows={rows}
-        columns={columns}
-        kind={p.mixedKinds ? undefined : p.kind?.kind}
-        mixedKinds={p.mixedKinds}
-        showNamespace={p.showNamespace}
-        showContext={fleet}
+        columns={shownColumns}
+        kind={kindName}
         scope={tab.namespaces}
         selectedKey={selectedRow ? rowId(selectedRow) : undefined}
         focused={p.focused}
@@ -427,7 +414,6 @@ export function ResourcePane(p: ResourcePaneProps) {
         metrics={tableMetrics}
         filter={filter}
         dimmed={status === 'reconnecting'}
-        visible={p.columnKeys}
       />
     )
   }

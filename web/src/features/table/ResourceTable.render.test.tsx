@@ -4,6 +4,7 @@ import { create } from '@bufbuild/protobuf'
 import { SummarySchema } from '@/gen/ketui/v1/types_pb'
 import type { MetricsView } from '@/store/metrics'
 import { ResourceTable } from './ResourceTable'
+import { viewColumns } from './columns'
 import { rowId } from './selection'
 
 // Every row's name cell renders one HealthDot: counting them counts row renders.
@@ -20,6 +21,7 @@ const rows = Array.from({ length: 2000 }, (_, i) =>
 )
 const sort = { id: 'name', desc: false }
 const scope: string[] = []
+const columns = viewColumns({ columns: [], kind: 'Pod', mixedKinds: false, showNamespace: true, metrics: true })
 const view = (version: number): MetricsView => ({ status: 'available', version, series: () => undefined })
 
 function table(selected: number, metrics: { view: MetricsView; nodes: boolean }) {
@@ -27,10 +29,8 @@ function table(selected: number, metrics: { view: MetricsView; nodes: boolean })
   return (
     <ResourceTable
       rows={rows}
-      columns={[]}
+      columns={columns}
       kind="Pod"
-      mixedKinds={false}
-      showNamespace
       scope={scope}
       selectedKey={rowId(rows[selected])}
       focused

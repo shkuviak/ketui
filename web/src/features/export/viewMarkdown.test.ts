@@ -51,7 +51,7 @@ describe('viewMarkdown', () => {
 
 describe('viewColumns', () => {
   it('follows a Layout column choice, Name first', () => {
-    const ids = viewColumns({ columns, kind: 'Pod', mixedKinds: false, showNamespace: true, metrics: true, visible: ['restarts', 'namespace'] }).map((c) => c.id)
-    expect(ids).toEqual(['name', 'f:restarts', 'namespace'])
+    const ids = viewColumns({ columns, kind: 'Pod', mixedKinds: false, showNamespace: true, metrics: true, visible: ['restarts', 'namespace'] }).map((c) => c.key)
+    expect(ids).toEqual(['name', 'restarts', 'namespace'])
   })
 })

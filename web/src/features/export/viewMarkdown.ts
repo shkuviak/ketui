@@ -1,5 +1,5 @@
 import type { Summary } from '@/gen/ketui/v1/types_pb'
-import { cellText, type MetricOf, type ViewColumn } from '@/features/table/columns'
+import type { MetricOf, TableColumn } from '@/features/table/columns'
 
 /** What a resource Pane shows, for a copy as Markdown (a write-up, an incident report). */
 export interface ViewSnapshot {
@@ -9,7 +9,7 @@ export interface ViewSnapshot {
   /** Namespace Scope; empty = all namespaces. */
   namespaces: string[]
   filter: string
-  columns: ViewColumn[]
+  columns: TableColumn[]
   /** Rows in view order: the filtered rows, or the Selection when rows are marked. */
   rows: Summary[]
   /** Rows the Pane shows (filtered), when `rows` is a Selection of them. */
@@ -47,9 +47,9 @@ export function viewMarkdown(v: ViewSnapshot, now: Date): string {
     out.push('_No rows._')
     return out.join('\n') + '\n'
   }
-  const ms = now.getTime()
+  const env = { now: now.getTime(), metric: v.metric }
   out.push(`| ${v.columns.map((c) => cell(c.title)).join(' | ')} |`)
   out.push(`|${v.columns.map((c) => (c.align === 'right' ? '---:' : '---')).join('|')}|`)
-  for (const r of v.rows) out.push(`| ${v.columns.map((c) => cell(cellText(c, r, ms, v.metric))).join(' | ')} |`)
+  for (const r of v.rows) out.push(`| ${v.columns.map((c) => cell(c.text(r, env))).join(' | ')} |`)
   return out.join('\n') + '\n'
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { ColumnSchema, ColumnType } from '@/gen/ketui/v1/types_pb'
-import { fitColumns, specForColumn, STATUS_MIN, wantsGenericStatus, type ColSpec } from './fit'
+import { fitColumns, sizeOf, STATUS_MIN, wantsGenericStatus, type ColSpec } from './fit'
 
 const OPTS = { gap: 12, padding: 24 }
 const col = (key: string, title: string, type = ColumnType.STRING, priority = 0) => create(ColumnSchema, { key, title, type, priority })
@@ -69,15 +69,15 @@ describe('fitColumns', () => {
 
 describe('column specs', () => {
   it('makes Message the flexible column of Events and lets Type go before Reason', () => {
-    const msg = specForColumn(col('message', 'Message'), 'Event')
+    const msg = sizeOf(col('message', 'Message'), 'Event')
     expect(msg.flex).toBe(true)
-    expect(specForColumn(col('message', 'Message'), 'Pod').flex).toBe(false)
-    expect(specForColumn(col('type', 'Type'), 'Event').priority).toBeGreaterThan(specForColumn(col('reason', 'Reason'), 'Event').priority)
+    expect(sizeOf(col('message', 'Message'), 'Pod').flex).toBe(false)
+    expect(sizeOf(col('type', 'Type'), 'Event').priority).toBeGreaterThan(sizeOf(col('reason', 'Reason'), 'Event').priority)
   })
 
   it('sizes the header so it does not truncate', () => {
-    expect(specForColumn(col('restarts', 'Restarts', ColumnType.NUMBER), 'Pod').min).toBeGreaterThanOrEqual(60)
-    expect(specForColumn(col('status', 'Status'), 'Pod').min).toBe(STATUS_MIN)
+    expect(sizeOf(col('restarts', 'Restarts', ColumnType.NUMBER), 'Pod').min).toBeGreaterThanOrEqual(60)
+    expect(sizeOf(col('status', 'Status'), 'Pod').min).toBe(STATUS_MIN)
   })
 
   it('skips the generic Status column for Events and kinds with a status-like column', () => {

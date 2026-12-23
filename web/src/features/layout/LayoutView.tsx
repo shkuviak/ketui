@@ -17,7 +17,7 @@ import { ContainersPane } from '@/features/panes/ContainersPane'
 import { ResourcePane } from '@/features/panes/ResourcePane'
 import type { PrimaryView } from '@/features/panes/primaryViews'
 import { findProblemSummary } from '@/features/problems/store'
-import { columnKeyOf, tableIdOf, withExtraColumns } from '@/features/table/columns'
+import { withExtraColumns } from '@/features/table/columns'
 import { defaultSort } from '@/features/table/rows'
 import { PaneBoundary } from '@/features/dock/Dock'
 import type { EffectiveLayout } from './state'
@@ -188,8 +188,8 @@ function LeafContent({ pane, paneKeyId, focused }: { pane: LayoutPane; paneKeyId
 function useLayoutSort(pane: LayoutPane, kind: Kind | undefined, extra?: Column[]): { sort: SortSpec; onSort: (s: SortSpec) => void } {
   const { tab } = useCtx()
   const columns = withExtraColumns(kind?.columns ?? [], extra)
-  const sort: SortSpec = pane.sort?.column ? { id: tableIdOf(pane.sort.column, columns), desc: pane.sort.desc } : defaultSort(kind?.kind ?? '', columns)
-  const onSort = (s: SortSpec) => tweakLayout(tab.id, (r) => setSort(r, pane.id, { column: columnKeyOf(s.id), desc: s.desc }))
+  const sort: SortSpec = pane.sort?.column ? { id: pane.sort.column, desc: pane.sort.desc } : defaultSort(kind?.kind ?? '', columns)
+  const onSort = (s: SortSpec) => tweakLayout(tab.id, (r) => setSort(r, pane.id, { column: s.id, desc: s.desc }))
   return { sort, onSort }
 }
 

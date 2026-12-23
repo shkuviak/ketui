@@ -87,6 +87,9 @@ export function fitColumns(specs: ColSpec[], width: number, opts: FitOptions): F
   return out
 }
 
+/** How a column takes its share of the width. */
+export type ColSize = Omit<ColSpec, 'id'>
+
 /** Rough header width: 10.5px uppercase tracking-wide Inter, plus room for the sort arrow. */
 export function headerWidth(title: string): number {
   return Math.ceil(title.length * 6.8) + 14
@@ -103,8 +106,8 @@ export const METRIC_WIDTH = 128
  * flexible column and Type goes before Reason/Object on narrow panes (Reason
  * carries the warning colour on its own).
  */
-export function specForColumn(c: Column, kind?: string): Omit<ColSpec, 'id'> {
-  const isEvent = kind === 'Event'
+export function sizeOf(c: Column, kind?: string): ColSize {
+  const isEvent = isEventTable(kind)
   const h = headerWidth(c.title)
   const base = (min: number, max: number | undefined, grow: number) => ({
     min: Math.max(min, h),
@@ -152,11 +155,14 @@ export function specForColumn(c: Column, kind?: string): Omit<ColSpec, 'id'> {
   }
 }
 
+/** An event has no name worth showing: its message is what the table is about. */
+export const isEventTable = (kind?: string) => kind === 'Event'
+
 /** Keys of declared columns that already say what a generic Status column would. */
 const STATUS_LIKE = new Set(['status', 'phase', 'state', 'reason'])
 
 /** Whether a table of this kind gets the generic Status column. */
-export function wantsGenericStatus(kind: string, columns: Column[]): boolean {
-  if (kind === 'Event') return false
+export function wantsGenericStatus(kind: string | undefined, columns: Column[]): boolean {
+  if (isEventTable(kind)) return false
   return !columns.some((c) => STATUS_LIKE.has(c.key))
 }
