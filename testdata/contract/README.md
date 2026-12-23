@@ -6,6 +6,8 @@ the mock the Frontend's tests run against follows the Backend's rules.
 - `pod-status.json`: a pod's main containers and phase → the Summary's status and health
   (`internal/kube/summary_pod.go`, `web/src/api/mock/summary.ts`). A container `state` is
   `running`, `waiting:<reason>` or `terminated:<reason>`.
+- `hpa.json`: an HPA's spec and status → its columns and health (`internal/kube/summary_hpa.go`,
+  `web/src/api/mock/summary.ts`).
 - `capabilities.json`: what KETUI can do with each kind (`internal/kube/capabilities.go`,
   `web/src/api/mock/kinds.ts`, which reads this file). Scale is listed for kinds with a scale
   subresource; kinds not listed have no capability.

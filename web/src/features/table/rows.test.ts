@@ -37,6 +37,11 @@ describe('sort', () => {
   it('sorts numbers numerically, descending', () => {
     expect(names(computeRows(items, '', { id: 'f:restarts', desc: true }, columns))[0]).toBe('api-7f9c-k1')
   })
+  it('sorts a count that is changing by its current value', () => {
+    const cols = [create(ColumnSchema, { key: 'replicas', title: 'Replicas', type: ColumnType.NUMBER })]
+    const hpas = ['10', '4 → 6', '5'].map((replicas, i) => create(SummarySchema, { ref: { name: `hpa-${i}`, uid: `${i}` }, fields: { replicas } }))
+    expect(names(computeRows(hpas, '', { id: 'f:replicas', desc: false }, cols))).toEqual(['hpa-1', 'hpa-2', 'hpa-0'])
+  })
   it('sorts age youngest first ascending', () => {
     expect(names(computeRows(items, '', { id: 'f:age', desc: false }, columns))[0]).toBe('web-9')
   })

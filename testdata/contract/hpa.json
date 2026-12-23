@@ -1,0 +1,67 @@
+[
+  {
+    "name": "steady",
+    "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": "api"}, "minReplicas": 2, "maxReplicas": 10,
+      "metrics": [{"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": 80}}}]},
+    "status": {"currentReplicas": 3, "desiredReplicas": 3,
+      "currentMetrics": [{"type": "Resource", "resource": {"name": "cpu", "current": {"averageUtilization": 45, "averageValue": "45m"}}}],
+      "conditions": [{"type": "AbleToScale", "status": "True", "reason": "ReadyForNewScale"}, {"type": "ScalingActive", "status": "True", "reason": "ValidMetricFound"}, {"type": "ScalingLimited", "status": "False", "reason": "DesiredWithinRange"}]},
+    "want": {"target": "Deployment/api", "metrics": "cpu 45%/80%", "replicas": "3", "min": "2", "max": "10", "status": "OK", "health": "OK"}
+  },
+  {
+    "name": "scaling up, two metrics, default min",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "web"}, "maxReplicas": 10,
+      "metrics": [{"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": 80}}}, {"type": "Pods", "pods": {"metric": {"name": "rps"}, "target": {"type": "AverageValue", "averageValue": "100"}}}]},
+    "status": {"currentReplicas": 4, "desiredReplicas": 6,
+      "currentMetrics": [{"type": "Resource", "resource": {"name": "cpu", "current": {"averageUtilization": 93, "averageValue": "93m"}}}, {"type": "Pods", "pods": {"metric": {"name": "rps"}, "current": {"averageValue": "61"}}}],
+      "conditions": [{"type": "AbleToScale", "status": "True", "reason": "SucceededRescale"}, {"type": "ScalingActive", "status": "True", "reason": "ValidMetricFound"}]},
+    "want": {"target": "Deployment/web", "metrics": "cpu 93%/80%, rps 61/100", "replicas": "4 → 6", "min": "1", "max": "10", "status": "Scaling up", "health": "PROGRESSING"}
+  },
+  {
+    "name": "scaling down",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "web"}, "minReplicas": 1, "maxReplicas": 10, "metrics": []},
+    "status": {"currentReplicas": 4, "desiredReplicas": 2, "conditions": [{"type": "ScalingActive", "status": "True", "reason": "ValidMetricFound"}]},
+    "want": {"target": "Deployment/web", "metrics": "", "replicas": "4 → 2", "min": "1", "max": "10", "status": "Scaling down", "health": "PROGRESSING"}
+  },
+  {
+    "name": "wants more than its maximum",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "worker"}, "minReplicas": 1, "maxReplicas": 10,
+      "metrics": [{"type": "External", "external": {"metric": {"name": "queue_depth"}, "target": {"type": "Value", "value": "30"}}}]},
+    "status": {"currentReplicas": 10, "desiredReplicas": 10,
+      "currentMetrics": [{"type": "External", "external": {"metric": {"name": "queue_depth"}, "current": {"value": "120"}}}],
+      "conditions": [{"type": "ScalingActive", "status": "True", "reason": "ValidMetricFound"}, {"type": "ScalingLimited", "status": "True", "reason": "TooManyReplicas"}]},
+    "want": {"target": "Deployment/worker", "metrics": "queue_depth 120/30", "replicas": "10", "min": "1", "max": "10", "status": "At max", "health": "WARNING"}
+  },
+  {
+    "name": "resting at its minimum",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "worker"}, "minReplicas": 2, "maxReplicas": 10, "metrics": []},
+    "status": {"currentReplicas": 2, "desiredReplicas": 2, "conditions": [{"type": "ScalingLimited", "status": "True", "reason": "TooFewReplicas"}]},
+    "want": {"target": "Deployment/worker", "metrics": "", "replicas": "2", "min": "2", "max": "10", "status": "OK", "health": "OK"}
+  },
+  {
+    "name": "no metric value",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "cart"}, "minReplicas": 2, "maxReplicas": 5,
+      "metrics": [{"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": 70}}}]},
+    "status": {"currentReplicas": 2, "desiredReplicas": 0, "currentMetrics": [{"type": ""}],
+      "conditions": [{"type": "AbleToScale", "status": "True", "reason": "SucceededGetScale"}, {"type": "ScalingActive", "status": "False", "reason": "FailedGetResourceMetric"}]},
+    "want": {"target": "Deployment/cart", "metrics": "cpu ?/70%", "replicas": "2", "min": "2", "max": "5", "status": "FailedGetResourceMetric", "health": "ERROR"}
+  },
+  {
+    "name": "no target",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "gone"}, "minReplicas": 1, "maxReplicas": 5, "metrics": []},
+    "status": {"currentReplicas": 0, "desiredReplicas": 0, "conditions": [{"type": "AbleToScale", "status": "False", "reason": "FailedGetScale"}]},
+    "want": {"target": "Deployment/gone", "metrics": "", "replicas": "0", "min": "1", "max": "5", "status": "FailedGetScale", "health": "ERROR"}
+  },
+  {
+    "name": "target scaled to 0 by hand",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "cron"}, "minReplicas": 1, "maxReplicas": 5, "metrics": []},
+    "status": {"currentReplicas": 0, "desiredReplicas": 0, "conditions": [{"type": "AbleToScale", "status": "True", "reason": "SucceededGetScale"}, {"type": "ScalingActive", "status": "False", "reason": "ScalingDisabled"}]},
+    "want": {"target": "Deployment/cron", "metrics": "", "replicas": "0", "min": "1", "max": "5", "status": "Disabled", "health": "UNSPECIFIED"}
+  },
+  {
+    "name": "just created",
+    "spec": {"scaleTargetRef": {"kind": "Deployment", "name": "new"}, "minReplicas": 1, "maxReplicas": 5, "metrics": []},
+    "status": {"currentReplicas": 0, "desiredReplicas": 0},
+    "want": {"target": "Deployment/new", "metrics": "", "replicas": "0", "min": "1", "max": "5", "status": "Pending", "health": "PROGRESSING"}
+  }
+]

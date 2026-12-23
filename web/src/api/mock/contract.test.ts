@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Capability, Health } from '@/gen/ketui/v1/types_pb'
 import { listKinds } from './kinds'
-import { podState } from './summary'
+import { hpaState, podState } from './summary'
 import type { Obj } from './world'
 
 // Contract cases shared with the Backend (testdata/contract/README.md): the mock must follow the
@@ -19,6 +19,8 @@ interface PodCase {
   want: { status: string; health: string }
 }
 
+type HPACase = NonNullable<Obj['manifest']> & { name: string; want: Record<string, string> }
+
 describe('mock contract', () => {
   it.each(read<PodCase[]>('pod-status.json').map((c) => [c.name, c] as const))('pod status: %s', (_, c) => {
     const o = {
@@ -28,6 +30,11 @@ describe('mock contract', () => {
     } as unknown as Obj
     const got = podState(o)
     expect({ status: got.status, health: Health[got.health] }).toEqual(c.want)
+  })
+
+  it.each(read<HPACase[]>('hpa.json').map((c) => [c.name, c] as const))('HPA: %s', (_, c) => {
+    const { fields, health } = hpaState(c)
+    expect({ ...fields, health: Health[health] }).toEqual(c.want)
   })
 
   it('capabilities of each kind', () => {

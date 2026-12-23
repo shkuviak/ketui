@@ -2,13 +2,17 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	clienttesting "k8s.io/client-go/testing"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
@@ -170,5 +174,17 @@ func TestWatchGraphUpdates(t *testing.T) {
 	g = recv(5 * time.Second)
 	if g == nil || graphNodes(g)["p5"] == nil {
 		t.Fatal("new pod not in graph")
+	}
+}
+
+// Secrets I may not list don't hold back the graph: it shows the rest.
+func TestGraphWithForbiddenSecrets(t *testing.T) {
+	e := newTestEnv(t, realClock{}, Options{}, relationFixture()...)
+	e.fc.meta.PrependReactor("list", "secrets", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "", errors.New("rbac says no"))
+	})
+	nodes := graphNodes(graphFor(t, e, &ketuiv1.ResourceRef{Kind: kindRefOf("", "Pod"), Namespace: "ns", Name: "other"}, 1))
+	if nodes["cm1"] == nil || nodes["n2"] == nil || nodes["sec1"] != nil {
+		t.Errorf("nodes = %v", nodes)
 	}
 }

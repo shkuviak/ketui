@@ -53,6 +53,13 @@ describe('column filters', () => {
     expect(names('age:<1h30m')).toEqual([])
   })
 
+  it('compare a count that is changing by its current value', () => {
+    const cols = [create(ColumnSchema, { key: 'replicas', title: 'Replicas', type: ColumnType.NUMBER })]
+    const hpa = create(SummarySchema, { ref: { name: 'web' }, fields: { replicas: '4 → 6' } })
+    const matches = (filter: string) => matchesTerms(hpa, parseFilter(filter, cols), { columns: cols, now: NOW })
+    expect([matches('replicas:>3'), matches('replicas:>5')]).toEqual([true, false])
+  })
+
   it('compare live metrics: CPU in cores or millicores, memory in bytes', () => {
     const metric = (s: Summary, w: 'cpu' | 'mem') => (w === 'cpu' ? (s.ref!.name === 'api-1' ? 450 : 20) : s.ref!.name === 'ledger-0' ? 2 * 1024 ** 3 : 1e8)
     expect(names('cpu:>200m', metric)).toEqual(['api-1'])

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -21,6 +22,24 @@ func gwObj(t *testing.T, gvr schema.GroupVersionResource, ns, name, spec string,
 	u := customObj(gvr, extraCustomKinds[gvr], withLabels(om(ns, name, name), lbls...), "")
 	u.Object["spec"] = fromJSON(t, spec)
 	return u
+}
+
+func hpaObj(t *testing.T, name, scaleTarget string) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler",
+		"metadata": map[string]any{"namespace": "shop", "name": name, "uid": name},
+		"spec":     map[string]any{"scaleTargetRef": fromJSON(t, scaleTarget), "maxReplicas": int64(3)},
+	}}
+}
+
+func podUsingAbsent() runtime.Object {
+	p := runningPod(om("shop", "pod", "pod"), "n1")
+	configMap := func(name string, optional *bool) corev1.Volume {
+		return vol(name, corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: name}, Optional: optional}})
+	}
+	yes := true
+	p.Spec.Volumes = []corev1.Volume{configMap("absent", nil), configMap("absent-optional", &yes)}
+	return p
 }
 
 func target(gk schema.GroupKind, name string) string {
@@ -46,6 +65,12 @@ func linkFixture(t *testing.T) []runtime.Object {
 		gwObj(t, gvrListenerSets, "shop", "extra", `{"parentRef":{"name":"public","namespace":"infra"}}`),
 		service(om("shop", "api", "api"), nil), service(om("pay", "ledger", "ledger"), nil), service(om("shop", "shadow", "shadow"), nil),
 		service(om("shop", "ledger", "wrong-ns"), nil),
+
+		hpaObj(t, "hpa", `{"apiVersion":"apps/v1","kind":"Deployment","name":"web"}`),
+		hpaObj(t, "hpa-gone", `{"apiVersion":"apps/v1","kind":"Deployment","name":"gone"}`),
+		hpaObj(t, "hpa-custom", `{"apiVersion":"example.com/v1","kind":"Widget","name":"w"}`),
+		deployment(om("shop", "web", "web"), 1, 1), widget(om("shop", "w", "w"), "True"),
+		podUsingAbsent(), nodeObj("n1", "n1", true),
 
 		policy(gvrSecurityPolicies, "shop", "sp-http", target(gkHTTPRoute, "http")),
 		policy(gvrBackendTrafficPolicies, "shop", "btp-grpc", target(gkGRPCRoute, "grpc")),
@@ -122,6 +147,12 @@ func TestLinkRelations(t *testing.T) {
 		{gkHTTPRoute, "via-set", relGateways, map[string]string{"extra": "", "public": ""}, nil},
 		{gkHTTPRoute, "via-set", relPolicies, map[string]string{"ctp-set": "listenerset/extra", "ctp": "gateway/public"}, nil},
 		{gkHTTPRoute, "via-set", relBackends, map[string]string{}, []string{"service/gone not found in shop"}},
+		// An HPA's target: a built-in kind, or any other that can be scaled.
+		{gkHPA, "hpa", relTarget, map[string]string{"web": ""}, nil},
+		{gkHPA, "hpa-custom", relTarget, map[string]string{"w": ""}, nil},
+		{gkHPA, "hpa-gone", relTarget, map[string]string{}, []string{"deployment/gone not found in shop"}},
+		{gkPod, "pod", relNode, map[string]string{"n1": ""}, nil},
+		{gkPod, "pod", relConfigMaps, map[string]string{}, []string{"configmap/absent not found in shop"}},
 	}
 	for _, c := range cases {
 		got, notices := evalLink(t, cs, c.gk, c.name, c.rel)

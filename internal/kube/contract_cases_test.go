@@ -3,6 +3,7 @@ package kube
 import (
 	"encoding/json"
 	"flag"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -89,6 +90,26 @@ func TestContractPodStatus(t *testing.T) {
 				t.Errorf("got %s %s, want %s %s", s.Status, health, c.Want.Status, c.Want.Health)
 			}
 		})
+	}
+}
+
+func TestContractHPA(t *testing.T) {
+	var cases []struct {
+		Name         string
+		Spec, Status map[string]any
+		Want         map[string]string
+	}
+	readContract(t, "hpa.json", &cases)
+	for _, c := range cases {
+		s := &ketuiv1.Summary{Fields: map[string]string{}}
+		if err := summarizeHPA(s, &unstructured.Unstructured{Object: map[string]any{"spec": c.Spec, "status": c.Status}}); err != nil {
+			t.Fatalf("%s: %v", c.Name, err)
+		}
+		got := s.Fields
+		got["health"] = strings.TrimPrefix(s.Health.String(), "HEALTH_")
+		if !maps.Equal(got, c.Want) || s.Status != c.Want["status"] {
+			t.Errorf("%s:\n got %v (%s)\nwant %v", c.Name, got, s.Status, c.Want)
+		}
 	}
 }
 
