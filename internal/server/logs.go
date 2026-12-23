@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,8 +27,6 @@ const (
 	DefaultContainerAnnotation = "kubectl.kubernetes.io/default-container"
 )
 
-type podKey struct{ ns, name string }
-
 // Timings of a following stream: polling a pod while waiting for a container to (re)start.
 var (
 	logPollMin = time.Second
@@ -43,11 +40,6 @@ type logItem struct {
 }
 
 // podEvent is a change in a followed workload's pod list.
-type podEvent struct {
-	pod     podKey
-	deleted bool
-}
-
 func (s *Server) Logs(ctx context.Context, req *connect.Request[ketuiv1.LogsRequest], stream *connect.ServerStream[ketuiv1.LogChunk]) error {
 	ref := req.Msg.GetRef()
 	if ref == nil || ref.GetContext() == "" || ref.GetName() == "" {
@@ -229,7 +221,11 @@ func (s *Server) logPods(ctx context.Context, kctx string, refs []*ketuiv1.Resou
 			}
 			var evs <-chan podEvent
 			var err error
-			got, evs, err = s.relatedPods(ctx, rr, follow)
+			if follow {
+				got, evs, err = s.followPodsOf(ctx, rr)
+			} else {
+				got, err = s.podsOf(ctx, rr)
+			}
 			if err != nil {
 				if len(refs) == 1 {
 					return nil, nil, nil, err
@@ -249,138 +245,6 @@ func (s *Server) logPods(ctx context.Context, kctx string, refs []*ketuiv1.Resou
 		}
 	}
 	return pods, mergePodEvents(ctx, watches), errs, nil
-}
-
-func mergePodEvents(ctx context.Context, chans []<-chan podEvent) <-chan podEvent {
-	switch len(chans) {
-	case 0:
-		return nil
-	case 1:
-		return chans[0]
-	}
-	out := make(chan podEvent)
-	var wg sync.WaitGroup
-	for _, ch := range chans {
-		wg.Add(1)
-		go func(ch <-chan podEvent) {
-			defer wg.Done()
-			for ev := range ch {
-				select {
-				case out <- ev:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}(ch)
-	}
-	go func() {
-		wg.Wait()
-		close(out)
-	}()
-	return out
-}
-
-// relatedPods lists the pods of a workload through the Manager's `pods` Relation. With keep, the
-// watch stays open after its snapshot and later additions/deletions arrive on the returned channel.
-func (s *Server) relatedPods(ctx context.Context, ref *ketuiv1.ResourceRef, keep bool) ([]podKey, <-chan podEvent, error) {
-	wctx, cancel := context.WithCancel(ctx)
-	ch, err := s.opts.Manager.Watch(wctx, &ketuiv1.WatchRequest{
-		Context:  ref.GetContext(),
-		Selector: &ketuiv1.WatchRequest_Related{Related: &ketuiv1.RelatedSelector{From: ref, Relation: "pods"}},
-	})
-	if err != nil {
-		cancel()
-		return nil, nil, toConnect(err)
-	}
-	timeout := time.NewTimer(15 * time.Second)
-	defer timeout.Stop()
-	seen := map[podKey]bool{}
-	var out []podKey
-	done := func() ([]podKey, <-chan podEvent, error) {
-		if !keep {
-			cancel()
-			return out, nil, nil
-		}
-		return out, forwardPodEvents(wctx, cancel, ch), nil
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			cancel()
-			return nil, nil, ctx.Err()
-		case <-timeout.C:
-			return done() // best effort: whatever arrived before the timeout
-		case ev, ok := <-ch:
-			if !ok {
-				cancel()
-				return out, nil, nil
-			}
-			switch ev.GetType() {
-			case ketuiv1.WatchEvent_TYPE_ADDED, ketuiv1.WatchEvent_TYPE_MODIFIED:
-				for _, sm := range ev.GetSummaries() {
-					k := podKey{sm.GetRef().GetNamespace(), sm.GetRef().GetName()}
-					if !seen[k] {
-						seen[k] = true
-						out = append(out, k)
-					}
-				}
-			case ketuiv1.WatchEvent_TYPE_DELETED:
-				for _, sm := range ev.GetSummaries() {
-					k := podKey{sm.GetRef().GetNamespace(), sm.GetRef().GetName()}
-					if seen[k] {
-						delete(seen, k)
-						out = slices.DeleteFunc(out, func(p podKey) bool { return p == k })
-					}
-				}
-			case ketuiv1.WatchEvent_TYPE_SYNCED:
-				return done()
-			case ketuiv1.WatchEvent_TYPE_STATUS:
-				st := ev.GetStatus()
-				var code connect.Code
-				switch st.GetCode() {
-				case ketuiv1.StreamStatus_CODE_FORBIDDEN:
-					code = connect.CodePermissionDenied
-				case ketuiv1.StreamStatus_CODE_NOT_FOUND:
-					code = connect.CodeNotFound
-				case ketuiv1.StreamStatus_CODE_AUTH_ERROR:
-					code = connect.CodeUnauthenticated
-				default:
-					continue
-				}
-				cancel()
-				return nil, nil, connect.NewError(code, errors.New(st.GetMessage()))
-			}
-		}
-	}
-}
-
-// forwardPodEvents turns the rest of a `pods` watch into pod additions and deletions.
-func forwardPodEvents(ctx context.Context, cancel context.CancelFunc, ch <-chan *ketuiv1.WatchEvent) <-chan podEvent {
-	out := make(chan podEvent)
-	go func() {
-		defer cancel()
-		defer close(out)
-		emit := func(ev podEvent) bool {
-			select {
-			case out <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
-		for ev := range ch {
-			deleted := ev.GetType() == ketuiv1.WatchEvent_TYPE_DELETED
-			if !deleted && ev.GetType() != ketuiv1.WatchEvent_TYPE_ADDED && ev.GetType() != ketuiv1.WatchEvent_TYPE_MODIFIED {
-				continue
-			}
-			for _, sm := range ev.GetSummaries() {
-				if !emit(podEvent{pod: podKey{sm.GetRef().GetNamespace(), sm.GetRef().GetName()}, deleted: deleted}) {
-					return
-				}
-			}
-		}
-	}()
-	return out
 }
 
 // logContainers resolves the requested container name for one pod: "" = default container,

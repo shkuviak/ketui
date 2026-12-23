@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"time"
 
 	"connectrpc.com/connect"
 	corev1 "k8s.io/api/core/v1"
@@ -262,58 +261,15 @@ func (s *Server) servicePods(ctx context.Context, cl *kube.Clients, svc *corev1.
 	return out, nil
 }
 
-// workloadPods lists a workload's pods through the Manager's `pods` Relation (the same walk as
-// the Linked Panes), then GETs each one live to check its readiness.
+// workloadPods lists a workload's pods, then GETs each one live to check its readiness.
 func (s *Server) workloadPods(ctx context.Context, cl *kube.Clients, ref *ketuiv1.ResourceRef) ([]*corev1.Pod, error) {
-	wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	ch, err := s.opts.Manager.Watch(wctx, &ketuiv1.WatchRequest{
-		Context:  ref.GetContext(),
-		Selector: &ketuiv1.WatchRequest_Related{Related: &ketuiv1.RelatedSelector{From: ref, Relation: "pods"}},
-	})
+	pods, err := s.podsOf(ctx, ref)
 	if err != nil {
-		return nil, toConnect(err)
-	}
-	var names []string
-	seen := map[string]bool{}
-collect:
-	for {
-		select {
-		case <-wctx.Done():
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			break collect
-		case ev, ok := <-ch:
-			if !ok {
-				break collect
-			}
-			switch ev.GetType() {
-			case ketuiv1.WatchEvent_TYPE_ADDED, ketuiv1.WatchEvent_TYPE_MODIFIED:
-				for _, sm := range ev.GetSummaries() {
-					if n := sm.GetRef().GetName(); !seen[n] && sm.GetRef().GetNamespace() == ref.GetNamespace() {
-						seen[n] = true
-						names = append(names, n)
-					}
-				}
-			case ketuiv1.WatchEvent_TYPE_SYNCED:
-				break collect
-			case ketuiv1.WatchEvent_TYPE_STATUS:
-				st := ev.GetStatus()
-				switch st.GetCode() {
-				case ketuiv1.StreamStatus_CODE_FORBIDDEN:
-					return nil, connect.NewError(connect.CodePermissionDenied, errors.New(st.GetMessage()))
-				case ketuiv1.StreamStatus_CODE_NOT_FOUND:
-					return nil, connect.NewError(connect.CodeNotFound, errors.New(st.GetMessage()))
-				case ketuiv1.StreamStatus_CODE_AUTH_ERROR:
-					return nil, connect.NewError(connect.CodeUnauthenticated, errors.New(st.GetMessage()))
-				}
-			}
-		}
+		return nil, err
 	}
 	var out []*corev1.Pod
-	for _, n := range names {
-		p, err := cl.Typed.CoreV1().Pods(ref.GetNamespace()).Get(ctx, n, metav1.GetOptions{})
+	for _, k := range pods {
+		p, err := cl.Typed.CoreV1().Pods(k.ns).Get(ctx, k.name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
 			continue
 		}
