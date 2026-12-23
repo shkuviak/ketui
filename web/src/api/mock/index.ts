@@ -177,8 +177,8 @@ type ExtraFields = Map<string, Record<string, string>>;
 
 function summaryWith(w: World, o: Obj, extra: ExtraFields | undefined): Summary {
   const s = summarize(w, o);
-  Object.assign(s.fields, extra?.get(o.uid));
-  return s;
+  const more = extra?.get(o.uid);
+  return more ? { ...s, fields: { ...s.fields, ...more } } : s; // s is shared with the other streams
 }
 
 function pushSnapshot(ch: Channel<WatchEvent>, w: World, objs: Obj[], extra?: ExtraFields): void {
