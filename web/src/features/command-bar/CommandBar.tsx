@@ -219,11 +219,16 @@ export function CommandBar() {
     if (hasView(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary'))) {
       out.push(cmd('copy-markdown', 'Copy view as Markdown', () => copyViewMarkdown(viewKey(tab.id, tab.focus), viewKey(tab.id, 'primary')), ['markdown', 'export', 'copy table', 'report'], 'M'))
     }
-    out.push(
-      cmd('protect', `Protect ${ctx}`, () => void setProtection(ctx, { protected: true }, `${ctx} is now protected`), ['protect'], ':protect', parsed.type === 'protect' && parsed.on && !parsed.readOnly ? 5000 : 0),
-      cmd('protect-ro', `Make ${ctx} read-only`, () => void setProtection(ctx, { readOnly: true }, `${ctx} is now read-only`), ['protect read-only', 'readonly'], undefined, parsed.type === 'protect' && parsed.on && parsed.readOnly ? 5000 : 0),
-      cmd('unprotect', `Unprotect ${ctx}`, () => void setProtection(ctx, { protected: false, readOnly: false }, `${ctx} is no longer protected`), ['unprotect'], ':unprotect', parsed.type === 'protect' && !parsed.on ? 5000 : 0),
-    )
+    const protect = parsed.type === 'protect' ? (!parsed.on ? 'off' : parsed.readOnly ? 'ro' : 'on') : undefined
+    // Protection is a Context's own: a fleet Tab offers each member, the home Context first.
+    for (const [i, c] of scope.contexts.entries()) {
+      const boost = (is: boolean) => (is ? 5000 - 100 * i : 0)
+      out.push(
+        cmd(`protect:${c}`, `Protect ${c}`, () => void setProtection(c, { protected: true }, `${c} is now protected`), ['protect'], ':protect', boost(protect === 'on')),
+        cmd(`protect-ro:${c}`, `Make ${c} read-only`, () => void setProtection(c, { readOnly: true }, `${c} is now read-only`), ['protect read-only', 'readonly'], undefined, boost(protect === 'ro')),
+        cmd(`unprotect:${c}`, `Unprotect ${c}`, () => void setProtection(c, { protected: false, readOnly: false }, `${c} is no longer protected`), ['unprotect'], ':unprotect', boost(protect === 'off')),
+      )
+    }
     if (parsed.type === 'rename') {
       out.push(cmd('rename-now', `Rename Tab to “${parsed.name}”`, () => tabActions.rename(tab.id, parsed.name), [query.replace(/^:/, '')], undefined, 6000))
     } else {
