@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -191,5 +192,53 @@ func TestContextsList(t *testing.T) {
 	}
 	if _, err := m.Clients("nope"); !errors.Is(err, ErrContextNotFound) {
 		t.Errorf("want ErrContextNotFound, got %v", err)
+	}
+}
+
+// How far each search goes: only one for a kind that the user names runs discovery again.
+func TestFindEffort(t *testing.T) {
+	clock := newFakeClock()
+	e := newTestEnv(t, clock, Options{})
+	cs, err := e.m.ctxState(testCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	widget, absent := kindRefOf("example.com", "Widget"), kindRefOf("example.com", "Nope")
+	found := func(k *ketuiv1.KindRef, how effort) bool {
+		t.Helper()
+		_, err := cs.find(k, how)
+		if err != nil && !errors.Is(err, ErrKindNotFound) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	if !found(kindRefOf("apps", "Deployment"), knownOnly) {
+		t.Error("a built-in kind is known")
+	}
+	if found(widget, knownOnly) || cs.cachedKinds() != nil {
+		t.Error("knownOnly must not ask the cluster")
+	}
+	if !found(widget, askOnce) || !found(widget, knownOnly) {
+		t.Error("askOnce finds a custom kind, which is then known")
+	}
+	if found(absent, askOnce) {
+		t.Error("found an absent kind")
+	}
+	_, first := cs.kinds.last()
+	if first.IsZero() {
+		t.Fatal("an unknown kind takes a discovery")
+	}
+	clock.Advance(time.Second)
+	if found(absent, askOnce) {
+		t.Error("found an absent kind")
+	}
+	if _, at := cs.kinds.last(); !at.Equal(first) {
+		t.Error("askOnce ran discovery again")
+	}
+	if found(absent, searchAgain) {
+		t.Error("found an absent kind")
+	}
+	if _, at := cs.kinds.last(); !at.After(first) {
+		t.Error("searchAgain didn't run discovery again")
 	}
 }
