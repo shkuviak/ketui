@@ -6,10 +6,11 @@ import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { useNow, useWidth } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import type { SortSpec } from '@/store/tabs'
-import { cellRenderer, MetricsCtx, type TableMetrics } from './cells'
+import { Cell } from './cells'
 import type { TableColumn } from './columns'
 import { parseFilter } from './filter'
 import { fitColumns, type ColSpec } from './fit'
+import { MetricsCtx, type TableMetrics } from './metricsContext'
 import { isLabelFilter } from './rows'
 import { rowId } from './selection'
 
@@ -148,10 +149,10 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   // Only the free text of the filter highlights names (not `column:value` terms).
   const nameQuery = useMemo(() => parseFilter(p.filter).text, [p.filter])
   const all = useMemo(() => {
-    const cell = cellRenderer({ kind: p.kind, query: isLabelFilter(nameQuery) ? '' : nameQuery, outOfScope: (ns) => scopeSet.size > 0 && !scopeSet.has(ns) })
+    const look = { kind: p.kind, query: isLabelFilter(nameQuery) ? '' : nameQuery, outOfScope: (ns: string) => scopeSet.size > 0 && !scopeSet.has(ns) }
     return p.columns.map((c): TableCol => ({
       spec: { ...c.size, id: c.key },
-      def: { id: c.key, meta: { align: c.align, title: c.title } satisfies ColMeta, cell: ({ row }) => cell(c, row.original) },
+      def: { id: c.key, meta: { align: c.align, title: c.title } satisfies ColMeta, cell: ({ row }) => <Cell column={c} s={row.original} {...look} /> },
     }))
     // Age and metric cells refresh themselves (AgeCell, MetricsCtx): neither the clock nor the
     // metrics version may be a dependency here.

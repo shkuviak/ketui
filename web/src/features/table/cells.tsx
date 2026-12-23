@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { useContext } from 'react'
 import { ColumnType, type Summary } from '@/gen/ketui/v1/types_pb'
 import { HealthDot } from '@/components/HealthDot'
 import { Highlight } from '@/components/Highlight'
@@ -11,6 +11,7 @@ import { useCluster } from '@/store/cluster'
 import type { MetricsView } from '@/store/metrics'
 import { metricValues, type TableColumn } from './columns'
 import { isEventTable } from './fit'
+import { MetricsCtx } from './metricsContext'
 import { Sparkline } from './Sparkline'
 
 /** A row's Context, in its colour. */
@@ -30,14 +31,6 @@ function ContextCell({ context }: { context: string }) {
 // Cells that change with time or metrics read them here, not through the column definitions: a
 // new definition rebuilds react-table's row model and re-renders every row, while these refresh
 // only the cells on screen.
-
-export interface TableMetrics {
-  view: MetricsView
-  nodes: boolean
-}
-
-/** The table's metrics, for its metric cells. */
-export const MetricsCtx = createContext<TableMetrics | undefined>(undefined)
 
 function MetricCellLive(p: { s: Summary; which: 'cpu' | 'mem' }) {
   const m = useContext(MetricsCtx)
@@ -85,74 +78,73 @@ function AgeOf({ s, column }: { s: Summary; column: TableColumn }) {
   return <span className="tabular-nums text-fg-muted">{column.text(s, { now: useAgeClock() })}</span>
 }
 
-export interface CellOpts {
+/** For the cells that depend on their row only. */
+const NO_ENV = { now: 0 }
+
+/** Draws a cell: its column says what it holds, this says how it looks. */
+export function Cell(p: {
+  column: TableColumn
+  s: Summary
   /** Kind of every row (undefined when rows mix kinds). */
   kind?: string
   /** The letters to highlight in names. */
   query: string
   outOfScope: (namespace: string) => boolean
-}
-
-/** Draws the cells of a table: a column says what a cell holds, this says how it looks. */
-export function cellRenderer(o: CellOpts): (c: TableColumn, s: Summary) => ReactNode {
-  const events = isEventTable(o.kind)
-  return (c, s) => {
-    if (c.type === ColumnType.AGE) return <AgeOf s={s} column={c} />
-    if (c.key === 'cpu' || c.key === 'mem') {
-      // A custom resource may have a column of that name.
-      if (!s.fields[c.key]) return <MetricCellLive s={s} which={c.key} />
+}) {
+  const { column: c, s } = p
+  const events = isEventTable(p.kind)
+  if (c.type === ColumnType.AGE) return <AgeOf s={s} column={c} />
+  if (c.key === 'cpu' || c.key === 'mem') {
+    // A custom resource may have a column of that name.
+    if (!s.fields[c.key]) return <MetricCellLive s={s} which={c.key} />
+  }
+  const v = c.text(s, NO_ENV)
+  const warn = s.fields.type === 'Warning'
+  switch (c.key) {
+    case 'name': {
+      const ns = s.ref?.namespace ?? ''
+      return (
+        <span className="flex min-w-0 items-center gap-2">
+          <HealthDot health={healthName(s.health)} pulse />
+          <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
+            <Highlight text={v} query={p.query} />
+          </span>
+          {!!ns && p.outOfScope(ns) && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
+        </span>
+      )
     }
-    const v = c.text(s, NO_ENV)
-    const warn = s.fields.type === 'Warning'
-    switch (c.key) {
-      case 'name': {
-        const ns = s.ref?.namespace ?? ''
+    case 'context':
+      return <ContextCell context={v} />
+    case 'kind':
+    case 'namespace':
+      return <span className="truncate text-fg-muted">{v}</span>
+    case 'status':
+      return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{v}</span>
+    case 'restarts':
+      return <span className={cn('truncate tabular-nums', Number(v) > 5 && 'text-warning')}>{v}</span>
+    case 'type':
+      if (warn) return <span className="truncate font-medium text-warning">{v}</span>
+      break
+    case 'reason':
+      if (events && warn) {
         return (
-          <span className="flex min-w-0 items-center gap-2">
-            <HealthDot health={healthName(s.health)} pulse />
-            <span className={cn('mono truncate', s.deleting && 'text-fg-subtle line-through decoration-fg-subtle/50')}>
-              <Highlight text={v} query={o.query} />
-            </span>
-            {!!ns && o.outOfScope(ns) && <span className="shrink-0 rounded border border-border-strong px-1 text-2xs text-fg-muted">{ns}</span>}
+          <span className="flex min-w-0 items-center gap-1.5 text-warning">
+            <HealthDot health="warning" />
+            <span className="truncate">{v}</span>
           </span>
         )
       }
-      case 'context':
-        return <ContextCell context={v} />
-      case 'kind':
-      case 'namespace':
-        return <span className="truncate text-fg-muted">{v}</span>
-      case 'status':
-        return <span className={cn('truncate', s.deleting ? 'text-fg-subtle' : healthTextClass(healthName(s.health)))}>{v}</span>
-      case 'restarts':
-        return <span className={cn('truncate tabular-nums', Number(v) > 5 && 'text-warning')}>{v}</span>
-      case 'type':
-        if (warn) return <span className="truncate font-medium text-warning">{v}</span>
-        break
-      case 'reason':
-        if (events && warn) {
-          return (
-            <span className="flex min-w-0 items-center gap-1.5 text-warning">
-              <HealthDot health="warning" />
-              <span className="truncate">{v}</span>
-            </span>
-          )
-        }
-        break
-      case 'metrics': {
-        const values = metricValues(v)
-        if (values) return <span className="truncate tabular-nums" title={v.replaceAll(', ', '\n')}>{values}</span>
-        break
-      }
+      break
+    case 'metrics': {
+      const values = metricValues(v)
+      if (values) return <span className="truncate tabular-nums" title={v.replaceAll(', ', '\n')}>{values}</span>
+      break
     }
-    const muted = c.key === 'message' ? !(events && warn) : events && (c.key === 'type' || c.key === 'object')
-    return (
-      <span className={cn('truncate', c.align === 'right' && 'tabular-nums', muted && 'text-fg-muted', events && c.key === 'object' && 'mono')} title={v.length > 16 ? v : undefined}>
-        {v}
-      </span>
-    )
   }
+  const muted = c.key === 'message' ? !(events && warn) : events && (c.key === 'type' || c.key === 'object')
+  return (
+    <span className={cn('truncate', c.align === 'right' && 'tabular-nums', muted && 'text-fg-muted', events && c.key === 'object' && 'mono')} title={v.length > 16 ? v : undefined}>
+      {v}
+    </span>
+  )
 }
-
-/** For the cells that depend on their row only. */
-const NO_ENV = { now: 0 }
