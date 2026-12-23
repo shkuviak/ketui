@@ -237,6 +237,7 @@ The contract is `internal/kube/contract.go`.
   - They include the standard kinds of Kubernetes 1.23 and later (HorizontalPodAutoscaler, NetworkPolicy, RBAC…). Once discovery says that a cluster only serves another version, that one is used.
   - **Any other kind** is looked up alone (`kindlookup.go`): its API group, then its CRD for the `additionalPrinterColumns` (`kindcolumns.go`). `ResourceService.GetKind` sends it, and the Frontend asks for it when a Pane opens the kind (`loadKind`).
   - The CRDs are never all listed: with their schemas they can be tens of MB. So `ListKinds` has only the age column for the custom kinds not opened yet.
+  - `ctxState.find(ref, how)` is the one way to look a kind up. `how` says how far to go for an unknown one: `knownOnly` never asks the cluster (the object of an event), `askOnce` asks for that kind alone, `searchAgain` runs discovery again (a kind the user names).
 - **Kind capabilities** (`Kind.capabilities`, `internal/kube/capabilities.go`): what KETUI can do with a kind's objects, decided once here and sent with `ListKinds`. The known kinds have fixed capabilities (logs, exec, debug, restart, port-forward, node maintenance, CronJob, open URL, decode). Scale follows the `scale` subresource that discovery lists, so a custom resource with one (an Argo Rollout) can be scaled. The Frontend offers an action only when its kind lists the capability (`store/capabilities.ts`); no kind name is matched in the Frontend for this. A Pane shows its rows once their kind is known in its Contexts, so a row's actions are known as soon as it is shown: at once for a built-in kind (`ListBuiltinKinds`), with `GetKind` for any other, with discovery for rows of mixed kinds (`kindSettled`, `store/cluster.ts`).
 
 ### 6.2 Cache
@@ -270,6 +271,15 @@ The contract is `internal/kube/contract.go`.
   - for pods: `node-name`, plus `volume:<kind>/<ns>/<name>` for every ConfigMap, Secret or PVC the pod uses: mounted (projected sources included), read by a container's environment (`envFrom` `configMapRef`/`secretRef`, `env.valueFrom` `configMapKeyRef`/`secretKeyRef`; init and ephemeral containers too), or listed in `imagePullSecrets`
   - for events: `involved-uid`
 - Summaries are computed when an object changes and kept in a map by uid, so a Watch never re-summarises.
+
+### 6.2.0 Live views
+
+Every stream over the cache (a kind, a Relation, the Graph, Problems) is a `liveView` (`live.go`) run by the same loop, `live.run`:
+
+- It leases the informers that the view reads, computes the view, and computes it again (debounced) when one of them changes.
+- A view only says how to start, what to send first and on a change, and what to do when its Context is dropped.
+- Its leases (`leases.go`) say what it `needs` before it can show anything, what is `named` in it, and what is `soft` (only completes it). They are loaded in that order.
+- A view never waits for a kind it only might read: listing a workload's pods needs no right on the other kinds of owners.
 
 ### 6.2.1 Search
 `Manager.Search` (→ `ResourceService.Search`, used by the Command Bar) matches resource names in the Summaries of every **running** informer of the Context. It never starts an informer and never warms a Context: a cold Context returns nothing, a lazy kind that isn't running contributes nothing.
@@ -376,10 +386,10 @@ The mock (`web/src/api/mock/problems.ts`) applies the same rules to the fake clu
 ## 7. Ops (`internal/server`)
 
 - **Protection** comes from `internal/config` and is checked in a handler middleware before any mutation or exec:
+  - Every request that has a `confirm_name` is one, unary or streaming (Drain, RunCommand): the interceptor checks it before the handler sees it. `TestEveryMutationIsGuarded` fails for a new call that is neither guarded nor listed as harmless. Exec, a plain WebSocket, calls the same `checkProtection`.
   - read-only → `PermissionDenied "context is read-only"`
   - Protected and `confirm_name != ref.name` → `FailedPrecondition "confirmation required"`
-  - The middleware applies to requests that carry `confirm_name` (Apply, Delete, Scale, Restart, Rollback, StartPortForward). `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` are not subject to it.
-  - `RunCommand` and `Drain` are server streams, which the unary middleware doesn't see: their handlers run the same check (`checkProtection`). For `RunCommand` it runs only on mutating commands (§7.2). `Cordon` is unary and goes through the middleware.
+  - `CheckExec`, `CheckPortForward`, `StopPortForward` and `Search` have no `confirm_name`: they aren't subject to it. `RunCommand` is only checked for mutating commands (§7.2).
 - **CheckExec** (exec pre-flight, §4.3), read-only, answers `{allowed, reason, needs_confirmation, containers}`:
   - read-only Context → `allowed=false, reason "context is read-only"`
   - `needs_confirmation` = the Context is Protected
@@ -487,7 +497,7 @@ Local programs run by the Backend on one resource (user-specs US-7.8, ADR 0004).
   - `ref` needs a context, a kind and a name (else `InvalidArgument`);
   - the command id must exist (else `InvalidArgument`);
   - the command must apply to the kind (else `InvalidArgument`);
-  - a mutating command goes through `checkProtection`: read-only → `PermissionDenied`, Protected → `confirm_name` must be the name, else `FailedPrecondition`;
+  - a mutating command goes through the interceptor's check (§7): read-only → `PermissionDenied`, Protected → `confirm_name` must be the name, else `FailedPrecondition`;
   - the program must be found (else `FailedPrecondition`);
   - the templates must render (else `InvalidArgument`).
 
@@ -635,6 +645,13 @@ web/src/
 - **Shell**: the `s`/`S` actions and the terminal (also on Reconnect) call `CheckExec` before connecting the exec WebSocket (§4.3).
 - A stream that drops reconnects with backoff (0.5s up to 10s) and shows `reconnecting`. When the stream comes back, the Pane replaces its store with the new snapshot once `SYNCED` arrives.
 
+### 8.3.0 Table columns (`features/table`)
+
+- A `TableColumn` (`columns.ts`) is all that is known about a column but its drawing: `key`, title, `text` as shown, `number` to compare, `sort` value and width. `viewColumns` lists those a table shows.
+- The table, `column:value` filters, sorts, the sort picker and the Markdown export all read cells through it, so what is shown is what filters and sorts (`columns.test.ts`). A deleting row reads, filters and sorts as `Terminating`.
+- `key` is its only id, in Layouts, filters and sorts.
+- `cells.tsx` draws the cells; `fit.ts` shares the width out.
+
 ### 8.3.1 Selection model (bulk actions, user-specs §7.6)
 - Per Pane (`tabId|paneId`), runtime only, in `features/table/selection.ts`: `{content, marked: Set<rowId>, anchor, base}` with a pure reducer (`toggle`, `extend`, `all`, `clear`, `prune`, `content`). `rowId` = `summaryKey` (`<context>|<uid>`, same as the feed and the table).
 - `content` is the Pane's watch key. A different key clears the Selection. After each feed update (once synced), `prune` drops ids no longer in the feed, so live updates keep the Selection and deleted rows drop out.
@@ -647,7 +664,7 @@ web/src/
   - `runAction` refuses (returns false) an action that doesn't apply to the target's kind, whoever calls it. `runBulkAction` leaves out the rows of read-only Contexts before the action's `bulk`. No two actions that apply to one kind share a key (tested).
   - Dialogs (`features/dialogs/Dialogs.tsx`) is a host: `DIALOG_VIEWS` maps each `Dialog` type of `store/ui.ts` to its component (with the action or feature that opens it) and its instance key.
 - **Confirmation** (`features/actions/confirmation.tsx`, US-7.2, US-7.6.6, US-12.2): every dialog that mutates asks `useConfirmation({targets, verb, mutating?, mode?})` for its Protected Context confirmation: one target → type its name; several (or a bulk action, `mode: "phrase"`) → type `<verb> N` (`(k protected)` in a fleet Selection). It returns the box, the footer hint, whether the main button takes the focus, `satisfied`, and the `confirm_name`s to send (one target: the typed name; several: each request names itself via `bulkConfirmName`). A non-mutating custom command never asks for typing; `typingRequired` gives `requestRun` the same rule. The rule itself is the pure `confirmationState` (tested); protection comes from the cached Contexts, the Backend refusing a missing or wrong `confirm_name` anyway.
-- Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `executeBulk`. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged.
+- Bulk mutations (`features/actions`): `runBulk` (≤ 4 in flight, results in input order, per-item state callback) and `mutateAll`. A `Mutation` (`mutation.ts`, one in the `defs/` module of each action) holds its request and its wording; `mutate` runs it on one resource, `mutateAll` on a Selection, and `BULK` lists those a Selection can take. In a Protected Context the dialog requires `bulkPhrase(verb, n)` (`delete 5`), then each request carries `confirm_name = <its own name>`, so the Backend contract is unchanged.
 - **Targets across Contexts** (fleet Tab, US-7.6.7). Protection is per target: `protectionOfTargets` gives `{protected: any, readOnly: all, protectedCount, contexts}`.
   - When some targets are protected and some aren't, the phrase becomes `delete 3 (2 protected)`.
   - `writableTargets` drops read-only targets before any dialog. Bulk actions, custom commands and drain all use it.
@@ -657,7 +674,9 @@ web/src/
 ### 8.3.1b Primary views (`features/panes/primaryViews.tsx`)
 - A **Primary view** is shown as a Tab's Primary Pane instead of a kind's table: Problems, Timeline, Port-forwards. Each is a pseudo-kind `{group: "ketui.dev", kind: <Name>}`, so it is saved with the Tab and is a page of the back history like any kind.
 - The registry (`PRIMARY_VIEWS`) declares, per view: its pseudo-kind, label and icon (page history, back trail, Layout edit mode), its Layout rule (`selection`: the Tab shows the selected resource kind's Layout with the view as its Primary Pane; `none`: the view fills the Tab), how it renders, how it finds its selected resource's Summary (`item`, for Containers / Metrics), and its App Command (open from the Command Bar, toggle with its key). TabView, LayoutView, `layoutKindOf`, edit mode, visits and the history panel ask `primaryViewOf(kind)`; no module outside a view tests for it.
-- `useSelectionList` (`features/panes`) is the list behaviour shared by the views whose row drives the Linked Panes (Problems, Timeline): the selected row kept valid as rows come and go, the Tab's selection kept in step, move / page / first / last, Enter = drill in, `/` and Esc for the filter.
+- **Lists** (`features/panes`): `listKeys` has the keys of every list (move, page, first / last, `/` and Esc for the filter), `markKeys` those of the Selection, and `unreadable` what a Pane shows when its rows can't be read (forbidden, credentials, not found).
+  - `useRowCursor` is the cursor of a resource Pane: it follows its resource, goes to a neighbour when it vanishes, and stays on the first row while the list loads.
+  - `useSelectionList` is that of the views whose row drives the Linked Panes (Problems, Timeline), where several rows can stand for one resource. It keeps the Tab's selection in step; Enter drills in.
 
 ### 8.3.2 Problems view (`features/problems`, user-specs §15)
 - One `WatchProblems` stream per (Context, Namespace Scope), ref-counted and kept 20s after its last user (`store.ts`), shared by the status-bar badge and the view; it reconnects with backoff like a Pane.
@@ -744,6 +763,6 @@ web/src/
 - **server**: `httptest` tests covering security (Host, Origin, token, cookie), protection middleware, Apply conflict, the exec WebSocket framing (against a fake executor), and port-forward resolution, reconnects, failure and stop (against a fake `PFDialer`).
 - **daemon**: launcher reuse/restart logic against a fake Backend.
 - **web**: vitest plus Testing Library against the mock transport, covering the keyboard dispatcher, Pane store reducer, and Command Bar ranking.
-- **Contract cases** (`testdata/contract/`): JSON cases that both the Backend (`internal/kube/contract_cases_test.go`) and the mock transport (`web/src/api/mock/contract.test.ts`) must pass: pod status and health, and each kind's capabilities. The web tests run against the mock, so a rule changed in the Backend fails here until the mock follows it.
+- **Contract cases** (`testdata/contract/`): JSON cases that both the Backend (`internal/kube/contract_cases_test.go`) and the mock transport (`web/src/api/mock/contract.test.ts`) must pass: an object's Summary and Problem, pod status, HPA columns, and each kind's capabilities, columns and Relations. The web tests run against the mock, so a rule changed in the Backend fails here until the mock follows it.
 - **Service list** (`web/src/api/services.ts`): every Backend service the web calls, by name. `client.ts` builds one client per entry, and the mock must implement every entry (`MockServices`), so a new service fails to compile until the mock has it.
 - **Real clusters are READ-ONLY during development.** No mutating call may be made against a real kubeconfig Context. Mutations are tested only with fakes.

@@ -340,7 +340,7 @@ With rows marked, only the marked rows are copied.
 
 ## 12. Protected Contexts
 
-**US-12.1** Contexts whose names contain `prod` are Protected by default. I can change that pattern, and toggle protection on any Context, in the settings (§19) or with `:protect` / `:unprotect`.
+**US-12.1** Contexts whose names contain `prod` are Protected by default. I can change that pattern, and toggle protection on any Context, in the settings (§19) or with `:protect` / `:unprotect`. In a fleet Tab, these are offered for each Context, the home one first.
 **US-12.2** In a Protected Context, delete, scale, edit-apply, restart, exec and port-forward ask me to **type the resource's name** to confirm.
 **US-12.3** Any Context can be made **read-only**, whatever its name; until I undo it, it counts as Protected too. Mutating actions are then hidden and shortcuts show a "read-only Context" toast.
 **US-12.4** Protected Tabs show ⛔ in the tab bar and the status bar is red, or in the Context's own accent colour if I gave it one (US-19.3). The red shield always stays.
