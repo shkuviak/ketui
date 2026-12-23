@@ -71,6 +71,13 @@ describe('fleet Tabs (US-3.5)', () => {
     await screen.findByText('Problems are shown per Context')
   }, 20_000)
 
+  it('`:protect` protects one member, the home Context first', async () => {
+    await openFleet(['staging', 'prod-eu'])
+    act(() => ui.open({ type: 'command', initial: 'protect' }))
+    const items = await screen.findAllByText(/^Protect /)
+    expect(items.map((e) => e.textContent)).toEqual(['Protect staging', 'Protect prod-eu'])
+  }, 20_000)
+
   it('bulk delete across Contexts: the phrase counts the protected resources', async () => {
     await openFleet(['staging', 'prod-eu'])
     const [a] = rowsOf('staging')
