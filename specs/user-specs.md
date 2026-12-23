@@ -89,6 +89,7 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 | ConfigMap / Secret | Pods mounting it |
 | PVC | Pods mounting it → PV |
 | Job / CronJob | Jobs / Pods → Events |
+| HorizontalPodAutoscaler | Target (the workload it scales) → Events |
 | HTTPRoute / GRPCRoute / TLSRoute | Policies → Backends → Events |
 | Any other kind (incl. custom resources) | Owned resources → Events |
 
@@ -113,6 +114,11 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 - **Backends** lists where the route sends requests, and **Gateways** (to add in Edit Layout) what it is attached to.
 - The usual keys work on these rows (`y`, `d`, `e`, `Enter`…).
 - A policy kind the cluster doesn't have is skipped. One I'm not allowed to list, or a backend that doesn't exist, is said above the rows, so an empty list means there is no policy. One exception: a policy that selects its targets by label from another namespace (`targetSelectors[].namespaces`) is not found.
+
+**US-5.12 HPA status**: the HPA table says at a glance how each one is doing.
+- **Metrics** shows `current/target` for each metric (`cpu 45%/80%`), with `?` when there is no value. The full list shows on hover.
+- **Replicas** is the current count, or `4 → 6` while the HPA wants another one, next to **Min** and **Max**.
+- **Status**: OK, Scaling up, Scaling down, At max (it wants more replicas than its maximum), Disabled (its target is scaled to 0), or the HPA's own reason when it can't scale or read its metrics.
 
 ---
 
