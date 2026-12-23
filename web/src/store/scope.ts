@@ -64,3 +64,8 @@ export function scopeNamespaces(scope: TabScope, byContext: Readonly<Record<stri
   const lists = scope.contexts.map((c) => byContext[c]).filter((l): l is string[] => !!l)
   return lists.length ? [...new Set(lists.flat())].sort() : undefined
 }
+
+/** The Namespace Scope in words. */
+export function scopeText(namespaces: readonly string[]): string {
+  return namespaces.length ? namespaces.join(', ') : 'all namespaces'
+}

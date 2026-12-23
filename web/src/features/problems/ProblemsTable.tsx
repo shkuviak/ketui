@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { HealthDot } from '@/components/HealthDot'
-import { fuzzyIndices } from '@/lib/fuzzy'
+import { Highlight } from '@/components/Highlight'
+import { useWidth } from '@/lib/hooks'
 import { formatAge, tsToMs } from '@/lib/time'
 import { useAgeClock } from '@/lib/clock'
 import { cn } from '@/lib/utils'
@@ -15,6 +16,8 @@ export const PROBLEM_ROW_HEIGHT = 26
 interface Col {
   id: string
   title: string
+  /** The header shows no title. */
+  untitled?: boolean
   /** CSS grid track. */
   track: string
   align?: 'right'
@@ -23,7 +26,7 @@ interface Col {
 }
 
 const COLS: Col[] = [
-  { id: 'severity', title: '', track: '14px' },
+  { id: 'severity', title: 'Severity', untitled: true, track: '14px' },
   { id: 'kind', title: 'Kind', track: '88px', minWidth: 700 },
   { id: 'namespace', title: 'Namespace', track: 'minmax(72px,112px)', minWidth: 720 },
   { id: 'name', title: 'Name', track: 'minmax(150px,1.6fr)' },
@@ -33,37 +36,8 @@ const COLS: Col[] = [
   { id: 'count', title: 'Count', track: '44px', align: 'right', minWidth: 600 },
 ]
 
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(1000)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver((e) => setW(e[0].contentRect.width))
-    ro.observe(el)
-    setW(el.clientWidth || 1000)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
-}
-
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  const idx = useMemo(() => (query ? new Set(fuzzyIndices(query, text)) : null), [query, text])
-  if (!idx || idx.size === 0) return <>{text}</>
-  return (
-    <>
-      {[...text].map((ch, i) =>
-        idx.has(i) ? (
-          <mark key={i} className="rounded-[2px] bg-accent-soft text-accent">
-            {ch}
-          </mark>
-        ) : (
-          ch
-        ),
-      )}
-    </>
-  )
-}
+/** What Problems can be sorted by. */
+export const PROBLEM_COLUMNS = COLS.map(({ id, title }) => ({ id, title }))
 
 export function KindBadge({ kind, className }: { kind: string; className?: string }) {
   return <span className={cn('inline-block max-w-full truncate rounded border border-border-strong/80 bg-bg-muted/60 px-1.5 text-2xs leading-[16px] font-medium text-fg-muted', className)}>{kind}</span>
@@ -207,12 +181,11 @@ export const ProblemsTable = memo(function ProblemsTable(p: ProblemsTableProps) 
               className={cn('flex min-w-0 items-center gap-0.5 truncate text-left uppercase hover:text-fg', c.align === 'right' && 'justify-end', active && 'text-fg')}
               onClick={() => p.onSort({ id: c.id, desc: active ? !p.sort.desc : c.id === 'severity' || c.id === 'since' || c.id === 'count' })}
               role="columnheader"
-              data-sort-id={c.id}
-              title={c.id === 'severity' ? 'Severity' : undefined}
+              title={c.untitled ? c.title : undefined}
               aria-sort={active ? (p.sort.desc ? 'descending' : 'ascending') : undefined}
             >
-              <span className="truncate">{c.title}</span>
-              {active && c.title && (p.sort.desc ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />)}
+              <span className="truncate">{c.untitled ? '' : c.title}</span>
+              {active && !c.untitled && (p.sort.desc ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUp className="size-3 shrink-0" />)}
             </button>
           )
         })}

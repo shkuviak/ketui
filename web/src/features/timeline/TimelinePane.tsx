@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { scopeOf } from '@/store/scope'
+import { scopeOf, scopeText } from '@/store/scope'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarClock, KeyRound, Lock, SearchX } from 'lucide-react'
+import { CalendarClock } from 'lucide-react'
 import { EVENT } from '@/lib/k8s'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { clamp, cn } from '@/lib/utils'
@@ -9,7 +9,9 @@ import { useAgeClock } from '@/lib/clock'
 import { setPaneStatus } from '@/store/status'
 import { feedsKey, findSummaryInFeeds, useFeeds } from '@/store/feed'
 import { tabActions, type Tab } from '@/store/tabs'
-import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
+import { useWidth } from '@/lib/hooks'
+import { EmptyState, SkeletonRows } from '@/features/panes/PaneStates'
+import { unreadable } from '@/features/panes/unreadable'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
 import { useSelectionList } from '@/features/panes/useSelectionList'
@@ -22,10 +24,6 @@ import { DEFAULT_WINDOW, WINDOWS, buildLanes, clockTime, laneSel, position, tick
 export const LANE_HEIGHT = 26
 
 const laneId = (l: Lane) => l.id
-
-function scopeText(namespaces: string[]): string {
-  return namespaces.length ? namespaces.join(', ') : 'all namespaces'
-}
 
 /**
  * The Timeline view (`T`, `:timeline`), shown as a Tab's Primary Pane: the events of the Tab's
@@ -100,24 +98,9 @@ export function TimelinePane({ tab, focused, active }: { tab: Tab; focused: bool
 
   const scopeLabel = scopeText(tab.namespaces)
   let body: React.ReactNode
-  if (status === 'forbidden') {
-    body = (
-      <EmptyState icon={<Lock className="size-4" />} tone="warning" title={`No permission to list events in ${scopeLabel}`}>
-        {message}
-      </EmptyState>
-    )
-  } else if (status === 'auth') {
-    body = (
-      <EmptyState icon={<KeyRound className="size-4" />} tone="error" title={`Credentials for ${tab.context} are expired or invalid`}>
-        {message || 'Re-run your cluster login, then KETUI reconnects by itself.'}
-      </EmptyState>
-    )
-  } else if (status === 'notfound') {
-    body = (
-      <EmptyState icon={<SearchX className="size-4" />} title="Context not found">
-        {message}
-      </EmptyState>
-    )
+  const denied = unreadable({ status, message, doing: `list events in ${scopeLabel}`, contexts: scopeOf(tab).contexts })
+  if (denied) {
+    body = denied
   } else if (!synced) {
     body = <SkeletonRows />
   } else if (!lanes.length) {
@@ -220,19 +203,6 @@ function Toolbar(p: {
       </span>
     </div>
   )
-}
-
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(1000)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver((e) => setW(e[0].contentRect.width))
-    ro.observe(el)
-    setW(el.clientWidth || 1000)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
 }
 
 function eventTitle(e: TimelineEvent): string {

@@ -13,7 +13,8 @@ import { setPaneStatus } from '@/store/status'
 import { tabActions, type Tab } from '@/store/tabs'
 import { dispatchSelection, selectionKey, useMarked } from '@/features/table/selection'
 import { selFromRef, selectInTab } from '@/features/actions/navigate'
-import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
+import { EmptyState, SkeletonRows } from '@/features/panes/PaneStates'
+import { listKeys, markKeys } from '@/features/panes/listKeys'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { KindBadge } from '@/features/problems/ProblemsTable'
 import { useTabs } from '@/store/tabs'
@@ -89,18 +90,21 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
     setPaneStatus(tab.id, { status: st.status, message: st.message, shown: rows.length, total: st.list.length })
   }, [active, tab.id, st.status, st.message, rows.length, st.list.length])
 
-  const move = (delta: number) => {
-    if (!rows.length) return
-    const base = selIdx < 0 ? (delta > 0 ? -1 : rows.length) : selIdx
-    setSelId(rows[clamp(base + delta, 0, rows.length - 1)].id)
-  }
+  const list = listKeys({
+    rows,
+    cursor: selIdx,
+    choose: (r) => setSelId(r.id),
+    scope,
+    rowHeight: ROW_HEIGHT,
+    filterRef,
+    filter,
+    clearFilter: () => tabActions.setFilter(tab.id, 'primary', ''),
+    labels: { next: 'Next port-forward', prev: 'Previous port-forward', first: 'First port-forward', last: 'Last port-forward', filter: 'Filter port-forwards' },
+  })
 
   useScope(scope, LEVEL.pane, focused && active)
   const bindings: BindingSpec[] = [
-    { keys: ['j', 'arrowdown'], description: 'Next port-forward', group: 'Navigation', handler: () => move(1) },
-    { keys: ['k', 'arrowup'], description: 'Previous port-forward', group: 'Navigation', handler: () => move(-1) },
-    { keys: ['home'], description: 'First port-forward', group: 'Navigation', handler: () => move(-rows.length) },
-    { keys: ['end', 'G'], description: 'Last port-forward', group: 'Navigation', handler: () => move(rows.length) },
+    ...list.bindings,
     {
       keys: ['enter', 'o'],
       description: 'Open the URL (new browser tab)',
@@ -146,46 +150,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
         selectInTab(tab.id, selFromRef(ref))
       },
     },
-    {
-      keys: ['/'],
-      description: 'Filter port-forwards',
-      group: 'Pane',
-      handler: () => {
-        filterRef.current?.focus()
-        filterRef.current?.select()
-      },
-    },
-    {
-      keys: ['escape'],
-      description: 'Clear filter',
-      group: 'Pane',
-      hidden: true,
-      handler: () => {
-        if (!filter) return false
-        tabActions.setFilter(tab.id, 'primary', '')
-      },
-    },
-    {
-      keys: [' '],
-      description: 'Mark / unmark row, then next',
-      group: 'Selection',
-      handler: () => {
-        if (!selected) return
-        dispatchSelection(selKey, { type: 'toggle', id: selected.id })
-        move(1)
-      },
-    },
-    { keys: ['ctrl+a', 'meta+a'], description: 'Select all (filtered) rows', group: 'Selection', handler: () => dispatchSelection(selKey, { type: 'all', rows: rows.map((r) => r.id) }) },
-    {
-      keys: ['escape'],
-      description: 'Clear the Selection',
-      group: 'Selection',
-      hidden: !marked.size,
-      handler: () => {
-        if (!marked.size) return false
-        dispatchSelection(selKey, { type: 'clear' })
-      },
-    },
+    ...markKeys({ selKey, marked, ids: () => rows.map((r) => r.id), cursorId: selected?.id, move: list.move }),
   ]
   useKeys(scope, bindings)
 

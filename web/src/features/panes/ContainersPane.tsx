@@ -8,7 +8,7 @@ import { tabActions, type Tab } from '@/store/tabs'
 import { selFromSummary } from '@/features/actions/navigate'
 import { ensureWritable, protectionOf } from '@/features/actions/protection'
 import { ui } from '@/store/ui'
-import { EmptyState } from './ResourcePane'
+import { EmptyState } from './PaneStates'
 import { resourceKey, summaryKey, type HealthName } from '@/lib/k8s'
 
 function stateHealth(state: string, ready: boolean): HealthName {

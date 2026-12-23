@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { AlertTriangle, KeyRound, Lock, SearchX, WifiOff } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import type { Column, Kind, Summary } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { feedsKey, useFeeds, type FeedSpec } from '@/store/feed'
@@ -16,12 +16,16 @@ import { parseFilter, usesMetrics } from '@/features/table/filter'
 import { actionBindings, runBulkAction } from '@/features/actions/actions'
 import { dispatchSelection, rowId, selectionKey, useMarked } from '@/features/table/selection'
 import { SelectionBar } from '@/features/table/SelectionBar'
-import { selFromSummary } from '@/features/actions/navigate'
 import { useActionTargets } from '@/features/actions/targets'
 import { FleetStrip } from './FleetStrip'
 import { useLiveRows } from '@/features/table/useLiveRows'
 import { commandsForAny, useCommands } from '@/store/commands'
+import { scopeText } from '@/store/scope'
 import { PaneHeader } from './PaneHeader'
+import { EmptyState, SkeletonRows } from './PaneStates'
+import { unreadable } from './unreadable'
+import { listKeys, markKeys } from './listKeys'
+import { useRowCursor } from './useRowCursor'
 import { BackTrail } from '@/features/panes/BackTrail'
 import { viewColumns, withExtraColumns, type MetricOf } from '@/features/table/columns'
 import { copyViewMarkdown, useViewExport, viewKey } from '@/features/export/viewExport'
@@ -53,7 +57,6 @@ export interface ResourcePaneProps {
   namespaces: string[]
   emptyText: string
   onStatus?: (status: FeedStatus, message: string, shown: number, total: number) => void
-  onRows?: (rows: Summary[]) => void
   placeholder?: React.ReactNode
   /** Layout column keys to show (`LayoutPane.columns`). */
   columnKeys?: string[]
@@ -64,12 +67,6 @@ export interface ResourcePaneProps {
   defaultFilter?: string
   /** Extra header content (the Layout name on the Primary Pane). */
   headerExtra?: React.ReactNode
-}
-
-function matchSel(s: Summary, sel: SelRef | undefined) {
-  if (!sel || s.ref?.context !== sel.context) return false
-  if (sel.uid && s.ref?.uid) return s.ref.uid === sel.uid
-  return s.ref?.name === sel.name && (s.ref?.namespace ?? '') === sel.namespace && sameKind(s.ref?.kind, sel.kind)
 }
 
 /** The latest value of each metric. */
@@ -87,7 +84,6 @@ export function ResourcePane(p: ResourcePaneProps) {
   const version = view?.version ?? 0
   const scope = `pane:${tab.id}:${paneId}`
   const filterRef = useRef<HTMLInputElement>(null)
-  const lastIdx = useRef(0)
 
   const filter = (paneId === 'primary' ? tab.primary.filter : tab.filters[paneId]) ?? p.defaultFilter ?? ''
   const kindColumns = p.kind?.columns ?? genericColumns
@@ -137,69 +133,27 @@ export function ResourcePane(p: ResourcePaneProps) {
   const status: FeedStatus = (kindsReady && view?.status) || 'connecting'
   const message = view?.message ?? ''
 
-  // Row index by key, built once per row set: moving the cursor is O(1). A selection by name (drill-in
-  // before the uid is known) falls back to a scan.
-  const indexOf = useMemo(() => new Map(rows.map((r, i) => [rowId(r), i])), [rows])
-  const selIdx = useMemo(() => {
-    const sel = p.selected
-    if (!sel) return -1
-    const i = sel.uid ? indexOf.get(resourceKey(sel)) : undefined
-    return i ?? rows.findIndex((r) => matchSel(r, sel))
-  }, [rows, indexOf, p.selected])
-  if (selIdx >= 0) lastIdx.current = selIdx
-  const selectedRow = selIdx >= 0 ? rows[selIdx] : undefined
+  const hidden = useCallback((sel: SelRef) => !!view?.get(resourceKey(sel)), [view])
+  const cursor = useRowCursor({ rows, complete, selected: p.selected, onSelect: p.onSelect, autoSelect: p.autoSelect, focused: p.focused, hidden, filter })
+  const { index: selIdx, row: selectedRow, choose } = cursor
 
-  // Keep the selection valid: fill in uid, fall back to a neighbour when the row vanished.
-  const { onSelect, autoSelect, focused } = p
-  // The row the cursor was put on before every row was there: it follows the first row until the
-  // load is complete, unless the user takes over (`choose`, or by leaving the Pane).
-  const provisional = useRef<string | null>(null)
-  useEffect(() => {
-    if (selectedRow) {
-      const follows = focused && provisional.current === rowId(selectedRow)
-      const cursor = follows ? rows[0] : selectedRow
-      provisional.current = follows && !complete ? rowId(cursor) : null
-      if (cursor !== selectedRow || (p.selected && !p.selected.uid && cursor.ref?.uid)) onSelect(selFromSummary(cursor))
-      return
-    }
-    if (!rows.length) {
-      if (complete && p.selected && autoSelect && !filter) onSelect(undefined)
-      return
-    }
-    const hidden = !!view?.get(resourceKey(p.selected)) // by the filter
-    if (!complete && p.selected && !hidden) return // its row may still arrive
-    if (!autoSelect && !focused) return
-    const cursor = rows[complete ? clamp(lastIdx.current, 0, rows.length - 1) : 0]
-    provisional.current = complete ? null : rowId(cursor)
-    onSelect(selFromSummary(cursor))
-  }, [selectedRow, rows, complete, view, autoSelect, focused, p.selected, onSelect, filter])
-  /** Puts the cursor where the user asks. */
-  const choose = (s: Summary) => {
-    provisional.current = null
-    onSelect(selFromSummary(s))
-  }
-
-  const { onStatus, onRows } = p
+  const { onStatus } = p
   useEffect(() => {
     onStatus?.(status, message, rows.length, total)
   }, [onStatus, status, message, rows.length, total])
-  useEffect(() => {
-    onRows?.(rows)
-  }, [onRows, rows])
-
-  const move = (delta: number) => {
-    if (!rows.length) return
-    const base = selIdx < 0 ? (delta > 0 ? -1 : rows.length) : selIdx
-    const n = clamp(base + delta, 0, rows.length - 1)
-    choose(rows[n])
-  }
-  const page = () => {
-    const el = document.querySelector(`[data-pane="${scope}"] [role=grid]`)
-    return Math.max(1, Math.floor(((el?.clientHeight ?? 400) - ROW_HEIGHT) / ROW_HEIGHT) - 1)
-  }
+  const list = listKeys({
+    rows,
+    cursor: selIdx,
+    choose,
+    scope,
+    rowHeight: ROW_HEIGHT,
+    filterRef,
+    filter,
+    clearFilter: () => tabActions.setFilter(tab.id, paneId, ''),
+    labels: { next: 'Next row', prev: 'Previous row', first: 'First row', last: 'Last row', filter: 'Filter (fuzzy name, label=value, column:value)' },
+  })
 
   useScope(scope, LEVEL.pane, p.focused && p.active)
-
 
   // ---------- Selection (rows marked for bulk actions, user-specs §7.6) ----------
   const selKey = selectionKey(tab.id, paneId)
@@ -264,12 +218,7 @@ export function ResourcePane(p: ResourcePaneProps) {
 
   const onSort = (s: SortSpec) => p.onSort?.(s)
   const bindings: Array<BindingSpec | false> = [
-    { keys: ['j', 'arrowdown'], description: 'Next row', group: 'Navigation', handler: () => move(1) },
-    { keys: ['k', 'arrowup'], description: 'Previous row', group: 'Navigation', handler: () => move(-1) },
-    { keys: ['pagedown'], description: 'Page down', group: 'Navigation', handler: () => move(page()) },
-    { keys: ['pageup'], description: 'Page up', group: 'Navigation', handler: () => move(-page()) },
-    { keys: ['home'], description: 'First row', group: 'Navigation', handler: () => move(-rows.length) },
-    { keys: ['end', 'G'], description: 'Last row', group: 'Navigation', handler: () => move(rows.length) },
+    ...list.bindings,
     {
       keys: ['enter'],
       description: paneId === 'primary' ? 'Focus the Linked Panes' : 'Drill in',
@@ -278,54 +227,9 @@ export function ResourcePane(p: ResourcePaneProps) {
         if (selectedRow) p.onActivate(selectedRow)
       },
     },
-    {
-      keys: ['/'],
-      description: 'Filter (fuzzy name, label=value, column:value)',
-      group: 'Pane',
-      handler: () => {
-        filterRef.current?.focus()
-        filterRef.current?.select()
-      },
-    },
-    {
-      keys: ['escape'],
-      description: 'Clear filter',
-      group: 'Pane',
-      hidden: true,
-      handler: () => {
-        if (!filter) return false
-        tabActions.setFilter(tab.id, paneId, '')
-      },
-    },
-    {
-      keys: [' '],
-      description: 'Mark / unmark row, then next',
-      group: 'Selection',
-      handler: () => {
-        if (!selectedRow) return
-        dispatchSelection(selKey, { type: 'toggle', id: rowId(selectedRow) })
-        move(1)
-      },
-    },
+    ...markKeys({ selKey, marked, ids, cursorId: selectedRow && rowId(selectedRow), move: list.move }),
     { keys: ['shift+arrowdown'], description: 'Extend the Selection down', group: 'Selection', handler: () => extend(1) },
     { keys: ['shift+arrowup'], description: 'Extend the Selection up', group: 'Selection', handler: () => extend(-1) },
-    {
-      keys: ['ctrl+a', 'meta+a'],
-      description: 'Select all (filtered) rows',
-      group: 'Selection',
-      handler: () => dispatchSelection(selKey, { type: 'all', rows: ids() }),
-    },
-    {
-      // Registered after "Clear filter" so it wins: Esc clears the Selection first.
-      keys: ['escape'],
-      description: 'Clear the Selection',
-      group: 'Selection',
-      hidden: !bulk,
-      handler: () => {
-        if (!marked.size) return false
-        dispatchSelection(selKey, { type: 'clear' })
-      },
-    },
     {
       keys: ['O'],
       description: 'Sort by…',
@@ -355,29 +259,19 @@ export function ResourcePane(p: ResourcePaneProps) {
   useKeys(scope, bindings)
 
   const kindLabel = p.kind?.kind ? p.kind.resource : 'resources'
-  const nsText = p.namespaces.length ? p.namespaces.join(', ') : 'all namespaces'
+  const denied = unreadable({
+    status,
+    message,
+    doing: `list ${kindLabel} in ${p.kind?.namespaced === false ? 'the cluster' : scopeText(p.namespaces)}`,
+    contexts,
+    missing: 'Not found',
+  })
 
   let body: React.ReactNode
   if (p.placeholder) {
     body = p.placeholder
-  } else if (status === 'forbidden') {
-    body = (
-      <EmptyState icon={<Lock className="size-4" />} tone="warning" title={`No permission to list ${kindLabel} in ${p.kind?.namespaced === false ? 'the cluster' : nsText}`}>
-        {message}
-      </EmptyState>
-    )
-  } else if (status === 'auth') {
-    body = (
-      <EmptyState icon={<KeyRound className="size-4" />} tone="error" title={`Credentials for ${contexts.join(', ')} are expired or invalid`}>
-        {message || 'Re-run your cluster login (for example your OIDC / cloud CLI login), then KETUI reconnects by itself.'}
-      </EmptyState>
-    )
-  } else if (status === 'notfound') {
-    body = (
-      <EmptyState icon={<SearchX className="size-4" />} title="Not found">
-        {message || 'The resource no longer exists.'}
-      </EmptyState>
-    )
+  } else if (denied) {
+    body = denied
   } else if (!complete && rows.length === 0) {
     body = <SkeletonRows />
   } else if (rows.length === 0) {
@@ -473,39 +367,3 @@ function Notices({ items }: { items: readonly string[] }) {
     </ul>
   )
 }
-
-export function EmptyState({ icon, title, children, tone }: { icon?: React.ReactNode; title: string; children?: React.ReactNode; tone?: 'warning' | 'error' }) {
-  return (
-    <div className="flex h-full items-center justify-center p-6">
-      <div className="max-w-md text-center">
-        {icon && (
-          <div className={cn('mx-auto mb-2 flex size-8 items-center justify-center rounded-full bg-bg-muted text-fg-muted', tone === 'warning' && 'bg-warning/12 text-warning', tone === 'error' && 'bg-error/12 text-error')}>
-            {icon}
-          </div>
-        )}
-        <div className="text-sm font-medium text-fg">{title}</div>
-        {children && <div className="mt-1 text-xs break-words text-fg-muted">{children}</div>}
-      </div>
-    </div>
-  )
-}
-
-export function SkeletonRows({ n = 8 }: { n?: number }) {
-  return (
-    <div className="space-y-0 pt-[26px]" aria-busy>
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex h-[26px] items-center gap-3 px-3">
-          <span className="size-2 rounded-full bg-bg-muted" />
-          <span className="h-2.5 animate-pulse-soft rounded bg-bg-muted" style={{ width: `${30 + ((i * 37) % 40)}%`, animationDelay: `${i * 60}ms` }} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-export function StatusIcon({ status }: { status: FeedStatus }) {
-  if (status === 'reconnecting') return <WifiOff className="size-3 text-warning" />
-  if (status === 'forbidden' || status === 'error') return <AlertTriangle className="size-3 text-warning" />
-  return null
-}
-

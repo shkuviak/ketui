@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { scopeOf } from '@/store/scope'
-import { CheckCircle2, KeyRound, Lock, SearchX } from 'lucide-react'
+import { scopeOf, scopeText } from '@/store/scope'
+import { CheckCircle2 } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { LEVEL, useKeys, useScope, type BindingSpec } from '@/keys/keys'
 import { cn } from '@/lib/utils'
@@ -14,18 +14,15 @@ import { useProtection } from '@/features/actions/protection'
 import { selFromSummary } from '@/features/actions/navigate'
 import { commandsFor, useCommands } from '@/store/commands'
 import { toKindId } from '@/lib/k8s'
-import { EmptyState, SkeletonRows } from '@/features/panes/ResourcePane'
+import { EmptyState, SkeletonRows } from '@/features/panes/PaneStates'
+import { unreadable } from '@/features/panes/unreadable'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { DEFAULT_PROBLEM_SORT, PROBLEMS_KEY, openProblems, problemId, problemRows, problemSel } from './problems'
 import { newTab } from '@/features/tabs/tabCommands'
 import { countBySeverity, useProblems } from './store'
-import { KindBadge, PROBLEM_ROW_HEIGHT, ProblemsTable } from './ProblemsTable'
+import { KindBadge, PROBLEM_COLUMNS, PROBLEM_ROW_HEIGHT, ProblemsTable } from './ProblemsTable'
 import { BackTrail } from '@/features/panes/BackTrail'
 import { useSelectionList } from '@/features/panes/useSelectionList'
-
-function scopeText(namespaces: string[]): string {
-  return namespaces.length ? namespaces.join(', ') : 'all namespaces'
-}
 
 /**
  * The Problems view (`!`), shown as a Tab's Primary Pane. Its selection is the problem's resource,
@@ -103,8 +100,7 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
       description: 'Sort by…',
       group: 'Pane',
       handler: () => {
-        const cols = [...document.querySelectorAll<HTMLElement>(`[data-pane="${scope}"] [data-sort-id]`)].map((el) => ({ id: el.dataset.sortId ?? '', title: el.textContent || 'Severity' }))
-        ui.open({ type: 'sort', columns: cols, current: sort, onPick: (s) => tabActions.setSort(tab.id, sortKey, s) })
+        ui.open({ type: 'sort', columns: PROBLEM_COLUMNS, current: sort, onPick: (s) => tabActions.setSort(tab.id, sortKey, s) })
       },
     },
     ...actionBindings(tab, acts),
@@ -123,24 +119,9 @@ function ContextProblems({ tab, focused, active }: { tab: Tab; focused: boolean;
 
   const scopeLabel = scopeText(tab.namespaces)
   let body: React.ReactNode
-  if (st.status === 'forbidden') {
-    body = (
-      <EmptyState icon={<Lock className="size-4" />} tone="warning" title={`No permission to read problems in ${scopeLabel}`}>
-        {st.message}
-      </EmptyState>
-    )
-  } else if (st.status === 'auth') {
-    body = (
-      <EmptyState icon={<KeyRound className="size-4" />} tone="error" title={`Credentials for ${tab.context} are expired or invalid`}>
-        {st.message || 'Re-run your cluster login, then KETUI reconnects by itself.'}
-      </EmptyState>
-    )
-  } else if (st.status === 'notfound') {
-    body = (
-      <EmptyState icon={<SearchX className="size-4" />} title="Context not found">
-        {st.message}
-      </EmptyState>
-    )
+  const denied = unreadable({ status: st.status, message: st.message, doing: `read problems in ${scopeLabel}`, contexts: [tab.context] })
+  if (denied) {
+    body = denied
   } else if (!st.synced) {
     body = <SkeletonRows />
   } else if (!st.problems.length) {

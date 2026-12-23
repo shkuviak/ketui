@@ -6,7 +6,7 @@ import { useFeed } from '@/store/feed'
 import { useMetrics, type Series } from '@/store/metrics'
 import type { SelRef } from '@/store/tabs'
 import { workloadPodsFeed } from '@/features/logs/workloadLogs'
-import { EmptyState } from '@/features/panes/ResourcePane'
+import { EmptyState } from '@/features/panes/PaneStates'
 
 /** Sums series aligned on their latest samples. */
 function sumSeries(list: Series[]): Series {
