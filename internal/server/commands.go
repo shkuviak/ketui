@@ -94,11 +94,6 @@ func (s *Server) RunCommand(ctx context.Context, req *connect.Request[ketuiv1.Ru
 	if !cmd.AppliesTo(ref.GetKind().GetGroup(), ref.GetKind().GetKind()) {
 		return invalidArg(fmt.Sprintf("command %s does not apply to %s", cmd.ID, ref.GetKind().GetKind()))
 	}
-	if cmd.Mutating {
-		if err := s.checkProtection(ref.GetContext(), ref.GetName(), req.Msg.GetConfirmName()); err != nil {
-			return err
-		}
-	}
 	path, err := s.opts.LookPath(cmd.Command)
 	if err != nil {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s not found on the Backend's PATH", cmd.Command))

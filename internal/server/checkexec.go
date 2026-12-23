@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect"
-	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,13 +28,11 @@ func (s *Server) CheckExec(ctx context.Context, req *connect.Request[ketuiv1.Che
 		res.Allowed, res.Reason = false, reason
 		return connect.NewResponse(res), nil
 	}
-	if s.opts.Config != nil {
-		protected, readOnly := s.opts.Config.Protection(ref.GetContext())
-		if readOnly {
-			return deny(errReadOnly.Error())
-		}
-		res.NeedsConfirmation = protected
+	denied, confirm := s.protectionOf(ref.GetContext())
+	if denied != "" {
+		return deny(denied)
 	}
+	res.NeedsConfirmation = confirm
 	cl, err := s.opts.Manager.Clients(ref.GetContext())
 	if err != nil {
 		return nil, toConnect(err)
@@ -75,25 +72,11 @@ func (s *Server) CheckExec(ctx context.Context, req *connect.Request[ketuiv1.Che
 		}
 	}
 
-	ssar := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
-		ResourceAttributes: &authorizationv1.ResourceAttributes{
-			Namespace:   ref.GetNamespace(),
-			Verb:        "create",
-			Resource:    "pods",
-			Subresource: "exec",
-			Name:        ref.GetName(),
-		},
-	}}
-	out, err := cl.Typed.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{})
-	if err != nil {
-		return nil, toConnect(err)
+	if denied, err = podDenied(ctx, cl, ref.GetNamespace(), ref.GetName(), "exec", "exec into"); err != nil {
+		return nil, err
 	}
-	if !out.Status.Allowed {
-		reason := fmt.Sprintf("not allowed to exec into pods in namespace %q (RBAC: create pods/exec)", ref.GetNamespace())
-		if out.Status.Reason != "" {
-			reason += ": " + out.Status.Reason
-		}
-		return deny(reason)
+	if denied != "" {
+		return deny(denied)
 	}
 	res.Allowed = true
 	return connect.NewResponse(res), nil

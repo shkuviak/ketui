@@ -83,10 +83,6 @@ func (s *Server) Drain(ctx context.Context, req *connect.Request[ketuiv1.DrainRe
 	if err := nodeRef(ref); err != nil {
 		return err
 	}
-	// A server stream: the unary protection interceptor doesn't see it.
-	if err := s.checkProtection(ref.GetContext(), ref.GetName(), m.GetConfirmName()); err != nil {
-		return err
-	}
 	timeout := defaultDrainTimeout
 	if t := m.GetTimeoutSeconds(); t > 0 {
 		timeout = min(time.Duration(t)*time.Second, maxDrainTimeout)

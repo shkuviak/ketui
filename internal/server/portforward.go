@@ -15,7 +15,6 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -486,31 +485,6 @@ func pfTarget(ref *ketuiv1.ResourceRef) (pfKind, error) {
 	return pfKindOf(ref.GetKind())
 }
 
-// pfAllowed checks RBAC `create pods/portforward` with a SelfSubjectAccessReview ("" = allowed).
-func pfAllowed(ctx context.Context, cl *kube.Clients, namespace, pod string) (string, error) {
-	ssar := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
-		ResourceAttributes: &authorizationv1.ResourceAttributes{
-			Namespace:   namespace,
-			Verb:        "create",
-			Resource:    "pods",
-			Subresource: "portforward",
-			Name:        pod,
-		},
-	}}
-	out, err := cl.Typed.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{})
-	if err != nil {
-		return "", toConnect(err)
-	}
-	if !out.Status.Allowed {
-		reason := fmt.Sprintf("not allowed to port-forward to pods in namespace %q (RBAC: create pods/portforward)", namespace)
-		if out.Status.Reason != "" {
-			reason += ": " + out.Status.Reason
-		}
-		return reason, nil
-	}
-	return "", nil
-}
-
 // CheckPortForward is the dialog's pre-flight. Read-only: it reports protection instead of
 // enforcing it.
 func (s *Server) CheckPortForward(ctx context.Context, req *connect.Request[ketuiv1.CheckPortForwardRequest]) (*connect.Response[ketuiv1.CheckPortForwardResponse], error) {
@@ -524,13 +498,11 @@ func (s *Server) CheckPortForward(ctx context.Context, req *connect.Request[ketu
 		res.Allowed, res.Reason = false, reason
 		return connect.NewResponse(res), nil
 	}
-	if s.opts.Config != nil {
-		protected, readOnly := s.opts.Config.Protection(ref.GetContext())
-		if readOnly {
-			return deny(errReadOnly.Error())
-		}
-		res.NeedsConfirmation = protected
+	denied, confirm := s.protectionOf(ref.GetContext())
+	if denied != "" {
+		return deny(denied)
 	}
+	res.NeedsConfirmation = confirm
 	cl, err := s.opts.Manager.Clients(ref.GetContext())
 	if err != nil {
 		return nil, toConnect(err)
@@ -569,7 +541,7 @@ func (s *Server) CheckPortForward(ctx context.Context, req *connect.Request[ketu
 	if resolveErr != "" {
 		return deny(resolveErr)
 	}
-	reason, err := pfAllowed(ctx, cl, ref.GetNamespace(), res.Pod)
+	reason, err := podDenied(ctx, cl, ref.GetNamespace(), res.Pod, "portforward", "port-forward to")
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +578,7 @@ func (s *Server) StartPortForward(ctx context.Context, req *connect.Request[ketu
 	if err != nil {
 		return nil, err
 	}
-	reason, err := pfAllowed(ctx, cl, ref.GetNamespace(), r.pod.Name)
+	reason, err := podDenied(ctx, cl, ref.GetNamespace(), r.pod.Name, "portforward", "port-forward to")
 	if err != nil {
 		return nil, err
 	}
