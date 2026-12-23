@@ -1,12 +1,9 @@
-import { toast } from 'sonner'
 import type { RolloutRevision } from '@/gen/ketui/v1/services_pb'
 import { api } from '@/api/client'
-import { errorMessage } from '@/api/errors'
 import { Capability } from '@/store/capabilities'
-import type { SelRef } from '@/store/tabs'
 import { ui } from '@/store/ui'
-import { refFromSel } from '../navigate'
 import { label } from '../helpers'
+import { mutation } from '../mutation'
 import type { ActionDef } from '../types'
 
 /** Rollout history and undo (`kubectl rollout history` / `undo`): Deployments, StatefulSets, DaemonSets. */
@@ -27,15 +24,13 @@ export function previousIndex(revs: RolloutRevision[]): number {
   return cur >= 0 && cur + 1 < revs.length ? cur + 1 : -1
 }
 
-/** Rolls one workload back to a revision, once confirmed (RolloutDialog). */
-export async function doRollback(target: SelRef, revision: bigint, confirmName: string) {
-  try {
-    const res = await api().resources.rollback({ ref: refFromSel(target), revision, confirmName })
-    if (res.skipped) toast(`${label(target)} already runs revision ${res.revision}`, { description: 'Nothing to roll back.' })
-    else toast.success(`Rolling ${label(target)} back to revision ${res.revision}`, { description: 'Progress shows in the row status.' })
-    return true
-  } catch (e) {
-    toast.error(`Roll back ${label(target)} failed`, { description: errorMessage(e) })
-    return false
-  }
-}
+export const rollbackTo = (revision: bigint) =>
+  mutation({
+    verb: 'Roll back',
+    done: 'Rolled back',
+    send: (ref, confirmName) => api().resources.rollback({ ref, revision, confirmName }),
+    outcome: (res, t) =>
+      res.skipped
+        ? { title: `${label(t)} already runs revision ${res.revision}`, description: 'Nothing to roll back.', unchanged: true }
+        : { title: `Rolling ${label(t)} back to revision ${res.revision}`, description: 'Progress shows in the row status.' },
+  })

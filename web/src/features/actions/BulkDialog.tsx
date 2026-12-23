@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Check, CircleCheck, Loader2, RotateCcw, Scale, Trash2, X } from 'lucide-react'
+import { Check, Loader2, X } from 'lucide-react'
 import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { ui, useUi, type Dialog as DialogState } from '@/store/ui'
-import { executeBulk } from './bulkMutations'
+import { BULK } from './bulkMutations'
+import { mutateAll } from './mutation'
+import { plural } from './helpers'
 import { useConfirmation } from '@/features/actions/confirmation'
 import type { BulkItemState } from '@/features/actions/bulk'
 import { ContextLabel, ContextsSummary, IconBubble } from '@/features/dialogs/parts'
@@ -23,28 +25,21 @@ function ItemState({ state, error }: { state: BulkItemState; error?: string }) {
   return null
 }
 
-const BULK_COPY = {
-  delete: { verb: 'delete', button: 'Delete', tone: 'error' as const, icon: <Trash2 />, noun: 'resource' },
-  restart: { verb: 'restart', button: 'Restart', tone: 'warning' as const, icon: <RotateCcw />, noun: 'workload' },
-  scale: { verb: 'scale', button: 'Scale', tone: undefined, icon: <Scale />, noun: 'workload' },
-  cordon: { verb: 'cordon', button: 'Cordon', tone: 'warning' as const, icon: <Ban />, noun: 'node' },
-  uncordon: { verb: 'uncordon', button: 'Uncordon', tone: undefined, icon: <CircleCheck />, noun: 'node' },
-}
-
 /** One dialog for a bulk delete / restart / scale (user-specs §7.6): list, confirmation, per-item progress. */
 export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> }) {
   const sels = useMemo(() => d.targets.map((t) => t.sel), [d.targets])
-  const copy = BULK_COPY[d.action]
+  const { copy, mutation } = BULK[d.action]
   const n = d.targets.length
   // Unknown counts (custom resources) are never pre-filled: ↵ must not scale them to 0.
   const currents = d.targets.map((t) => t.replicas)
   const same = currents.every((c) => c === currents[0])
   const [replicas, setReplicas] = useState(same && currents[0] !== undefined ? String(currents[0]) : '')
   const r = Number(replicas)
+  const m = mutation({ replicas: r })
   const validReplicas = d.action !== 'scale' || (replicas.trim() !== '' && Number.isInteger(r) && r >= 0 && r <= 10000)
   const [states, setStates] = useState<Array<{ state: BulkItemState; error?: string }>>(() => d.targets.map(() => ({ state: 'pending' })))
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm')
-  const c = useConfirmation({ targets: sels, verb: copy.verb, mode: 'phrase', disabled: phase !== 'confirm' })
+  const c = useConfirmation({ targets: sels, verb: m.verb, mode: 'phrase', disabled: phase !== 'confirm' })
   const ok = phase === 'confirm' && validReplicas && c.satisfied
   const multi = c.protection.contexts.length > 1
   const formRef = useRef<HTMLFormElement>(null)
@@ -58,8 +53,8 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
   const start = async () => {
     if (!ok) return
     setPhase('running')
-    const results = await executeBulk(d.action, d.targets, {
-      replicas: r,
+    const results = await mutateAll(m, sels, {
+      only: copy.only,
       skipped: d.skipped.length,
       onItem: (i, state, error) => setStates((prev) => prev.map((s, j) => (j === i ? { state, error } : s))),
     })
@@ -69,21 +64,8 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
   }
 
   const kinds = [...new Set(d.targets.map((t) => t.sel.kind.kind.toLowerCase()))]
-  const what = kinds.length === 1 ? `${n} ${kinds[0]}${n === 1 ? '' : 's'}` : `${n} ${copy.noun}s`
-  const title = d.action === 'scale' ? `Scale ${what}` : `${copy.button} ${what}?`
-  const subtitle =
-    d.action === 'delete'
-      ? 'Each is deleted with foreground propagation: dependents are removed first.'
-      : d.action === 'restart'
-        ? 'A rollout restart replaces every pod of each workload.'
-        : d.action === 'cordon'
-          ? 'No new pods are scheduled on them. Running pods stay (drain them with Shift+D).'
-          : d.action === 'uncordon'
-            ? 'Pods can be scheduled on them again.'
-            : same
-          ? `All set to the same replica count. Currently ${currents[0] ?? 'unknown'} each.`
-          : `All set to the same replica count. Currently ${[...new Set(currents.map((c) => c ?? '?'))].join(', ')}.`
-
+  const what = kinds.length === 1 ? plural(n, kinds[0]) : plural(n, copy.noun)
+  const title = `${m.verb} ${what}${d.action === 'scale' ? '' : '?'}`
   return (
     <form
       ref={formRef}
@@ -93,10 +75,10 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
         else void start()
       }}
     >
-      <DialogHeader icon={<IconBubble tone={copy.tone}>{copy.icon}</IconBubble>} title={title} subtitle={subtitle} />
+      <DialogHeader icon={<IconBubble tone={copy.tone}><copy.icon /></IconBubble>} title={title} subtitle={copy.subtitle(d.targets)} />
       {d.skipped.length > 0 && (
         <div className="mx-4 mb-1 rounded-md bg-warning/10 px-2.5 py-1.5 text-xs text-warning" title={d.skipped.map((s) => `${s.kind.kind.toLowerCase()}/${s.name}`).join('\n')}>
-          Skipping {d.skipped.length} selected resource{d.skipped.length === 1 ? '' : 's'} that can’t be {d.action === 'restart' ? 'restarted' : d.action === 'scale' ? 'scaled' : `${d.action}ed`} ({[...new Set(d.skipped.map((s) => s.kind.kind))].join(', ')}).
+          Skipping {d.skipped.length} selected resource{d.skipped.length === 1 ? '' : 's'} that can’t be {m.done.toLowerCase()} ({[...new Set(d.skipped.map((s) => s.kind.kind))].join(', ')}).
         </div>
       )}
       <div className="mx-4 mt-1 overflow-hidden rounded-lg border border-border">
@@ -178,7 +160,7 @@ export function BulkDialog({ d }: { d: Extract<DialogState, { type: 'bulk' }> })
             </Button>
             <Button type="submit" variant={d.action === 'delete' ? 'destructive' : 'accent'} disabled={!ok} data-autofocus={c.focusSubmit && d.action !== 'scale' ? true : undefined}>
               {phase === 'running' ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {copy.button} {n}
+              {m.verb} {n}
             </Button>
           </>
         )}

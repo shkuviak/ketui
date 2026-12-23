@@ -1,11 +1,10 @@
-import { toast } from 'sonner'
+import { Scale } from 'lucide-react'
 import { api } from '@/api/client'
-import { errorMessage } from '@/api/errors'
 import { Capability } from '@/store/capabilities'
-import type { SelRef } from '@/store/tabs'
 import { ui, type BulkTarget } from '@/store/ui'
-import { refFromSel, selFromSummary } from '../navigate'
-import { label, splitBy } from '../helpers'
+import { selFromSummary } from '../navigate'
+import { plural, splitOrWarn } from '../helpers'
+import { mutation, type BulkCopy } from '../mutation'
 import type { ActionDef } from '../types'
 
 /** Scale a workload, or any kind with a scale subresource. `s` is Shell on pods: no kind has both. */
@@ -21,24 +20,27 @@ export const scale: ActionDef = {
     ui.dialog({ type: 'scale', tabId: tab.id, target, current })
   },
   bulk: (b) => {
-    const { yes, no } = splitBy(b, Capability.SCALE)
-    if (!yes.length) {
-      toast.warning('Nothing to scale', { description: 'None of the selected resources can be scaled.' })
-      return
-    }
-    const targets: BulkTarget[] = yes.map((s) => ({ sel: selFromSummary(s), replicas: s.detail.case === 'workload' ? s.detail.value.desired : undefined }))
-    ui.dialog({ type: 'bulk', tabId: b.tab.id, action: 'scale', targets, skipped: no })
+    const split = splitOrWarn(b, Capability.SCALE, 'scale', 'None of the selected resources can be scaled.')
+    if (!split) return
+    const targets: BulkTarget[] = split.yes.map((s) => ({ sel: selFromSummary(s), replicas: s.detail.case === 'workload' ? s.detail.value.desired : undefined }))
+    ui.dialog({ type: 'bulk', tabId: b.tab.id, action: 'scale', targets, skipped: split.no })
   },
 }
 
-/** Scales one resource, once confirmed (ScaleDialog). */
-export async function doScale(target: SelRef, replicas: number, confirmName: string) {
-  try {
-    await api().resources.scale({ ref: refFromSel(target), replicas, confirmName })
-    toast.success(`Scaled ${label(target)} to ${replicas}`)
-    return true
-  } catch (e) {
-    toast.error(`Scale ${label(target)} failed`, { description: errorMessage(e) })
-    return false
-  }
+export const scaleTo = (replicas: number) =>
+  mutation({
+    verb: 'Scale',
+    done: 'Scaled',
+    suffix: ` to ${plural(replicas, 'replica')}`,
+    send: (ref, confirmName) => api().resources.scale({ ref, replicas, confirmName }),
+  })
+
+export const scalingCopy: BulkCopy = {
+  noun: 'workload',
+  icon: Scale,
+  subtitle: (targets) => {
+    const currents = [...new Set(targets.map((t) => t.replicas))]
+    return `All set to the same replica count. Currently ${currents.length === 1 ? `${currents[0] ?? 'unknown'} each` : currents.map((c) => c ?? '?').join(', ')}.`
+  },
+  only: 'scalable',
 }

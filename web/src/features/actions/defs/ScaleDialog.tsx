@@ -4,7 +4,8 @@ import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ui, type Dialog as DialogState } from '@/store/ui'
-import { doScale } from './scale'
+import { mutate } from '../mutation'
+import { scaleTo } from './scale'
 import { useConfirmation } from '@/features/actions/confirmation'
 import { IconBubble, Target } from '@/features/dialogs/parts'
 import { useSubmit } from '@/features/dialogs/useSubmit'
@@ -17,7 +18,7 @@ export function ScaleDialog({ d }: { d: Extract<DialogState, { type: 'scale' }> 
   const n = Number(replicas)
   const valid = replicas.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 10000
   const ok = valid && c.satisfied
-  const { busy, submit } = useSubmit(() => doScale(d.target, n, c.confirmNames[0]))
+  const { busy, submit } = useSubmit(() => mutate(scaleTo(n), d.target, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {

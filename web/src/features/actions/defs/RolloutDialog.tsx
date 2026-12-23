@@ -12,7 +12,8 @@ import { useConfirmation } from '@/features/actions/confirmation'
 import { IconBubble, Target } from '@/features/dialogs/parts'
 import { useSubmit } from '@/features/dialogs/useSubmit'
 import { refFromSel } from '../navigate'
-import { doRollback, previousIndex } from './rollback'
+import { mutate } from '../mutation'
+import { previousIndex, rollbackTo } from './rollback'
 
 /** Rollout history of a workload, newest first; ↵ rolls back to the picked revision (US-7.15). */
 export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout' }> }) {
@@ -35,7 +36,7 @@ export function RolloutDialog({ d }: { d: Extract<DialogState, { type: 'rollout'
   const readOnly = c.protection.readOnly
   const to = revs?.[picked]
   const ok = !!to && !to.current && c.satisfied && !readOnly
-  const { busy, submit } = useSubmit(() => (to ? doRollback(d.target, to.revision, c.confirmNames[0]) : Promise.resolve(false)))
+  const { busy, submit } = useSubmit(() => (to ? mutate(rollbackTo(to.revision), d.target, c.confirmNames[0]) : Promise.resolve(false)))
   const move = (delta: number) => revs?.length && setPicked((i) => Math.max(0, Math.min(revs.length - 1, (i < 0 ? 0 : i) + delta)))
   const now = Date.now()
 

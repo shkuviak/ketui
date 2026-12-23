@@ -1,11 +1,10 @@
-import { toast } from 'sonner'
+import { RotateCcw } from 'lucide-react'
 import { api } from '@/api/client'
-import { errorMessage } from '@/api/errors'
 import { Capability } from '@/store/capabilities'
-import type { SelRef } from '@/store/tabs'
 import { ui } from '@/store/ui'
-import { refFromSel, selFromSummary } from '../navigate'
-import { label, splitBy } from '../helpers'
+import { selFromSummary } from '../navigate'
+import { label, splitOrWarn } from '../helpers'
+import { mutation, type BulkCopy } from '../mutation'
 import type { ActionDef } from '../types'
 
 export const restart: ActionDef = {
@@ -16,23 +15,23 @@ export const restart: ActionDef = {
   needs: Capability.RESTART,
   run: ({ tab, target }) => ui.dialog({ type: 'restart', tabId: tab.id, target }),
   bulk: (b) => {
-    const { yes, no } = splitBy(b, Capability.RESTART)
-    if (!yes.length) {
-      toast.warning('Nothing to restart', { description: 'None of the selected resources can be restarted.' })
-      return
-    }
-    ui.dialog({ type: 'bulk', tabId: b.tab.id, action: 'restart', targets: yes.map((s) => ({ sel: selFromSummary(s) })), skipped: no })
+    const split = splitOrWarn(b, Capability.RESTART, 'restart', 'None of the selected resources can be restarted.')
+    if (!split) return
+    ui.dialog({ type: 'bulk', tabId: b.tab.id, action: 'restart', targets: split.yes.map((s) => ({ sel: selFromSummary(s) })), skipped: split.no })
   },
 }
 
-/** Restarts one workload, once confirmed (RestartDialog). */
-export async function doRestart(target: SelRef, confirmName: string) {
-  try {
-    await api().resources.restart({ ref: refFromSel(target), confirmName })
-    toast.success(`Restarting ${label(target)}`, { description: 'Progress shows in the row status.' })
-    return true
-  } catch (e) {
-    toast.error(`Restart ${label(target)} failed`, { description: errorMessage(e) })
-    return false
-  }
+export const restarting = mutation({
+  verb: 'Restart',
+  done: 'Restarted',
+  send: (ref, confirmName) => api().resources.restart({ ref, confirmName }),
+  outcome: (_, t) => ({ title: `Restarting ${label(t)}`, description: 'Progress shows in the row status.' }),
+})
+
+export const restartingCopy: BulkCopy = {
+  noun: 'workload',
+  icon: RotateCcw,
+  tone: 'warning',
+  subtitle: () => 'A rollout restart replaces every pod of each workload.',
+  only: 'restartable',
 }

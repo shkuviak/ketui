@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { can, type Capability } from '@/store/capabilities'
 import { tabActions, type NewDockPane, type SelRef, type Tab } from '@/store/tabs'
@@ -23,6 +24,14 @@ export function splitBy(b: BulkTargets, cap: Capability): { yes: Summary[]; no: 
   const no: SelRef[] = []
   b.items.forEach((s, i) => (can(b.sels[i], cap) ? yes.push(s) : no.push(b.sels[i])))
   return { yes, no }
+}
+
+/** `splitBy`, or a toast and nothing when no row has the capability. */
+export function splitOrWarn(b: BulkTargets, cap: Capability, verb: string, why: string): { yes: Summary[]; no: SelRef[] } | undefined {
+  const split = splitBy(b, cap)
+  if (split.yes.length) return split
+  toast.warning(`Nothing to ${verb}`, { description: why })
+  return undefined
 }
 
 /** The containers of a Pod row (not the init ones). */

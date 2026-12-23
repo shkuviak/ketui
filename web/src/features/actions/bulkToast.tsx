@@ -1,10 +1,7 @@
 import { toast } from 'sonner'
 import type { SelRef } from '@/store/tabs'
 import { bulkSummary, type BulkResult } from './bulk'
-
-function label(t: SelRef) {
-  return `${t.kind.kind.toLowerCase()}/${t.name}`
-}
+import { label } from './helpers'
 
 /**
  * Summary toast of a bulk run, e.g. "Deleted 5 · 1 failed (forbidden: …)".

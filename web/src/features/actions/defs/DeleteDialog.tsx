@@ -2,7 +2,8 @@ import { Trash2 } from 'lucide-react'
 import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ui, type Dialog as DialogState } from '@/store/ui'
-import { doDelete } from './delete'
+import { mutate } from '../mutation'
+import { deletion } from './delete'
 import { useConfirmation } from '@/features/actions/confirmation'
 import { IconBubble, Target } from '@/features/dialogs/parts'
 import { useSubmit } from '@/features/dialogs/useSubmit'
@@ -10,7 +11,7 @@ import { useSubmit } from '@/features/dialogs/useSubmit'
 export function DeleteDialog({ d }: { d: Extract<DialogState, { type: 'delete' }> }) {
   const c = useConfirmation({ targets: [d.target], verb: 'delete' })
   const ok = c.satisfied
-  const { busy, submit } = useSubmit(() => doDelete(d.target, c.confirmNames[0]))
+  const { busy, submit } = useSubmit(() => mutate(deletion, d.target, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {

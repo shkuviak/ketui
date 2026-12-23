@@ -2,7 +2,8 @@ import { RotateCcw } from 'lucide-react'
 import { DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ui, type Dialog as DialogState } from '@/store/ui'
-import { doRestart } from './restart'
+import { mutate } from '../mutation'
+import { restarting } from './restart'
 import { useConfirmation } from '@/features/actions/confirmation'
 import { IconBubble, Target } from '@/features/dialogs/parts'
 import { useSubmit } from '@/features/dialogs/useSubmit'
@@ -10,7 +11,7 @@ import { useSubmit } from '@/features/dialogs/useSubmit'
 export function RestartDialog({ d }: { d: Extract<DialogState, { type: 'restart' }> }) {
   const c = useConfirmation({ targets: [d.target], verb: 'restart' })
   const ok = c.satisfied
-  const { busy, submit } = useSubmit(() => doRestart(d.target, c.confirmNames[0]))
+  const { busy, submit } = useSubmit(() => mutate(restarting, d.target, c.confirmNames[0]))
   return (
     <form
       onSubmit={(e) => {
