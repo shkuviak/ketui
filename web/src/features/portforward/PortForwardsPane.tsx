@@ -14,6 +14,7 @@ import { tabActions, type Tab } from '@/store/tabs'
 import { dispatchSelection, selectionKey, useMarked } from '@/features/table/selection'
 import { selFromRef, selectInTab } from '@/features/actions/navigate'
 import { EmptyState, SkeletonRows } from '@/features/panes/PaneStates'
+import { useCursorVisible } from '@/features/panes/useCursorVisible'
 import { listKeys, markKeys } from '@/features/panes/listKeys'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { KindBadge } from '@/features/problems/ProblemsTable'
@@ -90,6 +91,8 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
     setPaneStatus(tab.id, { status: st.status, message: st.message, shown: rows.length, total: st.list.length })
   }, [active, tab.id, st.status, st.message, rows.length, st.list.length])
 
+  const gridRef = useRef<HTMLDivElement>(null)
+  useCursorVisible(gridRef, selIdx, ROW_HEIGHT)
   const list = listKeys({
     rows,
     cursor: selIdx,
@@ -173,7 +176,7 @@ export function PortForwardsPane({ tab, focused, active }: { tab: Tab; focused: 
     const template = ['14px', '96px', showContext && 'minmax(72px,120px)', 'minmax(140px,1fr)', 'minmax(120px,1fr)', '150px', '150px', '52px', 'minmax(80px,1.4fr)'].filter(Boolean).join(' ')
     const head = ['', 'State', showContext && 'Context', 'Target', 'Pod', 'Ports', 'Address', 'Age', 'Error / traffic'].filter((x) => x !== false)
     body = (
-      <div className={cn('relative h-full overflow-auto', st.status === 'reconnecting' && 'opacity-60')} role="grid" aria-label="Port-forwards" aria-rowcount={rows.length}>
+      <div ref={gridRef} className={cn('relative h-full overflow-auto', st.status === 'reconnecting' && 'opacity-60')} role="grid" aria-label="Port-forwards" aria-rowcount={rows.length}>
         <div className="sticky top-0 z-10 grid h-[26px] items-center gap-x-3 border-b border-border bg-bg-subtle/95 px-3 text-2xs font-medium tracking-wide text-fg-subtle uppercase" style={{ gridTemplateColumns: template }} role="row">
           {head.map((h, i) => (
             <span key={i} role="columnheader" className="truncate">

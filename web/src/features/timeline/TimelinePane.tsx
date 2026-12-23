@@ -14,6 +14,7 @@ import { EmptyState, SkeletonRows } from '@/features/panes/PaneStates'
 import { unreadable } from '@/features/panes/unreadable'
 import { PaneHeader } from '@/features/panes/PaneHeader'
 import { BackTrail } from '@/features/panes/BackTrail'
+import { useCursorVisible } from '@/features/panes/useCursorVisible'
 import { useSelectionList } from '@/features/panes/useSelectionList'
 import { primaryFeedSpecs } from '@/features/panes/primaryFeeds'
 import { KindBadge } from '@/features/problems/ProblemsTable'
@@ -321,9 +322,7 @@ const TimelineLanes = memo(function TimelineLanes(p: LanesProps) {
   })
   const onClick = useCallback((l: Lane) => handlers.current.click(l), [])
   const onActivate = useCallback((l: Lane) => handlers.current.activate(l), [])
-  useEffect(() => {
-    if (selIndex >= 0) virt.scrollToIndex(selIndex, { align: 'auto' })
-  }, [selIndex, virt])
+  useCursorVisible(scrollRef, selIndex, LANE_HEIGHT)
 
   return (
     <div ref={scrollRef} className={cn('relative h-full overflow-auto', p.dimmed && 'opacity-60 saturate-50 transition-opacity')} role="grid" aria-rowcount={p.lanes.length} aria-label="Timeline">

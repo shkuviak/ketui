@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { HealthDot } from '@/components/HealthDot'
 import { Highlight } from '@/components/Highlight'
+import { useCursorVisible } from '@/features/panes/useCursorVisible'
 import { useWidth } from '@/lib/hooks'
 import { formatAge, tsToMs } from '@/lib/time'
 import { useAgeClock } from '@/lib/clock'
@@ -160,9 +161,7 @@ export const ProblemsTable = memo(function ProblemsTable(p: ProblemsTableProps) 
   })
   const onRowClick = useCallback((r: Problem) => handlers.current.click(r), [])
   const onRowActivate = useCallback((r: Problem) => handlers.current.activate(r), [])
-  useEffect(() => {
-    if (selIndex >= 0) virt.scrollToIndex(selIndex, { align: 'auto' })
-  }, [selIndex, virt])
+  useCursorVisible(scrollRef, selIndex, PROBLEM_ROW_HEIGHT)
 
   return (
     <div ref={scrollRef} className={cn('relative h-full overflow-auto', p.dimmed && 'opacity-60 saturate-50 transition-opacity')} role="grid" aria-rowcount={p.rows.length} aria-label="Problems">

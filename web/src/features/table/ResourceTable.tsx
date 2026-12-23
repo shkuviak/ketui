@@ -1,8 +1,9 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type Row } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, Check, Minus } from 'lucide-react'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
+import { useCursorVisible } from '@/features/panes/useCursorVisible'
 import { useNow, useWidth } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import type { SortSpec } from '@/store/tabs'
@@ -188,9 +189,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
   // Row index by id, built once per row set: moving the cursor is then O(1).
   const indexOf = useMemo(() => new Map(p.rows.map((r, i) => [rowId(r), i])), [p.rows])
   const selIndex = p.selectedKey ? (indexOf.get(p.selectedKey) ?? -1) : -1
-  useEffect(() => {
-    if (selIndex >= 0) virt.scrollToIndex(selIndex, { align: 'auto' })
-  }, [selIndex, virt])
+  useCursorVisible(scrollRef, selIndex, ROW_HEIGHT)
 
   // Stable row handlers (the parent's change every render), so unchanged rows skip re-rendering.
   const handlers = useRef({ click: p.onRowClick, activate: p.onRowActivate })
