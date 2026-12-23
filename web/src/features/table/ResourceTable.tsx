@@ -356,7 +356,7 @@ export const ResourceTable = memo(function ResourceTable(p: ResourceTableProps) 
           if (c.key === 'message') return <span className={cn('truncate', warn ? 'text-fg' : 'text-fg-muted')} title={v.length > 40 ? v : undefined}>{v}</span>
         } else if (c.key === 'type' && v === 'Warning') return <span className="text-warning">{v}</span>
         return (
-          <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 40 ? v : undefined}>
+          <span className={cn('truncate', right && 'tabular-nums', c.key === 'message' && 'text-fg-muted')} title={v.length > 16 ? v : undefined}>
             {v}
           </span>
         )

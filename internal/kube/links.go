@@ -51,6 +51,9 @@ func appendRef(refs []objectRef, m map[string]any, def schema.GroupKind, ns stri
 	if g, ok := m["group"].(string); ok { // "" is the core group
 		r.gk.Group = g
 	}
+	if v, ok := m["apiVersion"].(string); ok { // the older APIs name a version too
+		r.gk.Group = gvFromAPIVersion(v).Group
+	}
 	if k, _ := m["kind"].(string); k != "" {
 		r.gk.Kind = k
 	}

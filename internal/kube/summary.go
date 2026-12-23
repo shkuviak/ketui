@@ -31,6 +31,7 @@ var typedSummarizers = map[schema.GroupKind]typedSummarizer{
 	{Group: "", Kind: "PersistentVolume"}:         summarizePV,
 	{Group: "", Kind: "Namespace"}:                summarizeNamespace,
 	{Group: "networking.k8s.io", Kind: "Ingress"}: summarizeIngress,
+	gkHPA: summarizeHPA,
 }
 
 // summarize builds the Summary of an object held by the cache: an *unstructured.Unstructured

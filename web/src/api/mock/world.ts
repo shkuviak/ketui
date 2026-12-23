@@ -73,11 +73,25 @@ export interface Owner {
 /** A reference to an object in a spec, with the API's defaults left out. */
 export interface SpecRef {
   group?: string;
+  apiVersion?: string;
   kind?: string;
   namespace?: string;
   name: string;
   sectionName?: string;
   port?: number;
+}
+export interface MetricValue {
+  type?: string;
+  averageUtilization?: number;
+  averageValue?: string;
+  value?: string;
+}
+/** An HPA metric: in its spec with a target, in its status with the current value. */
+export interface MetricEntry {
+  type: string;
+  resource?: { name: string; target?: MetricValue; current?: MetricValue };
+  pods?: { metric: { name: string }; target?: MetricValue; current?: MetricValue };
+  external?: { metric: { name: string }; target?: MetricValue; current?: MetricValue };
 }
 export interface Condition {
   type: string;
@@ -90,11 +104,18 @@ export interface ManifestSpec {
   parentRefs?: SpecRef[];
   rules?: Array<{ name?: string; backendRefs: SpecRef[] }>;
   targetRefs?: SpecRef[];
+  scaleTargetRef?: SpecRef;
+  minReplicas?: number;
+  maxReplicas?: number;
+  metrics?: MetricEntry[];
 }
 export interface ManifestStatus {
   conditions?: Condition[];
   /** Of a policy: one per Gateway. */
   ancestors?: Array<{ controllerName: string; conditions: Condition[] }>;
+  currentReplicas?: number;
+  desiredReplicas?: number;
+  currentMetrics?: MetricEntry[];
 }
 export interface Obj {
   uid: string;
@@ -121,7 +142,7 @@ export interface Obj {
   /** Flux Kustomization. */
   flux?: { ready: boolean; suspended: boolean; path: string; source: string; revision: string; message: string; lastReconcile: Date };
   ing?: { className: string; hosts: string[]; address: string; service: string };
-  /** Kinds that nothing simulates (Gateway API): the manifest itself, read as the Backend does. */
+  /** Kinds that nothing simulates (Gateway API, HPA…): the manifest itself, read as the Backend does. */
   manifest?: { spec: ManifestSpec; status: ManifestStatus };
   nsPhase?: string;
   /** Cached computed-status signature, used to emit MODIFIED for owners when their pods change. */

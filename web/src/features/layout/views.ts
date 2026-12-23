@@ -39,6 +39,7 @@ const REL_FALLBACK: Record<string, string> = {
   policies: 'Policies',
   backends: 'Backends',
   gateways: 'Gateways',
+  target: 'Target',
 }
 
 /** The columns a Relation adds to its members' own (why a policy applies…). */

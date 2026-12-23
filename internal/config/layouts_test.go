@@ -100,7 +100,7 @@ func TestBuiltinPresets(t *testing.T) {
 		}
 	}
 	ls := BuiltinLayouts()
-	if len(ls) != 16 {
+	if len(ls) != 17 {
 		t.Fatalf("got %d builtin layouts", len(ls))
 	}
 	want := map[string]string{
@@ -112,6 +112,7 @@ func TestBuiltinPresets(t *testing.T) {
 		"v1/ConfigMap overview":                        "row[60,40](main,pods)",
 		"v1/PersistentVolumeClaim overview":            "row[60,40](main,column[50,50](pods,pv))",
 		"batch/CronJob overview":                       "row[60,40](main,column[55,45](owned,events))",
+		"autoscaling/HorizontalPodAutoscaler overview": "row[60,40](main,column[35,65](target,events))",
 		"gateway.networking.k8s.io/HTTPRoute overview": "row[60,40](main,column[40,25,35](policies,backends,events))",
 		"gateway.networking.k8s.io/GRPCRoute overview": "row[60,40](main,column[40,25,35](policies,backends,events))",
 		"gateway.networking.k8s.io/TLSRoute overview":  "row[60,40](main,column[40,25,35](policies,backends,events))",

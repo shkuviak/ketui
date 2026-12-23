@@ -83,6 +83,9 @@ func builtinPresets() []*userLayout {
 		}},
 		{k("batch", "Job"), podsEvents()},
 		{k("batch", "CronJob"), ownedEvents()},
+		{k("autoscaling", "HorizontalPodAutoscaler"), []*ketuiv1.LayoutPreset{
+			preset("overview", row([]float64{60, 40}, primaryPane(), column([]float64{35, 65}, relPane("target"), relPane("events")))),
+		}},
 		{k("gateway.networking.k8s.io", "HTTPRoute"), routes()},
 		{k("gateway.networking.k8s.io", "GRPCRoute"), routes()},
 		{k("gateway.networking.k8s.io", "TLSRoute"), routes()},

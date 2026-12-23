@@ -126,7 +126,10 @@ export function specForColumn(c: Column, kind?: string): Omit<ColSpec, 'id'> {
     case 'involved':
     case 'claim':
     case 'volume':
+    case 'target':
       return base(110, 260, 1)
+    case 'metrics': // several per row
+      return base(130, 420, 1)
     case 'image':
     case 'images':
       return base(140, 340, 1)

@@ -104,7 +104,7 @@ var builtins = []builtin{
 }
 
 // standard is a kind every supported cluster serves (Kubernetes 1.23 and later), so opening it needs
-// no lookup. It is lazy, and has no typed Summary.
+// no lookup. It is lazy.
 func standard(group, version, resource, kind string, namespaced bool, short ...string) builtin {
 	return builtin{schema.GroupVersionResource{Group: group, Version: version, Resource: resource}, kind, namespaced, short, false}
 }

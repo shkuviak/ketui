@@ -30,6 +30,7 @@ const (
 	relPolicies   = "policies"
 	relBackends   = "backends"
 	relGateways   = "gateways"
+	relTarget     = "target"
 )
 
 var relationMeta = map[string]struct {
@@ -50,6 +51,7 @@ var relationMeta = map[string]struct {
 	relPolicies:   {title: "Policies", columns: []*ketuiv1.Column{viaColumn()}},
 	relBackends:   {title: "Backends"},
 	relGateways:   {title: "Gateways"},
+	relTarget:     {title: "Target"},
 }
 
 var (
@@ -66,6 +68,7 @@ var (
 	gkJob         = schema.GroupKind{Group: "batch", Kind: "Job"}
 	gkCronJob     = schema.GroupKind{Group: "batch", Kind: "CronJob"}
 	gkPV          = schema.GroupKind{Kind: "PersistentVolume"}
+	gkHPA         = schema.GroupKind{Group: "autoscaling", Kind: "HorizontalPodAutoscaler"}
 )
 
 func isWorkload(gk schema.GroupKind) bool {

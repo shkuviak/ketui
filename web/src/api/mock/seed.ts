@@ -1,5 +1,5 @@
 // Builds the initial fake cluster of each Context.
-import { daysAgo, type Amounts, type ContainerSpec, type Failure, type ManifestSpec, type Obj, type Template, type Vol, World } from "./world";
+import { daysAgo, type Amounts, type ContainerSpec, type Failure, type ManifestSpec, type ManifestStatus, type Obj, type Template, type Vol, World } from "./world";
 import { hashString, suffix } from "./util";
 
 const MI = 1024 * 1024;
@@ -293,6 +293,34 @@ class Builder {
     o.manifest = { spec, status };
     return this.w.add(o);
   }
+
+  /** An HPA on CPU usage. `limited`: it wants more than its maximum; `failure`: why it can't scale. */
+  hpa(ns: string, name: string, [min, max]: [number, number], [current, desired]: [number, number], cpu: number | undefined, opts: { limited?: boolean; failure?: string } = {}): Obj {
+    const o = this.meta("HorizontalPodAutoscaler", ns, name, daysAgo(12));
+    const resource = { name: "cpu" };
+    const status: ManifestStatus = {
+      currentReplicas: current,
+      desiredReplicas: desired,
+      currentMetrics: cpu === undefined ? [{ type: "" }] : [{ type: "Resource", resource: { ...resource, current: { averageUtilization: cpu } } }],
+      conditions: [
+        { type: "AbleToScale", status: "True", reason: "ReadyForNewScale" },
+        { type: "ScalingActive", status: opts.failure ? "False" : "True", reason: opts.failure ?? "ValidMetricFound" },
+        { type: "ScalingLimited", status: opts.limited ? "True" : "False", reason: opts.limited ? "TooManyReplicas" : "DesiredWithinRange" },
+      ],
+    };
+    o.manifest = {
+      spec: {
+        scaleTargetRef: { apiVersion: "apps/v1", kind: "Deployment", name },
+        minReplicas: min,
+        maxReplicas: max,
+        metrics: [{ type: "Resource", resource: { ...resource, target: { type: "Utilization", averageUtilization: 80 } } }],
+      },
+      status,
+    };
+    this.w.add(o);
+    if (opts.failure) this.w.event(o, "Warning", opts.failure, "failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API", { count: 14 });
+    return o;
+  }
 }
 
 const img = (repo: string, tag: string) => `ghcr.io/acme/${repo}:${tag}`;
@@ -404,6 +432,12 @@ function buildStandard(w: World, p: Profile): void {
   b.gateway("BackendTrafficPolicy", "payments", "gateway-defaults", { targetRefs: [{ group: GW, kind: "Gateway", name: "public" }], timeout: { http: { requestTimeout: "30s" } } }, "Overridden");
   b.gateway("ClientTrafficPolicy", "payments", "tls-1-3", { targetRefs: [{ group: GW, kind: "Gateway", name: "public", sectionName: "https" }], tls: { minVersion: "1.3" } });
   b.gateway("BackendTLSPolicy", "checkout", "web-tls", { targetRefs: [{ group: "", kind: "Service", name: "web" }], validation: { hostname: "web.checkout.svc", wellKnownCACertificates: "System" } });
+
+  // --- HPAs, one per state ---
+  b.hpa("payments", "api", [2, 10], [S(3), S(3)], 45);
+  b.hpa("payments", "worker", [1, S(2)], [S(2), S(2)], 160, { limited: true });
+  b.hpa("checkout", "web", [2, 12], [S(4), S(4) + 2], 93);
+  b.hpa("checkout", "cart", [2, 5], [S(2), 0], undefined, { failure: "FailedGetResourceMetric" });
 
   // --- monitoring ---
   b.configmap("monitoring", "prometheus-config", { "prometheus.yml": "global:\n  scrape_interval: 30s\nscrape_configs:\n  - job_name: kubernetes-pods\n" }, 50);

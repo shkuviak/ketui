@@ -1430,7 +1430,7 @@ func (x *EventDetail) GetFirstSeen() *timestamppb.Timestamp {
 // Known relation names (strings so Layouts/config can reference them):
 //
 //	owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv,
-//	policies, backends, gateways
+//	policies, backends, gateways, target
 type RelationInfo struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Name   string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`

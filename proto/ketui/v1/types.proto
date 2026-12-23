@@ -178,7 +178,7 @@ message EventDetail {
 
 // Known relation names (strings so Layouts/config can reference them):
 //   owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv,
-//   policies, backends, gateways
+//   policies, backends, gateways, target
 message RelationInfo {
   string name = 1;
   string title = 2;      // "Pods", "Events"

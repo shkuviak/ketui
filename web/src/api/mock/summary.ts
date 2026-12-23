@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Health, ResourceRefSchema, SummarySchema, type ResourceRef, type Summary } from "../../gen/ketui/v1/types_pb";
 import { kindRef } from "./kinds";
-import { isPodReady, type Obj, type World } from "./world";
+import { isPodReady, type ManifestStatus, type MetricEntry, type MetricValue, type Obj, type World } from "./world";
 
 const rfc3339 = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z");
 
@@ -23,6 +23,52 @@ export function podStatus(o: Obj): string {
   if (p.phase === "Succeeded") return "Completed";
   if (p.phase === "Failed") return "Failed";
   return p.phase;
+}
+
+function hpaHealth(status: ManifestStatus): [Health, string] {
+  const conditions = status.conditions ?? [];
+  const find = (type: string) => conditions.find((c) => c.type === type);
+  const [current, desired] = [status.currentReplicas ?? 0, status.desiredReplicas ?? 0];
+  if (find("ScalingActive")?.reason === "ScalingDisabled") return [Health.UNSPECIFIED, "Disabled"];
+  const failed = [find("AbleToScale"), find("ScalingActive")].find((c) => c?.status === "False");
+  if (failed) return [Health.ERROR, failed.reason];
+  const limited = find("ScalingLimited");
+  if (limited?.status === "True" && limited.reason === "TooManyReplicas") return [Health.WARNING, "At max"];
+  if (desired !== current) return [Health.PROGRESSING, desired > current ? "Scaling up" : "Scaling down"];
+  if (!conditions.length && !current) return [Health.PROGRESSING, "Pending"];
+  return [Health.OK, "OK"];
+}
+
+const metricOf = (m: MetricEntry | undefined) => {
+  const x = m?.resource ?? m?.pods ?? m?.external;
+  return { name: m?.resource?.name ?? m?.pods?.metric.name ?? m?.external?.metric.name, target: x?.target, current: x?.current };
+};
+
+function metricText(v: MetricValue | undefined, type: string | undefined): string {
+  if (type === "Utilization") return v?.averageUtilization === undefined ? "?" : `${v.averageUtilization}%`;
+  return (type === "Value" ? v?.value : v?.averageValue) ?? "?";
+}
+
+/** An HPA's columns, status and health (contract cases: testdata/contract/hpa.json). */
+export function hpaState({ spec, status: st }: NonNullable<Obj["manifest"]>): { fields: Record<string, string>; status: string; health: Health } {
+  const [health, status] = hpaHealth(st);
+  const [current, desired] = [st.currentReplicas ?? 0, st.desiredReplicas ?? 0];
+  const metrics = (spec.metrics ?? []).map((m, i) => {
+    const want = metricOf(m);
+    const now = metricOf(st.currentMetrics?.[i]);
+    const type = want.target?.type;
+    return `${want.name} ${metricText(now.name === want.name ? now.current : undefined, type)}/${metricText(want.target, type)}`;
+  });
+  const moving = current !== desired && health !== Health.UNSPECIFIED && health !== Health.ERROR;
+  const fields = {
+    target: `${spec.scaleTargetRef!.kind}/${spec.scaleTargetRef!.name}`,
+    metrics: metrics.join(", "),
+    replicas: moving ? `${current} → ${desired}` : String(current),
+    min: String(spec.minReplicas ?? 1),
+    max: String(spec.maxReplicas),
+    status,
+  };
+  return { fields, status, health };
 }
 
 /** A pod's status and health (contract cases: testdata/contract/pod-status.json). */
@@ -250,6 +296,12 @@ function build(w: World, o: Obj): Summary {
       health = f.suspended ? Health.WARNING : f.ready ? Health.OK : Health.ERROR;
       status = f.suspended ? "Suspended" : f.ready ? "Ready" : "NotReady";
       Object.assign(fields, { ready: f.ready ? "True" : "False", suspended: f.suspended ? "True" : "False", status: f.message });
+      break;
+    }
+    case "HorizontalPodAutoscaler": {
+      const h = hpaState(o.manifest!);
+      ({ health, status } = h);
+      Object.assign(fields, h.fields);
       break;
     }
     case "HTTPRoute":

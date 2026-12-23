@@ -80,6 +80,15 @@
     "ready",
     "age"
   ],
+  "autoscaling/HorizontalPodAutoscaler": [
+    "target",
+    "metrics",
+    "replicas",
+    "min",
+    "max",
+    "status",
+    "age"
+  ],
   "batch/CronJob": [
     "schedule",
     "suspend",

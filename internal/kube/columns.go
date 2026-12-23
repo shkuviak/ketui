@@ -80,6 +80,10 @@ var typedColumns = map[schema.GroupKind][]*ketuiv1.Column{
 		col("class", "Class", tStr, 1), col("hosts", "Hosts", tStr, 0), col("address", "Address", tStr, 1),
 		col("ports", "Ports", tStr, 2), ageCol(),
 	},
+	gkHPA: {
+		col("target", "Target", tStr, 1), col("metrics", "Metrics", tStr, 0), col("replicas", "Replicas", tNum, 0),
+		col("min", "Min", tNum, 2), col("max", "Max", tNum, 2), col("status", "Status", tStr, 0), ageCol(),
+	},
 }
 
 // printerColumn is one additionalPrinterColumn of a custom resource, compiled.

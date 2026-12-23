@@ -666,7 +666,7 @@ export const EventDetailSchema: GenMessage<EventDetail> = /*@__PURE__*/
 /**
  * Known relation names (strings so Layouts/config can reference them):
  *   owner, owned, events, pods, node, services, configmaps, secrets, pvcs, pv,
- *   policies, backends, gateways
+ *   policies, backends, gateways, target
  *
  * @generated from message ketui.v1.RelationInfo
  */

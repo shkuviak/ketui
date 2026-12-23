@@ -26,6 +26,7 @@ const REFS: Record<string, { kind: string; refs: (o: Obj) => SpecRef[] }> = {
   pvcs: { kind: "PersistentVolumeClaim", refs: uses("PersistentVolumeClaim") },
   gateways: { kind: "Gateway", refs: (o) => o.manifest?.spec.parentRefs ?? [] },
   backends: { kind: "Service", refs: (o) => (o.manifest?.spec.rules ?? []).flatMap((r) => r.backendRefs) },
+  target: { kind: "", refs: (o) => (o.manifest?.spec.scaleTargetRef ? [o.manifest.spec.scaleTargetRef] : []) },
 };
 
 /** The objects that `from` names, for one of these Relations; [] for any other Relation. */

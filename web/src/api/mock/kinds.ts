@@ -95,6 +95,10 @@ const DEFS: KindDef[] = [
     columns: [["last_seen", "Last seen", A, 0], ["type", "Type", S, 0], ["reason", "Reason", S, 0], ["object", "Object", S, 1], ["message", "Message", S, 0], ["count", "Count", N, 2]],
   },
   {
+    group: "autoscaling", version: "v2", kind: "HorizontalPodAutoscaler", resource: "horizontalpodautoscalers", namespaced: true, shortNames: ["hpa"], core: false,
+    columns: [["target", "Target", S, 1], ["metrics", "Metrics", S, 0], ["replicas", "Replicas", N, 0], ["min", "Min", N, 2], ["max", "Max", N, 2], ["status", "Status", S, 0], AGE],
+  },
+  {
     group: "networking.k8s.io", version: "v1", kind: "Ingress", resource: "ingresses", namespaced: true, shortNames: ["ing"], core: false,
     columns: [["class", "Class", S, 1], ["hosts", "Hosts", S, 0], ["address", "Address", S, 1], ["ports", "Ports", S, 2], AGE],
   },
@@ -219,6 +223,7 @@ const REL_TITLES: Record<string, [title: string, target: string]> = {
   policies: ["Policies", ""],
   backends: ["Backends", ""],
   gateways: ["Gateways", ""],
+  target: ["Target", ""],
 };
 
 /** What a Relation says about its members, besides their kind's columns. */
@@ -235,6 +240,7 @@ export function relationsFor(kind: string): string[] {
   if (kind === "Pod") rels.push("node", "services", "configmaps", "secrets", "pvcs");
   if (["Service", "Node", "ConfigMap", "Secret", "PersistentVolumeClaim"].includes(kind)) rels.push("pods");
   if (kind === "PersistentVolumeClaim") rels.push("pv");
+  if (kind === "HorizontalPodAutoscaler") rels.push("target");
   if (ROUTES.includes(kind)) rels.push("policies", "backends", "gateways");
   return rels;
 }

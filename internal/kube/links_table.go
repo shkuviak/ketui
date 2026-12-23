@@ -78,6 +78,7 @@ var linkRelations = map[schema.GroupKind][]linkRelation{
 	gkJob:         podLinks,
 	gkCronJob:     podLinks,
 	gkPVC:         {{name: relPV, refs: namedAt(gkPV, "spec", "volumeName")}},
+	gkHPA:         {{name: relTarget, refs: scaleTarget}},
 	gkHTTPRoute:   routeLinks,
 	gkGRPCRoute:   routeLinks,
 	gkTLSRoute:    routeLinks,
@@ -116,6 +117,12 @@ func podRefs(gk schema.GroupKind) func(*unstructured.Unstructured) []objectRef {
 		}
 		return out
 	}
+}
+
+// scaleTarget is the workload an HPA scales.
+func scaleTarget(u *unstructured.Unstructured) []objectRef {
+	t, _, _ := unstructured.NestedMap(u.Object, "spec", "scaleTargetRef")
+	return appendRef(nil, t, schema.GroupKind{}, u.GetNamespace())
 }
 
 // ---------- Gateway API references ----------
