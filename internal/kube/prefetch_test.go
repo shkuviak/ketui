@@ -12,7 +12,7 @@ import (
 )
 
 func prefetched(cs *ctxState, k *ketuiv1.KindRef, scope ...string) bool {
-	ki, err := cs.find(k)
+	ki, err := cs.find(k, searchAgain)
 	if err != nil {
 		return false
 	}

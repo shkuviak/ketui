@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -175,13 +176,13 @@ func (e *linkEval) find(ref objectRef) linkedObject {
 // informer asks for the objects of a kind in a namespace. It returns their informer once it runs;
 // served = the cluster may have the kind.
 func (e *linkEval) informer(gk schema.GroupKind, ns string) (ci *cachedInformer, served bool) {
-	ki, err := e.cs.servedKind(gk)
+	ki, err := e.cs.find(&ketuiv1.KindRef{Group: gk.Group, Kind: gk.Kind}, askOnce)
+	if errors.Is(err, ErrKindNotFound) {
+		return nil, false
+	}
 	if err != nil {
 		e.notice("Can't tell whether the cluster has %s: %v", gk.Kind, err)
 		return nil, true
-	}
-	if ki == nil {
-		return nil, false
 	}
 	key := e.cs.linkKey(ki, ns)
 	e.res.named = append(e.res.named, key)
@@ -222,29 +223,6 @@ func (cs *ctxState) linkKey(ki *kindInfo, ns string) informerKey {
 		return all
 	}
 	return informerKey{gvr: ki.gvr, ns: ns}
-}
-
-// servedKind finds a kind by group and kind, in the version the cluster prefers (nil = it has none).
-// Unlike find, it doesn't run discovery again for a kind that is absent.
-func (cs *ctxState) servedKind(gk schema.GroupKind) (*kindInfo, error) {
-	ref := &ketuiv1.KindRef{Group: gk.Group, Kind: gk.Kind}
-	if ki := findKind(builtinKinds(), ref); ki != nil && cs.serves(ki) {
-		return ki, nil
-	}
-	if cs.cachedKinds() == nil {
-		cl, err := cs.clients()
-		if err != nil {
-			return nil, err
-		}
-		if ki := cs.lookupKind(cl, ref); ki != nil {
-			return ki, nil
-		}
-	}
-	kinds, err := cs.kindsOf(false)
-	if err != nil {
-		return nil, err
-	}
-	return findKindAnyVersion(kinds, ref), nil
 }
 
 // ---------- attached policies ----------

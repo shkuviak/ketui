@@ -297,26 +297,16 @@ func (p *problemStream) compute(now time.Time) []*ketuiv1.Problem {
 
 // involvedSummary is the cached Summary of an event's involved object, or a minimal one.
 func (p *problemStream) involvedSummary(inv *ketuiv1.ResourceRef) *ketuiv1.Summary {
-	gvk := schema.GroupVersionKind{Group: inv.GetKind().GetGroup(), Version: inv.GetKind().GetVersion(), Kind: inv.GetKind().GetKind()}
-	var gvr schema.GroupVersionResource
-	if ki := builtinByGVK(gvk); ki != nil {
-		gvr = ki.gvr
-	} else {
-		for _, ki := range p.cs.cachedKinds() {
-			if ki.gvk.Group == gvk.Group && ki.gvk.Kind == gvk.Kind {
-				gvr = ki.gvr
-				break
-			}
-		}
-	}
-	if !gvr.Empty() {
-		if n, ok := p.cs.findObject(gvr, inv.GetNamespace(), inv.GetName(), inv.GetUid()); ok {
+	kind := inv.GetKind()
+	// Whatever the version the event names: the cache has the kind in one version.
+	if ki, err := p.cs.find(&ketuiv1.KindRef{Group: kind.GetGroup(), Kind: kind.GetKind()}, knownOnly); err == nil {
+		if n, ok := p.cs.findObject(ki.gvr, inv.GetNamespace(), inv.GetName(), inv.GetUid()); ok {
 			return n.sum
 		}
 	}
 	return &ketuiv1.Summary{Ref: &ketuiv1.ResourceRef{
 		Context:   p.cs.name,
-		Kind:      &ketuiv1.KindRef{Group: gvk.Group, Version: gvk.Version, Kind: gvk.Kind},
+		Kind:      &ketuiv1.KindRef{Group: kind.GetGroup(), Version: kind.GetVersion(), Kind: kind.GetKind()},
 		Namespace: inv.GetNamespace(), Name: inv.GetName(), Uid: inv.GetUid(),
 	}}
 }

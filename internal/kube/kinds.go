@@ -365,6 +365,10 @@ func (cs *ctxState) cachedKinds() []*kindInfo {
 	return kinds
 }
 
+func refOf(gvk schema.GroupVersionKind) *ketuiv1.KindRef {
+	return &ketuiv1.KindRef{Group: gvk.Group, Version: gvk.Version, Kind: gvk.Kind}
+}
+
 func matchKind(ki *kindInfo, k *ketuiv1.KindRef) bool {
 	if ki.gvk.Group != k.GetGroup() {
 		return false
@@ -406,28 +410,9 @@ func findKindAnyVersion(kinds []*kindInfo, k *ketuiv1.KindRef) *kindInfo {
 	return nil
 }
 
-// findCustom finds a kind that isn't built in: in the last discovery, else by asking for it alone,
-// else in a new discovery (a kind asked by a short name, or a CRD added since).
-func (cs *ctxState) findCustom(cl *ctxClients, k *ketuiv1.KindRef) (*kindInfo, error) {
-	if cs.cachedKinds() != nil {
-		kinds, _ := cs.kindsOf(false) // refreshes them when they are old
-		if ki := findKindAnyVersion(kinds, k); ki != nil {
-			return ki, nil
-		}
-	}
-	if ki := cs.lookupKind(cl, k); ki != nil {
-		return ki, nil
-	}
-	kinds, err := cs.kindsOf(cs.cachedKinds() != nil)
-	if err != nil {
-		return nil, err
-	}
-	return findKindAnyVersion(kinds, k), nil
-}
-
 // resolve finds a kind by KindRef, with its columns. Built-in kinds resolve at once.
 func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo, error) {
-	ki, err := cs.find(k)
+	ki, err := cs.find(k, searchAgain)
 	if err != nil {
 		return nil, err
 	}
@@ -437,30 +422,66 @@ func (cs *ctxState) resolve(ctx context.Context, k *ketuiv1.KindRef) (*kindInfo,
 	return ki, nil
 }
 
-// find is resolve without the columns of a custom kind: they may not be read yet.
-func (cs *ctxState) find(k *ketuiv1.KindRef) (*kindInfo, error) {
+// effort is how far to go to find a kind that isn't known yet.
+type effort int
+
+const (
+	knownOnly   effort = iota // never waits for the cluster
+	askOnce                   // asks the cluster, unless it already said which kinds it has: for a kind that may well be absent
+	searchAgain               // also asks for the kinds added since: for a kind that the user names
+)
+
+// find finds a kind by what is known of it: a name (or a short one) and a group, and a version if it
+// matters. A version that isn't the preferred one is honoured. Its printer columns may not be read yet
+// (see resolve). It is the only way from a name to a kind; kindByGVR is the one from a resource.
+func (cs *ctxState) find(k *ketuiv1.KindRef, how effort) (*kindInfo, error) {
 	if k == nil || k.GetKind() == "" {
 		return nil, fmt.Errorf("%w: empty kind", ErrInvalidRequest)
 	}
 	if ki := findKind(builtinKinds(), k); ki != nil && cs.serves(ki) {
 		return ki, nil
 	}
-	cl, err := cs.clients()
-	if err != nil {
-		return nil, err
-	}
-	ki, err := cs.findCustom(cl, k)
+	ki, err := cs.findCustom(k, how)
 	if ki != nil {
 		return ki, nil
 	}
 	// Discovery failed (cluster unreachable?): another version of a built-in kind still resolves.
-	if ki := findKindAnyVersion(builtinKinds(), k); ki != nil {
-		return ki, nil
+	if how == searchAgain {
+		if ki := findKindAnyVersion(builtinKinds(), k); ki != nil {
+			return ki, nil
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	return nil, fmt.Errorf("%w: %s", ErrKindNotFound, kindString(k))
+}
+
+// findCustom finds a kind that isn't built in: in the last discovery, else by asking for it alone, else
+// in a new discovery. nil without an error: the cluster doesn't have it, as far as asked.
+func (cs *ctxState) findCustom(k *ketuiv1.KindRef, how effort) (*kindInfo, error) {
+	if how == knownOnly {
+		return findKindAnyVersion(slices.Concat(cs.cachedKinds(), cs.kinds.lookedUp()), k), nil
+	}
+	cl, err := cs.clients()
+	if err != nil {
+		return nil, err
+	}
+	discovered := cs.cachedKinds() != nil
+	if discovered {
+		kinds, _ := cs.kindsOf(false) // refreshes them when they are old
+		if ki := findKindAnyVersion(kinds, k); ki != nil || how == askOnce {
+			return ki, nil
+		}
+	}
+	if ki := cs.lookupKind(cl, k); ki != nil {
+		return ki, nil
+	}
+	kinds, err := cs.kindsOf(discovered)
+	if err != nil {
+		return nil, err
+	}
+	return findKindAnyVersion(kinds, k), nil
 }
 
 // serves reports whether the cluster has a built-in kind in that version. It is assumed to, until
@@ -488,26 +509,6 @@ func cloneKind(k *ketuiv1.Kind) *ketuiv1.Kind {
 		ShortNames: k.ShortNames, Verbs: k.Verbs, Core: k.Core, Columns: k.Columns,
 		Capabilities: k.Capabilities,
 	}
-}
-
-// kindByGVK finds a kind from an apiVersion/kind pair (owner references, involved objects).
-func (cs *ctxState) kindByGVK(ctx context.Context, gvk schema.GroupVersionKind) *kindInfo {
-	if ki := builtinByGVK(gvk); ki != nil {
-		return ki
-	}
-	kinds := cs.cachedKinds()
-	if kinds == nil {
-		kinds, _ = cs.kindsOf(false)
-	}
-	for _, ki := range kinds {
-		if ki.gvk.Group == gvk.Group && ki.gvk.Kind == gvk.Kind {
-			if gvk.Version != "" && gvk.Version != ki.gvk.Version {
-				return withVersion(ki, gvk.Version)
-			}
-			return ki
-		}
-	}
-	return nil
 }
 
 // kindByGVR finds a kind by resource, preferring discovery (printer columns) over builtins.

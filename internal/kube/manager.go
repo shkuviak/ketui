@@ -388,5 +388,3 @@ func (m *manager) Close() {
 		cs.shutdown(&ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_RECONNECTING, Message: "backend shutting down"})
 	}
 }
-
-func contextBackground() context.Context { return context.Background() }

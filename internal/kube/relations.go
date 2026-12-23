@@ -242,8 +242,8 @@ func (cs *ctxState) evalRelation(ctx context.Context, from node, rel string) rel
 	case relOwner:
 		for _, o := range acc.GetOwnerReferences() {
 			gv := gvFromAPIVersion(o.APIVersion)
-			ki := cs.kindByGVK(ctx, gv.WithKind(o.Kind))
-			if ki == nil {
+			ki, err := cs.find(refOf(gv.WithKind(o.Kind)), askOnce)
+			if err != nil {
 				continue
 			}
 			ons := ns

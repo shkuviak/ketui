@@ -137,10 +137,7 @@ func (cs *ctxState) ownedCandidates(ctx context.Context, from node) []informerKe
 	gk := from.ci.ki.gvk.GroupKind()
 	namespaced := from.ci.ki.kind.GetNamespaced()
 
-	kinds := cs.cachedKinds()
-	if kinds == nil {
-		kinds, _ = cs.kindsOf(false)
-	}
+	kinds, _ := cs.kindsOf(false)
 	byGVR := make(map[schema.GroupVersionResource]*kindInfo, len(kinds))
 	for _, ki := range kinds {
 		byGVR[ki.gvr] = ki

@@ -178,7 +178,7 @@ func (m *manager) summarizeAny(contextName string, obj any) (*ketuiv1.Summary, e
 	}
 	var ki *kindInfo
 	if cs, err := m.ctxState(contextName); err == nil {
-		ki = cs.kindByGVK(contextBackground(), gvk)
+		ki, _ = cs.find(refOf(gvk), askOnce)
 	} else if b := builtinByGVK(gvk); b != nil {
 		ki = b
 	}
