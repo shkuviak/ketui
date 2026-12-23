@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Capability, Health } from '@/gen/ketui/v1/types_pb'
+import { relationTitle } from '@/features/layout/views'
 import { listKinds } from './kinds'
-import { hpaState, podState } from './summary'
-import type { Obj } from './world'
+import { finding, memoryOf } from './problems'
+import { hpaState, podState, summarize } from './summary'
+import type { Obj, World, WorkloadStatus } from './world'
 
 // Contract cases shared with the Backend (testdata/contract/README.md): the mock must follow the
 // Backend's rules, which internal/kube/contract_cases_test.go checks against the same files.
@@ -21,6 +23,19 @@ interface PodCase {
 
 type HPACase = NonNullable<Obj['manifest']> & { name: string; want: Record<string, string> }
 
+interface ObjectCase {
+  name: string
+  object: { kind: string }
+  /** The same object as the mock's World holds it, and its workload's computed status. */
+  mock: Partial<Obj> & { workload?: Partial<WorkloadStatus> }
+  want: { status: string; health: string; fields?: Record<string, string> }
+  problem: { severity: string; reason: string } | null
+}
+
+const DATES = new Set(['start', 'end', 'lastSchedule', 'lastReconcile'])
+const readObjects = () =>
+  JSON.parse(readFileSync(resolve(process.cwd(), '../testdata/contract/objects.json'), 'utf8'), (k, v: unknown) => (DATES.has(k) ? new Date(v as string) : v)) as ObjectCase[]
+
 describe('mock contract', () => {
   it.each(read<PodCase[]>('pod-status.json').map((c) => [c.name, c] as const))('pod status: %s', (_, c) => {
     const o = {
@@ -35,6 +50,22 @@ describe('mock contract', () => {
   it.each(read<HPACase[]>('hpa.json').map((c) => [c.name, c] as const))('HPA: %s', (_, c) => {
     const { fields, health } = hpaState(c)
     expect({ ...fields, health: Health[health] }).toEqual(c.want)
+  })
+
+  it.each(readObjects().map((c) => [c.name, c] as const))('object: %s', (name, c) => {
+    const { workload, ...state } = c.mock
+    const o: Obj = { uid: name, kind: c.object.kind, ns: 'ns', name: 'x', rv: '1', created: new Date('2020-01-01T00:00:00Z'), labels: {}, annotations: {}, owners: [], deleting: false, ...state }
+    const w = { context: 'ctx', quietNamespaces: new Set(), eventsOf: () => [], ownedBy: () => [], countKind: () => 1, get: () => undefined, workloadStatus: () => workload } as unknown as World
+    const { status, health, fields } = summarize(w, o)
+    expect({ status, health: Health[health] }).toEqual({ status: c.want.status, health: c.want.health })
+    delete fields.age
+    if (c.want.fields) expect(fields).toEqual(c.want.fields)
+    const f = finding(w, o, memoryOf(w), new Date())
+    expect(f ? { severity: Health[f.severity], reason: f.reason } : null).toEqual(c.problem)
+  })
+
+  it('titles of Relations before the Backend gave them', () => {
+    for (const [name, { title }] of Object.entries(read<Record<string, { title: string }>>('relations.json'))) expect(relationTitle(name)).toBe(title)
   })
 
   it('capabilities of each kind', () => {
