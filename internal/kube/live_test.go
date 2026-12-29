@@ -21,8 +21,12 @@ func (v *countingView) start() bool {
 	v.onEnd(func() { v.calls <- "end" })
 	return true
 }
-func (v *countingView) first() bool { v.calls <- "first"; return v.ready }
-func (v *countingView) update()     { v.calls <- "update" }
+func (v *countingView) first() bool {
+	ready := v.ready // before the call is announced: the test may then change it
+	v.calls <- "first"
+	return ready
+}
+func (v *countingView) update() { v.calls <- "update" }
 func (v *countingView) dropped(why *ketuiv1.StreamStatus) {
 	v.calls <- "dropped: " + why.GetMessage()
 }
