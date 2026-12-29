@@ -782,6 +782,11 @@ web/src/
 
 `visits` is the page history (user-specs US-5.9, `store/visits.ts`), most recent first, capped at 200, keyed by Contexts (the fleet members, or the Context) + kind + sorted namespaces. A saved `selected` without a `context` (older saves) takes the visit's. A `fleet` that is malformed, or whose first member isn't `context`, is dropped. A recorder subscribed to the tabs store upserts the active Tab's page on every change, so the entry carries the latest filter and cursor row; reopening one calls `tabActions.restore` (pushing the back history) or opens a new Tab for another Context. Malformed entries are dropped on load. It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
 
+`keepUiState` (`store/savedUi.ts`) restores the state at start, then saves each change; `store/persist.ts` is only the format.
+- A failed read is asked again, with backoff, while the loading screen says why. Nothing is written before the state was read.
+- An empty or corrupt state starts fresh: one Tab on the current Context.
+- The state of a newer version (`v` > 2) is left alone: the window starts fresh, says so, and saves nothing.
+
 ### 8.4.1 Layout rendering and edit mode (`features/layout`, user-specs §16)
 - `layout/tree.ts`: pure, tested operations on the proto `LayoutNode` tree: `split(id, dir)`, `remove(id)` (collapses single-child splits), `move(id, targetId, edge)`, `resize(path, delta)`, `setView`, `setSource`, `setColumns`, `effectiveSource(id)` (the default rule of §5.1), `validate` (mirror of the Go rules, so edit mode can show errors before Save), id generation.
 - `LayoutView.tsx` renders the tree recursively with resizable panel groups; each leaf renders its Pane View component (`ResourcePane` for primary/relation, `ContainersPane`, and dock-style `LogsPane`, `YamlPane` read-only, `DescribePane`, `GraphPane`, a metrics view) inside the common pane frame. Pane View components lazy-load as in the dock.
