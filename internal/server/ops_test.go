@@ -18,6 +18,7 @@ import (
 
 	ketuiv1 "ketui/gen/ketui/v1"
 	"ketui/gen/ketui/v1/ketuiv1connect"
+	"ketui/internal/config"
 )
 
 var (
@@ -300,4 +301,31 @@ func TestConvertOpenAPI(t *testing.T) {
 	if convertOpenAPI([]byte(doc), "apps", "v1", "Nope") != "" {
 		t.Fatal("unknown kind should give empty schema")
 	}
+}
+
+func TestBrokenConfigFile(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	c := ketuiv1connect.NewContextServiceClient(h.bearer(), h.http.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	writeTestFile(t, h.cfg.Path(config.ConfigFile), "typo: 1\n")
+	// The change is refused with the reason, instead of rewriting the user's file.
+	_, err := c.UpdateContext(ctx, connect.NewRequest(&ketuiv1.UpdateContextRequest{Context: "dev", Accent: proto.String("teal")}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "typo") {
+		t.Fatalf("UpdateContext: %v", err)
+	}
+	if err := h.cfg.Watch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := c.WatchContexts(ctx, connect.NewRequest(&ketuiv1.WatchContextsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, h.cfg.Path(config.ConfigFile), "typo: 2\n")
+	for stream.Receive() {
+		if strings.Contains(stream.Msg().SettingsError, "typo") {
+			return
+		}
+	}
+	t.Fatalf("WatchContexts never reported the error: %v", stream.Err())
 }
