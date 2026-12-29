@@ -1,12 +1,11 @@
-import { api } from '@/api/client'
 import { fleetOf } from './scope'
 import type { KindId } from '@/lib/k8s'
-import { newTabState, useTabs, type Tab } from './tabs'
-import { useUi, ui, type Theme } from './ui'
+import { newTabState, type Tab } from './tabs'
+import type { Theme } from './ui'
 import type { JsonValue } from '@bufbuild/protobuf'
 import { treeFromJson, treeToJson } from '@/features/layout/tree'
-import { MAX_BOOKMARKS, useBookmarks, type Bookmark } from './bookmarks'
-import { MAX_VISITS, useVisits, type Visit } from './visits'
+import { MAX_BOOKMARKS, type Bookmark } from './bookmarks'
+import { MAX_VISITS, type Visit } from './visits'
 
 /** ui_state_json, version 1 (before customisable Layouts). Only read, for migration. */
 export interface UiStateV1 {
@@ -158,8 +157,26 @@ export function parseBookmarks(v: unknown): Bookmark[] {
   return out.slice(0, MAX_BOOKMARKS)
 }
 
+export interface SavedUi {
+  tabs: Tab[]
+  activeId: string | null
+  theme?: Theme
+  visits: Visit[]
+  bookmarks: Bookmark[]
+}
+
+/** A state written by a newer KETUI, which can still read it: not to be replaced. */
+export function isNewerState(json: string): boolean {
+  try {
+    const raw: unknown = JSON.parse(json)
+    return isRecord(raw) && typeof raw.v === 'number' && raw.v > 2
+  } catch {
+    return false
+  }
+}
+
 /** Parses ui_state_json (v2, or v1 migrated); returns null for empty/unknown/corrupt input. */
-export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[]; bookmarks: Bookmark[] } | null {
+export function parseState(json: string): SavedUi | null {
   if (!json) return null
   let raw: unknown
   try {
@@ -194,58 +211,4 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
   }
   const theme = s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : undefined
   return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits), bookmarks: parseBookmarks(s.bookmarks) }
-}
-
-export async function loadState(): Promise<ReturnType<typeof parseState>> {
-  try {
-    const res = await api().state.getState({})
-    return parseState(res.uiStateJson)
-  } catch {
-    return null
-  }
-}
-
-/** Saves the UI state through StateService, debounced by 1s. */
-export function startStateSaver(): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let last = ''
-  const flush = () => {
-    const s = useTabs.getState()
-    if (!s.hydrated) return
-    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits, useBookmarks.getState().bookmarks)
-    if (json === last) return
-    last = json
-    api()
-      .state.saveState({ uiStateJson: json })
-      .catch(() => {
-        last = '' // retry on next change
-      })
-  }
-  const schedule = () => {
-    clearTimeout(timer)
-    timer = setTimeout(flush, 1000)
-  }
-  const u1 = useTabs.subscribe(schedule)
-  const u3 = useVisits.subscribe(schedule)
-  const u4 = useBookmarks.subscribe(schedule)
-  const u2 = useUi.subscribe((s, p) => {
-    if (s.theme !== p.theme) schedule()
-  })
-  const onHide = () => {
-    clearTimeout(timer)
-    flush()
-  }
-  window.addEventListener('pagehide', onHide)
-  return () => {
-    u1()
-    u2()
-    u3()
-    u4()
-    window.removeEventListener('pagehide', onHide)
-    clearTimeout(timer)
-  }
-}
-
-export function applyLoadedTheme(theme: Theme | undefined) {
-  if (theme) ui.setTheme(theme)
 }

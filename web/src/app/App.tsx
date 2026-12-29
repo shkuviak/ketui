@@ -5,8 +5,8 @@ import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installKeyListener, LEVEL, useKeys, useScope } from '@/keys/keys'
 import { startBackendMonitor, useCluster } from '@/store/cluster'
-import { applyLoadedTheme, loadState, startStateSaver } from '@/store/persist'
-import { newTabState, tabActions, useActiveTab, useTabs } from '@/store/tabs'
+import { keepUiState, useRestoreError } from '@/store/savedUi'
+import { useActiveTab, useTabs } from '@/store/tabs'
 import { resolvedDark, useUi } from '@/store/ui'
 import { TabBar, Logo } from '@/features/tabs/TabBar'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
@@ -20,8 +20,7 @@ import { ContextPicker, NamespacePicker, SortPicker, UrlPicker } from '@/feature
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { HistoryPanel } from '@/features/history/HistoryPanel'
 import { BookmarksDialog } from '@/features/bookmarks/BookmarksDialog'
-import { bookmarkActions } from '@/store/bookmarks'
-import { startVisitRecorder, visitActions } from '@/store/visits'
+import { startVisitRecorder } from '@/store/visits'
 import { startRunsGc } from '@/store/commands'
 import { RunMenu } from '@/features/commands/RunMenu'
 import { Kbd } from '@/components/ui/kbd'
@@ -64,51 +63,27 @@ function useDocumentTitle() {
   }, [context])
 }
 
-/**
- * Boot: start the Backend monitor (Hello + WatchContexts + WatchLayouts),
- * restore Tabs from StateService, or create the first Tab on the
- * kubeconfig's current Context, default namespace, Pods (US-1.2/1.3).
- */
+/** Boot: follows the Backend, and restores what the user left. True once there is something to show. */
 function useBoot() {
   const hydrated = useTabs((s) => s.hydrated)
-  const contextsLoaded = useCluster((s) => s.contextsLoaded)
-  const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadState>> | undefined>(undefined)
-
   useEffect(() => {
     installKeyListener()
     const ac = new AbortController()
     startBackendMonitor(ac.signal)
-    void loadState().then((s) => {
-      applyLoadedTheme(s?.theme)
-      setLoaded(s)
-    })
-    return () => ac.abort()
-  }, [])
-
-  useEffect(() => {
-    if (hydrated || loaded === undefined) return
-    if (loaded?.visits.length) visitActions.hydrate(loaded.visits)
-    if (loaded?.bookmarks.length) bookmarkActions.hydrate(loaded.bookmarks)
-    if (loaded && loaded.tabs.length) {
-      tabActions.hydrate(loaded.tabs, loaded.activeId)
-      return
+    const stopKeeping = keepUiState()
+    return () => {
+      ac.abort()
+      stopKeeping()
     }
-    if (!contextsLoaded) return
-    const ctxs = useCluster.getState().contexts
-    const cur = ctxs.find((c) => c.current) ?? ctxs[0]
-    if (cur) tabActions.hydrate([newTabState(cur.name, [cur.defaultNamespace || 'default'])], null)
-    else tabActions.hydrate([], null)
-  }, [hydrated, loaded, contextsLoaded])
+  }, [])
 
   useEffect(() => {
     if (!hydrated) return
     prefetchHeavyPanes()
     const stopRecorder = startVisitRecorder()
-    const stopSaver = startStateSaver()
     const stopRunsGc = startRunsGc()
     return () => {
       stopRecorder()
-      stopSaver()
       stopRunsGc()
     }
   }, [hydrated])
@@ -125,11 +100,13 @@ function GlobalKeys() {
 
 function Splash() {
   const backend = useCluster((s) => s.backend)
+  const error = useRestoreError((s) => s.error)
   return (
     <div className="flex h-full items-center justify-center">
       <div className="flex flex-col items-center gap-3 text-fg-subtle">
         <Logo className="size-7 animate-pulse-soft" />
-        <span className="text-xs">{backend === 'down' ? 'Waiting for the Backend…' : 'Connecting…'}</span>
+        <span className="text-xs">{backend === 'down' ? 'Waiting for the Backend…' : error ? 'Can’t read your saved Tabs, trying again…' : 'Connecting…'}</span>
+        {backend !== 'down' && error && <span className="mono max-w-lg px-6 text-center text-2xs">{error}</span>}
       </div>
     </div>
   )
