@@ -107,6 +107,12 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 **US-5.7** Health is shown as a coloured dot and a short status: ● ok, ◐ progressing, ▲ warning, ✖ error, ○ unknown. Rows update live, briefly highlighting what changed.
 **US-5.8** Layouts are fully customisable: see §16.
 **US-5.9** `Shift+H` (`Alt+H` while typing, or "history" in the Command Bar) opens the page history in a side panel: every page I have shown in a Primary Pane, across Tabs and Contexts, most recent first. A page is a kind in a Context and Namespace Scope; each entry shows the resource I had selected, the filter I had typed, the namespaces, the Context when it is not the Tab's, and how long ago. Revisiting a page moves it to the top and keeps its latest filter and selected row. I type to search (every word must match the page, namespace, filter, resource name or Context), `Enter` reopens the page in the current Tab with that filter and row (`Esc` then goes back), `Alt+Enter` opens it in a new Tab, and a page from another Context always opens in a new Tab. The cursor starts on the previous page, so `Shift+H` `Enter` jumps back one page even across Tabs. `Shift+Del` forgets an entry. The history is kept across restarts (the last 200 pages).
+**US-5.12 Bookmarks**: `Shift+B` (`Alt+B` while typing, or "bookmarks" in the Command Bar) lists my bookmarks, last used first, to see the resources matching a name across kinds without typing the filter again.
+- **Save this filter** keeps the Primary Pane's filter alone. **Save this page** keeps its kind and namespaces too. With a new filter typed, the cursor starts on the first, so `Shift+B` `Enter` saves it; otherwise it starts on the last used bookmark, so the same keys apply it.
+- A filter bookmark applies to the kind shown. While the Primary Pane's filter is a bookmarked one, changing kind (`:svc`, the Command Bar) keeps it, until I clear or change it. The Problems, Timeline and port-forward views never inherit it, so it can't hide a problem. A drill-in doesn't either.
+- A page bookmark opens its kind, namespaces and filter in the current Tab (`Esc` goes back).
+- Bookmarks name no Context: they work in every Tab. I type to search them, `Shift+Del` removes one, and they are kept across restarts (the last 100 used).
+
 **US-5.10 Preview panes in the dock**: `y`, `d`, `x` and the logs of one pod (`l`) open a **preview** pane: its title is in italics, and the next one of the same type replaces it in place. Browsing with `y`, `Esc`, `j`, `y` therefore keeps one YAML pane instead of piling them up. The pin button on its tab, `Shift+P` in the dock or a double-click on the tab pins the pane, and the next preview then opens beside it. Edits, shells, command output and the logs of a Selection are always pinned.
 **US-5.11 Policies of a route**: selecting an HTTPRoute, a GRPCRoute or a TLSRoute lists the policies that affect it, live: those of Envoy Gateway (SecurityPolicy, BackendTrafficPolicy, ClientTrafficPolicy, EnvoyExtensionPolicy) and BackendTLSPolicy.
 - The **Via** column says why each one is there: `this httproute` (with the rule, if it targets one), `gateway/public` for one inherited from its Gateway (with the listener), `service/api` for one on a backend. A policy that applies for several reasons is one row that names them all.
@@ -370,6 +376,7 @@ With rows marked, only the marked rows are copied.
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
+| `Shift+B` / `Alt+B` | Bookmarks (US-5.12); `Alt+B` also while typing |
 | `Tab` / `Shift+Tab` | Focus next / previous Pane |
 | `Shift+P` | Pin the dock's preview pane (US-5.10) |
 | `z` / `Shift+Z` | Dock (logs, shells, YAML…): minimise to its tab strip, its panes still open and running, and back / maximise over the Tab and back. A click on the minimised strip restores it; opening a pane does too. In the Timeline `z` is its time window. |

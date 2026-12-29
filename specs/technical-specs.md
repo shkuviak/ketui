@@ -737,8 +737,11 @@ web/src/
   presets?: Record<kindKey, string>,                 // chosen preset per kind
   drafts?: Record<kindKey, { preset: string, root: LayoutNode }> }>,  // unsaved Tab tweaks
   theme?: 'light'|'dark'|'system',
-  visits?: Array<{ context, fleet?: string[], kind: KindRef, namespaces: string[], filter?, selected?: SelRef, at: number }> }
+  visits?: Array<{ context, fleet?: string[], kind: KindRef, namespaces: string[], filter?, selected?: SelRef, at: number }>,
+  bookmarks?: Array<{ filter: string, page?: { kind: KindRef, namespaces: string[] } }> }
 ```
+`bookmarks` (user-specs US-5.12, `store/bookmarks.ts`) are last used first, capped at 100, keyed by filter and page. `tabActions.setPrimaryKind` keeps a filter equal to a bookmark without a `page`: the rule reads the saved list, so a Tab holds no extra state. Malformed entries are dropped on load.
+
 `visits` is the page history (user-specs US-5.9, `store/visits.ts`), most recent first, capped at 200, keyed by Contexts (the fleet members, or the Context) + kind + sorted namespaces. A saved `selected` without a `context` (older saves) takes the visit's. A `fleet` that is malformed, or whose first member isn't `context`, is dropped. A recorder subscribed to the tabs store upserts the active Tab's page on every change, so the entry carries the latest filter and cursor row; reopening one calls `tabActions.restore` (pushing the back history) or opens a new Tab for another Context. Malformed entries are dropped on load. It is saved, debounced by 1s, through `StateService.SaveState`. Drafts' `root` is the protojson of `LayoutNode`. `overrides` are keyed by **Pane key**: `primary` for the Primary Pane (whatever its id), else the Pane id. v1 state migrates on load: `overrides["0"]` (the only override the UI ever set) becomes `overrides.primary`, other indexes and `splitters` are dropped, and every Tab starts on the default preset.
 
 ### 8.4.1 Layout rendering and edit mode (`features/layout`, user-specs §16)

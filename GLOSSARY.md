@@ -71,6 +71,10 @@ One of several named Layouts for the same kind (for example "overview" and "debu
 **Pane View**
 What a Pane shows: a relation table, logs, YAML, describe, graph, metrics or a terminal.
 
+**Bookmark**
+A filter the user saved, usable in any Context. A filter Bookmark applies to the kind shown and stays when the kind changes; a page Bookmark also opens its kind and Namespace Scope.
+_Avoid_: favorite, saved view (a Layout is what arranges Panes).
+
 **App Command**
 Something the app does wherever you are (open the Problems or Timeline view, open a Tab, page history, help, theme…), reached by a global key, by the Command Bar, or both.
 _Avoid_: Command (that's a custom command run on a resource), action (a built-in operation on a resource).
