@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Capability, Health } from '@/gen/ketui/v1/types_pb'
+import { effectiveSource, issueText, leaves, treeFromJson, validate } from '@/features/layout/tree'
 import { relationTitle } from '@/features/layout/views'
-import { listKinds } from './kinds'
+import { listKinds, RELATION_NAMES } from './kinds'
 import { finding, memoryOf } from './problems'
 import { hpaState, podState, summarize } from './summary'
 import type { Obj, World, WorkloadStatus } from './world'
@@ -79,5 +80,14 @@ describe('mock contract', () => {
     const want = read<Record<string, string[]>>('columns.json')
     const got = Object.fromEntries(listKinds().filter((k) => want[`${k.group}/${k.kind}`]).map((k) => [`${k.group}/${k.kind}`, k.columns.map((c) => c.key)]))
     expect(got).toEqual(Object.fromEntries(Object.keys(got).map((id) => [id, want[id]])))
+  })
+
+  // Valid = the case says which Pane each Pane follows ('' = none).
+  it.each(read<Array<{ name: string; root: unknown; sources?: Record<string, string> }>>('layout-rules.json').map((c) => [c.name, c] as const))('Layout rule: %s', (_, c) => {
+    const root = treeFromJson(c.root)
+    const issues = validate(root, { relations: RELATION_NAMES }).map(issueText)
+    if (!c.sources) return expect(issues).not.toEqual([])
+    expect(issues).toEqual([])
+    expect(Object.fromEntries(leaves(root).map((p) => [p.id, effectiveSource(root, p.id) ?? '']))).toEqual(c.sources)
   })
 })

@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { LayoutPresetSchema, StateService, type GetLayoutsResponse } from "../../gen/ketui/v1/services_pb";
 import { KindRefSchema } from "../../gen/ketui/v1/types_pb";
-import { effectiveSource, leaves, mkPane, mkSplit, type Dir } from "../../features/layout/tree";
+import { mkPane, mkSplit, type Dir } from "../../features/layout/tree";
 import type { LayoutNode } from "../../gen/ketui/v1/services_pb";
 import { createMockTransport } from "./index";
 import { resetUserLayouts } from "./layouts";
@@ -41,33 +41,11 @@ function shape(n: LayoutNode | undefined): string {
 beforeEach(() => resetUserLayouts());
 
 describe("mock layouts", () => {
-  it("ships the built-in presets of technical-specs §5.1", async () => {
+  it("ships the built-in presets of the Backend", async () => {
     const { layouts } = await state.getLayouts({});
     const get = (group: string, kind: string) => layouts.find((l) => (l.kind?.group ?? "") === group && (l.kind?.kind ?? "") === kind)!;
-    const table = (group: string, kind: string) => get(group, kind).presets.map((p) => `${p.name}: ${shape(p.root)}`);
-    for (const k of ["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"]) {
-      expect(table("apps", k)).toEqual(["overview: P 60 | (pods 55 / events 45) 40", "debug: P 45 | (pods 35 / logs 65) 55"]);
-    }
-    expect(table("", "Pod")).toEqual(["overview: P 60 | (containers 50 / events 50) 40", "debug: P 45 | (containers 25 / logs 50 / events 25) 55"]);
-    expect(table("", "Service")).toEqual(["overview: P 60 | (pods 55 / events 45) 40", "debug: P 45 | (pods 35 / logs 65) 55"]);
-    expect(table("", "Node")).toEqual(["overview: P 60 | (pods 55 / events 45) 40", "debug: P 45 | (pods 50 / metrics 50) 55"]);
-    expect(table("", "ConfigMap")).toEqual(["overview: P 60 | pods 40"]);
-    expect(table("", "Secret")).toEqual(["overview: P 60 | pods 40"]);
-    expect(table("", "PersistentVolumeClaim")).toEqual(["overview: P 60 | (pods 50 / pv 50) 40"]);
-    expect(table("batch", "Job")).toEqual(["overview: P 60 | (pods 55 / events 45) 40", "debug: P 45 | (pods 35 / logs 65) 55"]);
-    expect(table("batch", "CronJob")).toEqual(["overview: P 60 | (owned 55 / events 45) 40"]);
-    expect(table("autoscaling", "HorizontalPodAutoscaler")).toEqual(["overview: P 60 | (target 35 / events 65) 40"]);
-    for (const k of ["HTTPRoute", "GRPCRoute", "TLSRoute"]) {
-      expect(table("gateway.networking.k8s.io", k)).toEqual(["overview: P 60 | (policies 40 / backends 25 / events 35) 40"]);
-    }
-    expect(table("", "")).toEqual(["overview: P 60 | (owned 55 / events 45) 40"]);
+    expect(shape(get("apps", "Deployment").presets[0].root)).toBe("P 60 | (pods 55 / events 45) 40");
     expect(layouts.every((l) => l.builtin && l.presets.every((p) => p.builtin && !p.overridden))).toBe(true);
-    // No explicit sources: events under pods follows the selected pod, debug logs follow pods / containers.
-    const dep = get("apps", "Deployment");
-    expect(leaves(dep.presets[0].root).every((p) => !p.source)).toBe(true);
-    expect(effectiveSource(dep.presets[0].root, "events")).toBe("pods");
-    expect(effectiveSource(dep.presets[1].root, "logs")).toBe("pods");
-    expect(effectiveSource(get("", "Pod").presets[1].root, "logs")).toBe("containers");
   });
 
   it("saves a new preset, pushes it to WatchLayouts and persists it", async () => {

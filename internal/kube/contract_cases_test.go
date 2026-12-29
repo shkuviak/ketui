@@ -1,11 +1,7 @@
 package kube
 
 import (
-	"encoding/json"
-	"flag"
 	"maps"
-	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,21 +14,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	ketuiv1 "ketui/gen/ketui/v1"
+	"ketui/internal/contract"
 )
 
 // Contract cases shared with the web mock transport (testdata/contract/README.md): the mock the
 // Frontend's tests run against must follow these rules too.
-
-func readContract(t *testing.T, name string, v any) {
-	t.Helper()
-	b, err := os.ReadFile("../../testdata/contract/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, v); err != nil {
-		t.Fatalf("%s: %v", name, err)
-	}
-}
 
 func TestContractPodStatus(t *testing.T) {
 	var cases []struct {
@@ -47,7 +33,7 @@ func TestContractPodStatus(t *testing.T) {
 		}
 		Want struct{ Status, Health string }
 	}
-	readContract(t, "pod-status.json", &cases)
+	contract.Read(t, "pod-status.json", &cases)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			pod := &corev1.Pod{
@@ -101,7 +87,7 @@ func TestContractHPA(t *testing.T) {
 		Spec, Status map[string]any
 		Want         map[string]string
 	}
-	readContract(t, "hpa.json", &cases)
+	contract.Read(t, "hpa.json", &cases)
 	for _, c := range cases {
 		s := &ketuiv1.Summary{Fields: map[string]string{}}
 		if err := summarizeHPA(s, &unstructured.Unstructured{Object: map[string]any{"spec": c.Spec, "status": c.Status}}); err != nil {
@@ -117,7 +103,7 @@ func TestContractHPA(t *testing.T) {
 
 func TestContractCapabilities(t *testing.T) {
 	var want map[string][]string
-	readContract(t, "capabilities.json", &want)
+	contract.Read(t, "capabilities.json", &want)
 	for kind, caps := range want {
 		group, k, _ := strings.Cut(kind, "/")
 		gk := schema.GroupKind{Group: group, Kind: k}
@@ -145,7 +131,7 @@ func TestContractObjects(t *testing.T) {
 		}
 		Problem *struct{ Severity, Reason string }
 	}
-	readContract(t, "objects.json", &cases)
+	contract.Read(t, "objects.json", &cases)
 	p := &problemStream{live: &live{m: &manager{}}}
 	name := func(h ketuiv1.Health) string { return strings.TrimPrefix(h.String(), "HEALTH_") }
 	for _, c := range cases {
@@ -178,34 +164,6 @@ func TestContractObjects(t *testing.T) {
 	}
 }
 
-var updateContract = flag.Bool("update-contract", false, "rewrite the testdata/contract files that the Backend generates")
-
-// checkGenerated compares a contract file with what the Backend says (rewritten first with -update-contract).
-func checkGenerated[T any](t *testing.T, file string, got map[string]T) {
-	t.Helper()
-	if *updateContract {
-		b, err := json.MarshalIndent(got, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile("../../testdata/contract/"+file, append(b, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var want map[string]T
-	readContract(t, file, &want)
-	for k, v := range got {
-		if !reflect.DeepEqual(v, want[k]) {
-			t.Errorf("%s: %s: got %v, want %v", file, k, v, want[k])
-		}
-	}
-	for k := range want {
-		if _, ok := got[k]; !ok {
-			t.Errorf("%s: %s isn't one of the Backend's", file, k)
-		}
-	}
-}
-
 // TestContractColumns: the Column keys of each typed kind, in order. They are what Layouts,
 // column filters (`restarts:>3`) and sorts name, so the mock must use the same ones.
 func TestContractColumns(t *testing.T) {
@@ -217,7 +175,7 @@ func TestContractColumns(t *testing.T) {
 		}
 		got[gk.Group+"/"+gk.Kind] = keys
 	}
-	checkGenerated(t, "columns.json", got)
+	contract.CheckGenerated(t, "columns.json", got)
 }
 
 type contractRelation struct {
@@ -240,7 +198,7 @@ func TestContractRelations(t *testing.T) {
 		}
 		rels[name] = r
 	}
-	checkGenerated(t, "relations.json", rels)
+	contract.CheckGenerated(t, "relations.json", rels)
 
 	other := relationNames(schema.GroupKind{Kind: "*"})
 	kinds := map[string][]string{"*": other}
@@ -255,5 +213,5 @@ func TestContractRelations(t *testing.T) {
 	for gk := range linkRelations {
 		add(gk)
 	}
-	checkGenerated(t, "kind-relations.json", kinds)
+	contract.CheckGenerated(t, "kind-relations.json", kinds)
 }

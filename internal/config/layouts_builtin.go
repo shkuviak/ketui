@@ -40,7 +40,7 @@ func preset(name string, root *ketuiv1.LayoutNode) *ketuiv1.LayoutPreset {
 }
 
 // builtinPresets returns fresh copies of the built-in presets, per kind, in table order
-// (technical-specs §5.1). The Go table and the Frontend mock must match.
+// (technical-specs §5.1). The Frontend mock reads them from testdata/contract/builtin-layouts.json.
 func builtinPresets() []*userLayout {
 	podsEvents := func() []*ketuiv1.LayoutPreset {
 		return []*ketuiv1.LayoutPreset{

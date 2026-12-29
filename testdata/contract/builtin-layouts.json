@@ -1,0 +1,1147 @@
+{
+  "/": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "owned",
+                      "relation": "owned",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "/ConfigMap": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "pane": {
+                "id": "pods",
+                "relation": "pods",
+                "view": "relation"
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "/Node": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "metrics",
+                      "view": "metrics"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  50,
+                  50
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "/PersistentVolumeClaim": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "pv",
+                      "relation": "pv",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  50,
+                  50
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "/Pod": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "containers",
+                      "view": "containers"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  50,
+                  50
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "containers",
+                      "view": "containers"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  25,
+                  50,
+                  25
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "/Secret": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "pane": {
+                "id": "pods",
+                "relation": "pods",
+                "view": "relation"
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "/Service": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "apps/DaemonSet": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "apps/Deployment": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "apps/ReplicaSet": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "apps/StatefulSet": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "autoscaling/HorizontalPodAutoscaler": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "target",
+                      "relation": "target",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "batch/CronJob": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "owned",
+                      "relation": "owned",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "batch/Job": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  55,
+                  45
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "pods",
+                      "relation": "pods",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "logs",
+                      "view": "logs"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  35,
+                  65
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            45,
+            55
+          ]
+        }
+      }
+    }
+  ],
+  "gateway.networking.k8s.io/GRPCRoute": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "policies",
+                      "relation": "policies",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "backends",
+                      "relation": "backends",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  40,
+                  25,
+                  35
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "gateway.networking.k8s.io/HTTPRoute": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "policies",
+                      "relation": "policies",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "backends",
+                      "relation": "backends",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  40,
+                  25,
+                  35
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ],
+  "gateway.networking.k8s.io/TLSRoute": [
+    {
+      "name": "overview",
+      "root": {
+        "split": {
+          "children": [
+            {
+              "pane": {
+                "id": "main",
+                "view": "primary"
+              }
+            },
+            {
+              "split": {
+                "children": [
+                  {
+                    "pane": {
+                      "id": "policies",
+                      "relation": "policies",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "backends",
+                      "relation": "backends",
+                      "view": "relation"
+                    }
+                  },
+                  {
+                    "pane": {
+                      "id": "events",
+                      "relation": "events",
+                      "view": "relation"
+                    }
+                  }
+                ],
+                "direction": "SPLIT_DIRECTION_COLUMN",
+                "sizes": [
+                  40,
+                  25,
+                  35
+                ]
+              }
+            }
+          ],
+          "direction": "SPLIT_DIRECTION_ROW",
+          "sizes": [
+            60,
+            40
+          ]
+        }
+      }
+    }
+  ]
+}

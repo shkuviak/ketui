@@ -18,8 +18,12 @@ the mock the Frontend's tests run against follows the Backend's rules.
   `web/src/api/mock/kinds.ts`): what Layouts, column filters and sorts name.
 - `relations.json` and `kind-relations.json`: the Relations, and those of each kind in the order they are
   offered (`*` = any other kind) (`internal/kube/relations.go`, `web/src/api/mock/kinds.ts`, which reads them).
+- `builtin-layouts.json`: the built-in Layout Presets of each kind (`/` = the default Layout)
+  (`internal/config/layouts_builtin.go`, `web/src/api/mock/layouts.ts`, which reads this file).
+- `layout-rules.json`: Layout trees. A valid one has `sources`: the Pane each Pane follows (empty = none)
+  (`internal/config/layouts_validate.go`, `web/src/features/layout/tree.ts`).
 
-The Backend generates `columns.json`, `relations.json` and `kind-relations.json`; after a change there, run
-`go test ./internal/kube -run TestContract -update-contract`.
+The Backend generates `columns.json`, `relations.json`, `kind-relations.json` and `builtin-layouts.json`; after
+a change there, run `go test ./internal/kube ./internal/config -run TestContract -update-contract`.
 
-Run by `internal/kube/contract_cases_test.go` and `web/src/api/mock/contract.test.ts`.
+Run by `internal/kube/contract_cases_test.go`, `internal/config/contract_test.go` and `web/src/api/mock/contract.test.ts`.

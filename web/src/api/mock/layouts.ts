@@ -4,44 +4,12 @@ import { create, toJson, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { GetLayoutsResponseSchema, LayoutNodeSchema, LayoutPresetSchema, LayoutSchema, type GetLayoutsResponse, type Layout, type LayoutNode, type LayoutPreset } from "../../gen/ketui/v1/services_pb";
 import { KindRefSchema, type KindRef } from "../../gen/ketui/v1/types_pb";
-import { drivesNext, issueText, leaves, mkPane, mkSplit, updatePane, validate, validatePresetName } from "../../features/layout/tree";
+import contractLayouts from "../../../../testdata/contract/builtin-layouts.json";
+import { drivesNext, issueText, leaves, treeFromJson, updatePane, validate, validatePresetName } from "../../features/layout/tree";
 import { RELATION_NAMES } from "./kinds";
 
-type Spec = { group: string; kind: string; overview: () => LayoutNode; debug?: () => LayoutNode };
-
-const P = () => mkPane({ id: "main", view: "primary" });
-const rel = (relation: string) => mkPane({ id: relation, view: "relation", relation });
-
-/** P 60 | (a / b) */
-const two = (a: LayoutNode, b: LayoutNode, sa: number, sb: number, left = 60) => mkSplit("row", [left, 100 - left], [P(), mkSplit("column", [sa, sb], [a, b])]);
-const podsEvents = () => two(rel("pods"), rel("events"), 55, 45);
-const podsLogs = () => two(rel("pods"), mkPane({ id: "logs", view: "logs" }), 35, 65, 45);
-const ownedEvents = () => two(rel("owned"), rel("events"), 55, 45);
-
-/** Built-in presets, exactly as in technical-specs §5.1 (pane ids: `main` for P, else the relation or view name). */
-const BUILTIN: Spec[] = [
-  ...["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"].map((kind) => ({ group: "apps", kind, overview: podsEvents, debug: podsLogs })),
-  {
-    group: "",
-    kind: "Pod",
-    overview: () => two(mkPane({ id: "containers", view: "containers" }), rel("events"), 50, 50),
-    debug: () =>
-      mkSplit("row", [45, 55], [P(), mkSplit("column", [25, 50, 25], [mkPane({ id: "containers", view: "containers" }), mkPane({ id: "logs", view: "logs" }), rel("events")])]),
-  },
-  { group: "", kind: "Service", overview: podsEvents, debug: podsLogs },
-  { group: "", kind: "Node", overview: podsEvents, debug: () => two(rel("pods"), mkPane({ id: "metrics", view: "metrics" }), 50, 50, 45) },
-  ...["ConfigMap", "Secret"].map((kind) => ({ group: "", kind, overview: () => mkSplit("row", [60, 40], [P(), rel("pods")]) })),
-  { group: "", kind: "PersistentVolumeClaim", overview: () => two(rel("pods"), rel("pv"), 50, 50) },
-  { group: "batch", kind: "Job", overview: podsEvents, debug: podsLogs },
-  { group: "batch", kind: "CronJob", overview: ownedEvents },
-  { group: "autoscaling", kind: "HorizontalPodAutoscaler", overview: () => two(rel("target"), rel("events"), 35, 65) },
-  ...["HTTPRoute", "GRPCRoute", "TLSRoute"].map((kind) => ({
-    group: "gateway.networking.k8s.io",
-    kind,
-    overview: () => mkSplit("row", [60, 40], [P(), mkSplit("column", [40, 25, 35], [rel("policies"), rel("backends"), rel("events")])]),
-  })),
-  { group: "", kind: "", overview: ownedEvents },
-];
+/** The Backend's built-in presets, by `group/kind`. */
+const BUILTIN: Record<string, Array<{ name: string; root: unknown }>> = contractLayouts;
 
 const kindRef = (group: string, kind: string): KindRef => create(KindRefSchema, { group, kind });
 const keyOf = (k: { group: string; kind: string } | undefined) => `${k?.group ?? ""}/${k?.kind ?? ""}`;
@@ -52,10 +20,8 @@ export function kindText(k: { group: string; kind: string } | undefined): string
   return `${k.group || "v1"}/${k.kind}`;
 }
 
-function builtinPresets(spec: Spec): LayoutPreset[] {
-  const out = [create(LayoutPresetSchema, { name: "overview", root: spec.overview(), builtin: true })];
-  if (spec.debug) out.push(create(LayoutPresetSchema, { name: "debug", root: spec.debug(), builtin: true }));
-  return out;
+function builtinPresets(k: { group: string; kind: string }): LayoutPreset[] {
+  return (BUILTIN[keyOf(k)] ?? []).map((p) => create(LayoutPresetSchema, { name: p.name, root: treeFromJson(p.root), builtin: true }));
 }
 
 // ---------- user presets (the mock's layouts.yaml) ----------
@@ -109,8 +75,7 @@ function userPresets(k: { group: string; kind: string }): Array<{ name: string; 
 // ---------- merging ----------
 
 function merged(k: { group: string; kind: string }): Layout | undefined {
-  const spec = BUILTIN.find((s) => s.group === k.group && s.kind === k.kind);
-  const presets = spec ? builtinPresets(spec) : [];
+  const presets = builtinPresets(k);
   for (const up of userPresets(k)) {
     const i = presets.findIndex((p) => p.name === up.name);
     if (i >= 0 && presets[i].builtin) presets[i] = create(LayoutPresetSchema, { name: up.name, root: up.root, builtin: false, overridden: true });
@@ -130,7 +95,10 @@ function withDrivesNext(root: LayoutNode | undefined): LayoutNode | undefined {
 
 export function layoutsResponse(): GetLayoutsResponse {
   const kinds = new Map<string, { group: string; kind: string }>();
-  for (const s of BUILTIN) kinds.set(keyOf(s), { group: s.group, kind: s.kind });
+  for (const id of Object.keys(BUILTIN)) {
+    const [group, kind] = id.split("/");
+    kinds.set(id, { group, kind });
+  }
   for (const u of loadUser()) kinds.set(keyOf(u.kind), { group: u.kind.group, kind: u.kind.kind });
   const layouts = [...kinds.values()].map(merged).filter((l): l is Layout => !!l);
   return create(GetLayoutsResponseSchema, { layouts, loadError: "" });
