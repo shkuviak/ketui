@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package ketui.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "ketui/gen/ketui/v1;ketuiv1";
+
+// ================= Diagnostics =================
+//
+// What the Backend is doing: its ongoing tasks on the clusters, and its last logs. Read-only, and
+// kept in memory only. See specs/technical-specs.md §7.7 and GLOSSARY: Task.
+
+service DiagnosticsService {
+  // The running and last finished tasks at once, then again when they change (at most a few times
+  // a second).
+  rpc WatchTasks(WatchTasksRequest) returns (stream WatchTasksResponse);
+
+  // The kept log entries at once (possibly none), then the new ones as they come. Oldest first.
+  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
+}
+
+message WatchTasksRequest {}
+
+message WatchTasksResponse {
+  repeated Task running = 1;  // oldest first
+  repeated Task finished = 2; // last finished first
+}
+
+// Something the Backend does on a cluster.
+message Task {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_LOAD = 1;      // the first list of a kind, until its objects are in the cache
+    KIND_DISCOVERY = 2; // the kinds of the cluster, CRDs included
+    KIND_REQUEST = 3;   // one request, until its answer is read; finished ones are kept if slow or failed
+    KIND_QUEUED = 4;    // a request that waits for its turn (rate limit, priorities); never kept
+  }
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_RUNNING = 1;
+    STATE_DONE = 2;
+    STATE_FAILED = 3;
+    STATE_CANCELLED = 4;
+  }
+  uint64 id = 1;
+  Kind kind = 2;
+  string context = 3;
+  string title = 4;  // "Fetch pods", "GET /api/v1/pods"
+  string detail = 5; // e.g. the namespace of a load, the priority of a request
+  State state = 6;
+  string error = 7;  // why it failed, or the last error of a running task that tries again
+  google.protobuf.Timestamp started = 8;
+  google.protobuf.Timestamp ended = 9; // unset while it runs
+}
+
+message WatchLogsRequest {}
+
+message WatchLogsResponse {
+  repeated LogEntry entries = 1;
+}
+
+// One log line of the Backend.
+message LogEntry {
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    LEVEL_DEBUG = 1;
+    LEVEL_INFO = 2;
+    LEVEL_WARN = 3;
+    LEVEL_ERROR = 4;
+  }
+  uint64 seq = 1; // 1, 2, 3… since the Backend started
+  google.protobuf.Timestamp time = 2;
+  Level level = 3;
+  string message = 4;
+  repeated LogAttr attrs = 5;
+}
+
+message LogAttr {
+  string key = 1;
+  string value = 2;
+}

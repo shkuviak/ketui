@@ -133,6 +133,7 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.trackRequests(contextName, cfg)
 	disc, err := discovery.NewDiscoveryClientForConfig(discoveryConfig(cfg))
 	if err != nil {
 		return nil, err
@@ -140,6 +141,7 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	// Every other client of the Context goes through one scheduler (internal/server's too: they use
 	// Config).
 	requests := newScheduler(m.clock, m.opts.QPS, m.opts.Burst)
+	requests.tasks, requests.context = m.opts.Tasks, contextName
 	requests.schedule(cfg)
 	typed, err := kubernetes.NewForConfig(cfg)
 	if err != nil {

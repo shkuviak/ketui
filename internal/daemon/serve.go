@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ketui/internal/config"
+	"ketui/internal/diag"
 	"ketui/internal/kube"
 	"ketui/internal/server"
 )
@@ -31,6 +32,7 @@ type ServeOptions struct {
 	ConfigDir  string // default config.Dir()
 	Static     fs.FS
 	Logger     *slog.Logger
+	Logs       *diag.Logs // what Logger logged, for the diagnostics panel; nil = the panel has no logs
 	// NewManager builds the cluster engine; ContextIdle is filled from config.yaml.
 	NewManager  func(kube.Options) (kube.Manager, error)
 	KubeOptions kube.Options
@@ -91,6 +93,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	if kopts.Logger == nil {
 		kopts.Logger = log
 	}
+	kopts.Tasks = diag.NewTasks(time.Now)
 	log.Info("kubeconfig", "sources", kube.ResolveSources(kopts).Describe())
 	mgr, err := o.NewManager(kopts)
 	if err != nil {
@@ -134,6 +137,8 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		Version:  Version,
 		Protocol: Protocol,
 		Logger:   log,
+		Tasks:    kopts.Tasks,
+		Logs:     o.Logs,
 		// Custom commands get the same kubeconfig as the engine (technical-specs §7.2).
 		Kubeconfig: absPath(kopts.Kubeconfig),
 	})

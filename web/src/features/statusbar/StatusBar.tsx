@@ -13,6 +13,7 @@ import { isMock } from '@/api/client'
 import { selectionKey, useMarkedCount } from '@/features/table/selection'
 import { ProblemsBadge } from '@/features/problems/ProblemsBadge'
 import { PortForwardsBadge } from '@/features/portforward/PortForwardsBadge'
+import { SlowTasksBadge } from '@/features/diagnostics/SlowTasksBadge'
 import { useProtection } from '@/features/actions/protection'
 import { contextTone } from '@/features/contexts/accent'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
@@ -83,6 +84,7 @@ export function StatusBar() {
       )}
       <ProblemsBadge tab={tab} />
       <PortForwardsBadge tab={tab} />
+      <SlowTasksBadge />
       {marked > 0 && (
         <>
           <Sep />

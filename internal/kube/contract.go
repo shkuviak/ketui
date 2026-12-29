@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	ketuiv1 "ketui/gen/ketui/v1"
+	"ketui/internal/diag"
 )
 
 // Clients gives access to one Context's API clients. All of them share the Context's client-side
@@ -107,6 +108,7 @@ type Options struct {
 	Kubeconfig       string       // explicit kubeconfig file; "" = discovery (sources.go)
 	KubeconfigDir    string       // discovery directory; "" = ~/.kube
 	Logger           *slog.Logger // kubeconfig warnings; nil = discard
+	Tasks            *diag.Tasks  // records what the engine is doing; nil = not recorded
 	QPS              float32      // per Context; default 20
 	Burst            int          // per Context; default 40
 	ContextIdle      int          // seconds without any Watch on a Context before its informers stop; default 600

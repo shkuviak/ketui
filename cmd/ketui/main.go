@@ -12,7 +12,10 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"k8s.io/klog/v2"
+
 	"ketui/internal/daemon"
+	"ketui/internal/diag"
 	"ketui/internal/kube"
 	"ketui/web"
 )
@@ -85,7 +88,9 @@ func serve(args []string) int {
 	kubeDir := fs.String("kubeconfig-dir", "", kubeDirHelp)
 	_ = fs.Parse(args)
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logs := diag.NewLogs()
+	log := slog.New(logs.Handler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	klog.SetSlogLogger(log) // client-go's own logs: failed lists and watches, API warnings
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	err := daemon.Serve(ctx, daemon.ServeOptions{
@@ -93,6 +98,7 @@ func serve(args []string) int {
 		Dev:         *dev,
 		Static:      web.Dist,
 		Logger:      log,
+		Logs:        logs,
 		NewManager:  kube.NewManager,
 		KubeOptions: kube.Options{Kubeconfig: *kubeconfig, KubeconfigDir: *kubeDir},
 	})

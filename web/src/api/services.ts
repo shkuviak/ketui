@@ -12,6 +12,7 @@ import { NodeService } from '@/gen/ketui/v1/nodes_pb'
 import { CronJobService } from '@/gen/ketui/v1/cronjobs_pb'
 import { DebugService } from '@/gen/ketui/v1/debug_pb'
 import { URLService } from '@/gen/ketui/v1/urls_pb'
+import { DiagnosticsService } from '@/gen/ketui/v1/diagnostics_pb'
 
 /**
  * Every Backend service the web Frontend calls, by the name `api()` gives it. Adding one here
@@ -31,6 +32,7 @@ export const SERVICES = {
   cronJobs: CronJobService,
   debug: DebugService,
   urls: URLService,
+  diagnostics: DiagnosticsService,
 } as const
 
 export type ServiceName = keyof typeof SERVICES

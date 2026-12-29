@@ -12,6 +12,7 @@ import { TabBar, Logo } from '@/features/tabs/TabBar'
 import { useTabContexts } from '@/features/tabs/useTabContexts'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { StatusBar } from '@/features/statusbar/StatusBar'
+import { DiagnosticsPanel } from '@/features/diagnostics/DiagnosticsPanel'
 import { TabView } from '@/features/panes/TabView'
 import { CommandBar } from '@/features/command-bar/CommandBar'
 import { Dialogs } from '@/features/dialogs/Dialogs'
@@ -175,6 +176,7 @@ export default function App() {
             ))
           )}
         </main>
+        <DiagnosticsPanel />
         <StatusBar />
       </div>
       <CommandBar />

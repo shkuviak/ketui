@@ -28,6 +28,7 @@ import { nodeService } from "./nodes";
 import { cronJobService } from "./cronjobs";
 import { debugService } from "./debug";
 import { urlService } from "./urls";
+import { diagnosticsService } from "./diagnostics";
 import { deleteLayoutPreset, layoutsResponse, onLayoutsChanged, saveLayoutPreset } from "./layouts";
 import { buildWorld } from "./seed";
 import { refOf, summarize } from "./summary";
@@ -742,6 +743,7 @@ export function createMockTransport(): Transport {
         checkMutation: (context, ref, confirmName) => checkMutation(getCtx(context), ref, confirmName),
       }),
     urls: urlService({ world: (name) => world(getCtx(name)) }),
+    diagnostics: diagnosticsService(),
     commands: commandService({
         world: (name) => world(getCtx(name)),
         findRef,

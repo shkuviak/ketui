@@ -79,6 +79,14 @@ const BASE: AppCommand[] = [
     run: () => ui.open({ type: 'settings' }),
     onKey: () => ui.open({ type: 'settings' }), // also without a Tab
   },
+  {
+    id: 'diagnostics',
+    label: 'Diagnostics: ongoing tasks and Backend logs',
+    hint: ':diag',
+    aliases: ['diagnostics', 'diag'],
+    keywords: ['diagnostics', 'debug window', 'ongoing tasks', 'backend logs', 'slow'],
+    run: () => ui.toggleDiagnostics(),
+  },
   { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
   { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },

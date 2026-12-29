@@ -53,6 +53,8 @@ interface UiState {
   theme: Theme
   overlay: Overlay | null
   dialog: Dialog | null
+  /** The diagnostics panel is open (features/diagnostics). */
+  diagnostics: boolean
 }
 
 function initialTheme(): Theme {
@@ -65,7 +67,7 @@ function initialTheme(): Theme {
   return 'system'
 }
 
-export const useUi = create<UiState>(() => ({ theme: initialTheme(), overlay: null, dialog: null }))
+export const useUi = create<UiState>(() => ({ theme: initialTheme(), overlay: null, dialog: null, diagnostics: false }))
 
 export const ui = {
   open(o: Overlay) {
@@ -76,6 +78,9 @@ export const ui = {
   },
   dialog(d: Dialog | null) {
     useUi.setState({ dialog: d })
+  },
+  toggleDiagnostics(open = !useUi.getState().diagnostics) {
+    useUi.setState({ diagnostics: open })
   },
   setTheme(theme: Theme) {
     useUi.setState({ theme })

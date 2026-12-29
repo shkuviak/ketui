@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	ketuiv1 "ketui/gen/ketui/v1"
+	"ketui/internal/diag"
 )
 
 // pollInterval is how often sync/recovery waiters poll informer state (real time).
@@ -49,6 +51,7 @@ type cachedInformer struct {
 	ctx        context.Context // of its requests; set once when started
 	stop       context.CancelFunc
 	informer   cache.SharedIndexInformer // set once when started
+	loading    *diag.Task                // its first list; set once when started
 
 	inView   atomic.Bool   // a view needs it, or did: its requests go before the background's
 	syncedCh chan struct{} // closed once the initial list is in
@@ -161,6 +164,7 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	}
 	ci.started = true
 	ci.ctx, ci.stop = context.WithCancel(withPriorityFunc(context.Background(), ci.priority))
+	ci.loading = ci.cs.m.opts.Tasks.Begin(diag.Load, ci.cs.name, "Fetch "+ci.key.gvr.GroupResource().String(), ci.loadDetail())
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
 	if ci.key.meta || metadataOnly[ci.key.gvr] {
@@ -183,6 +187,18 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 		hasSynced = reg.HasSynced
 	}
 	go ci.waitSynced(hasSynced, ci.ctx.Done())
+}
+
+// loadDetail says what the informer reads, when it isn't whole objects of the whole cluster.
+func (ci *cachedInformer) loadDetail() string {
+	var parts []string
+	if ci.key.ns != "" {
+		parts = append(parts, "namespace "+ci.key.ns)
+	}
+	if ci.key.meta {
+		parts = append(parts, "metadata only")
+	}
+	return strings.Join(parts, ", ")
 }
 
 // priority is the Priority of the informer's requests. Its list is of the whole cluster: the rows a
@@ -225,10 +241,12 @@ func (ci *cachedInformer) waitSynced(hasSynced func() bool, stop <-chan struct{}
 	for !hasSynced() {
 		select {
 		case <-stop:
+			ci.loading.End(context.Canceled)
 			return
 		case <-t.C:
 		}
 	}
+	ci.loading.End(nil)
 	ci.mu.Lock()
 	ci.synced = true
 	ci.mu.Unlock()
@@ -310,6 +328,12 @@ func (ci *cachedInformer) onWatchError(err error) {
 	st := classifyWatchError(err)
 	if st == nil {
 		return
+	}
+	switch st.Code {
+	case ketuiv1.StreamStatus_CODE_FORBIDDEN, ketuiv1.StreamStatus_CODE_NOT_FOUND:
+		ci.loading.End(err) // still retried, but nobody should wait for it
+	default:
+		ci.loading.Retrying(err)
 	}
 	ci.setStatus(st)
 	if !ci.core && (st.Code == ketuiv1.StreamStatus_CODE_FORBIDDEN || st.Code == ketuiv1.StreamStatus_CODE_NOT_FOUND) {

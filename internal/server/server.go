@@ -17,6 +17,7 @@ import (
 
 	"ketui/gen/ketui/v1/ketuiv1connect"
 	"ketui/internal/config"
+	"ketui/internal/diag"
 	"ketui/internal/kube"
 )
 
@@ -37,6 +38,9 @@ type Options struct {
 	Version  string
 	Protocol int32
 	Logger   *slog.Logger
+	// Tasks and Logs are what DiagnosticsService shows; nil = always empty.
+	Tasks *diag.Tasks
+	Logs  *diag.Logs
 
 	// NewExecutor builds the exec executor; nil uses remotecommand (WebSocket, falling back to SPDY).
 	NewExecutor ExecutorFactory
@@ -87,6 +91,12 @@ func New(opts Options) *Server {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Tasks == nil {
+		opts.Tasks = diag.NewTasks(opts.Now)
+	}
+	if opts.Logs == nil {
+		opts.Logs = diag.NewLogs()
+	}
 	if opts.PortForwardDialer == nil {
 		opts.PortForwardDialer = spdyDialer
 	}
@@ -129,6 +139,7 @@ func (s *Server) buildAPI() http.Handler {
 	mux.Handle(ketuiv1connect.NewCronJobServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewDebugServiceHandler(s, opts...))
 	mux.Handle(ketuiv1connect.NewURLServiceHandler(s, opts...))
+	mux.Handle(ketuiv1connect.NewDiagnosticsServiceHandler(s, opts...))
 	mux.HandleFunc("/ws/exec", s.handleExec)
 	mux.HandleFunc("/ws/rpc", s.handleRPC)
 	return mux

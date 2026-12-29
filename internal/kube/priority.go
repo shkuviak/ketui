@@ -15,6 +15,17 @@ const (
 	PriorityBackground
 )
 
+func (p Priority) String() string {
+	switch p {
+	case PriorityUser:
+		return "user"
+	case PriorityView:
+		return "view"
+	default:
+		return "background"
+	}
+}
+
 type priorityKey struct{}
 
 // WithPriority gives a priority to the requests made with the context.
