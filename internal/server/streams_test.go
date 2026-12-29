@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -364,5 +365,92 @@ func TestLogsSince(t *testing.T) {
 	}
 	if opts == nil || opts.SinceSeconds == nil || *opts.SinceSeconds != 300 || opts.TailLines == nil || *opts.TailLines != 50_000 {
 		t.Fatalf("log options = %+v", opts)
+	}
+}
+
+// More to say before the first line than the stream buffers: nothing may wait for a reader that has not
+// started yet.
+func TestLogsManyFailingPods(t *testing.T) {
+	h := newHarness(t, harnessOpts{objs: []runtime.Object{testPod("api-1", "main")}})
+	c := ketuiv1connect.NewLogServiceClient(h.bearer(), h.http.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pod := func(name string) *ketuiv1.ResourceRef {
+		return &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: name}
+	}
+	req := &ketuiv1.LogsRequest{Ref: pod("api-1")}
+	const missing = 1100
+	for i := range missing {
+		req.Refs = append(req.Refs, pod(fmt.Sprintf("gone-%d", i)))
+	}
+	stream, err := c.Logs(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, lines := 0, 0
+	for stream.Receive() {
+		lines += len(stream.Msg().Lines)
+		if stream.Msg().Error != "" {
+			errs++
+		}
+	}
+	if err := stream.Err(); err != nil || errs != missing || lines != 1 {
+		t.Fatalf("%d errors, %d lines, err %v", errs, lines, err)
+	}
+}
+
+// Every restart is announced, the first one after the stream opened included (US-8.6).
+func TestLogsAnnounceFirstRestart(t *testing.T) {
+	t0 := time.Now().Add(-time.Hour)
+	at := func(d time.Duration) metav1.Time { return metav1.NewTime(t0.Add(d)) }
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: at(0)}}
+	crashed := corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{StartedAt: at(0), FinishedAt: at(time.Second)}}
+	waiting := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+	for _, c := range []struct {
+		name, container string
+		before          corev1.ContainerStatus
+	}{
+		{"running, default container", "", corev1.ContainerStatus{State: running}},
+		{"running, named container", "main", corev1.ContainerStatus{State: running}},
+		{"crashed", "", corev1.ContainerStatus{State: crashed}},
+		{"waiting to restart", "", corev1.ContainerStatus{State: waiting, LastTerminationState: crashed}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// The log stream of the fake ends at once: the pod changes before it is looked at again.
+			oldMin, oldMax := logPollMin, logPollMax
+			logPollMin, logPollMax = 200*time.Millisecond, 200*time.Millisecond
+			t.Cleanup(func() { logPollMin, logPollMax = oldMin, oldMax })
+			pod := func(st corev1.ContainerStatus) *corev1.Pod {
+				p := testPod("api-1", "main")
+				st.Name = "main"
+				p.Status = corev1.PodStatus{Phase: corev1.PodRunning, ContainerStatuses: []corev1.ContainerStatus{st}}
+				return p
+			}
+			h := newHarness(t, harnessOpts{objs: []runtime.Object{pod(c.before)}})
+			cl := ketuiv1connect.NewLogServiceClient(h.bearer(), h.http.URL)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			stream, err := cl.Logs(ctx, connect.NewRequest(&ketuiv1.LogsRequest{
+				Ref:       &ketuiv1.ResourceRef{Context: "dev", Kind: &ketuiv1.KindRef{Kind: "Pod"}, Namespace: "default", Name: "api-1"},
+				Container: c.container, Follow: true,
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := 0
+			for stream.Receive() {
+				if stream.Msg().Info == "api-1/main restarted" {
+					return
+				}
+				if n := len(stream.Msg().Lines); n > 0 && lines == 0 {
+					lines = n
+					next := pod(corev1.ContainerStatus{State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: at(time.Minute)}}})
+					if _, err := h.typed.CoreV1().Pods("default").UpdateStatus(ctx, next, metav1.UpdateOptions{}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			t.Fatalf("the restart was not announced (%d lines, err %v)", lines, stream.Err())
+		})
 	}
 }
