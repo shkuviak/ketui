@@ -37,6 +37,7 @@ The backend is frontend-agnostic: the web UI comes first, and a terminal UI or a
 - **Your own commands**: `.` runs local tools on the selected resource, such as `flux reconcile`, `suspend` and `resume` (built in when `flux` is installed), or anything you add to `~/.config/ketui/commands.yaml`. The output streams into a pane.
 - **Safe by default**: Contexts whose names contain `prod` require typing the resource's name before any change. Change that pattern, or make any Context read-only, in the settings (`Ctrl+,`).
 - **A colour per cluster**: give a Context an accent colour and the whole app takes it while you are there.
+- **See what is slow**: `:diag` shows what the backend is waiting for in each cluster, and its logs.
 - **Gentle on the API server**: one shared watch cache per cluster, client-side rate limits, and only the data you need.
 
 ## Quick start

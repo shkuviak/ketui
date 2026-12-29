@@ -37,6 +37,10 @@ The events of a Tab's Namespace Scope on a time axis, one lane per resource, ove
 **Port-forward**
 A local port on `127.0.0.1` that leads to a port of a pod, started on a Pod, a Service or a workload. The Backend owns it: it outlives browser tabs, ends with the Backend, and through a Service or workload it moves to another ready pod when its pod goes away.
 
+**Task**
+Something the Backend does on a cluster and that a view may be waiting for: the first load of a kind, the discovery of the kinds, one request. The diagnostics list the ongoing ones and say which are slow.
+_Avoid_: command (a program the user runs), job (a Kubernetes kind).
+
 **Selection**
 The rows marked for a bulk action in a Pane (several at once). The cursor row is always part of it when nothing else is marked.
 

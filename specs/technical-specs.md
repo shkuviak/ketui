@@ -12,6 +12,7 @@ internal/kube/               cluster engine: clients, cache, Summaries, Relation
   contract.go                Go contract between kube and server        — shared, change only with sign-off
 internal/config/             ~/.config/ketui: config.yaml, layouts.yaml, state.json
 internal/server/             HTTP + Connect handlers, security, ops (apply/delete/scale/restart/logs/exec/metrics)
+internal/diag/               what the Backend is doing: ongoing tasks and last logs, in memory
 internal/daemon/             runtime dir, launcher (spawn/reuse/restart), idle shutdown
 cmd/ketui/                   main: `ketui` (launcher) and `ketui serve` (Backend)
 web/                         React + Vite Frontend; web/embed.go embeds web/dist into the binary
@@ -575,6 +576,25 @@ The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; it
 - No gateway-api Go dependency: the few fields used are decoded from the unstructured object.
 - The Frontend opens one URL right away, or the URL picker for several, through `lib/openUrl.ts` (`window.open`; the desktop shell hands external links to the system browser).
 
+### 7.7 Diagnostics (`DiagnosticsService`, `proto/ketui/v1/diagnostics.proto`, `internal/diag`, `internal/server/diagnostics.go`)
+
+What the Backend is doing (user-specs §20). Read-only, kept in memory only.
+
+- **Tasks** (`diag.Tasks`): `Begin` … `End(err)` around the work. `daemon.Serve` makes one and gives it to the engine (`kube.Options.Tasks`) and the server (`server.Options.Tasks`). A nil one records nothing.
+
+  | Kind | From | To |
+  |---|---|---|
+  | `LOAD` | an informer starts (`cache.go`) | its first list is in the cache, it stops, or the cluster refuses the kind (forbidden, not found). Any other error is shown while it tries again |
+  | `DISCOVERY` | discovery starts (`kinds.go`) | every API group answered |
+  | `REQUEST` | a request is sent (`requests.go`, under both the scheduler's clients and discovery's) | its answer is read. A watch, a followed log and an exec end once their answer starts: they last by design |
+  | `QUEUED` | the scheduler doesn't let a request go at once (§6.1) | it is sent, or given up |
+
+  - The last 100 finished tasks are kept, except `QUEUED` ones and requests that succeeded in under a second.
+  - A request shows its method and path, never its query, which can hold an exec's command.
+  - The time a kubeconfig credential plugin takes (`aws eks get-token`…) comes before the request: only the load or the discovery that waits for it is shown.
+- **Logs** (`diag.Logs`): a `slog.Handler` that keeps the last 2000 records, then passes them to the one writing `backend.log`. `ketui serve` sets it up, and sends client-go's own logs (klog) through it too.
+- `WatchTasks` sends both lists at once, then when they change, at most every 250ms. `WatchLogs` sends the kept entries at once (possibly none), then the new ones.
+
 ## 8. Frontend (`web/`)
 
 ### 8.1 Stack
@@ -731,6 +751,12 @@ web/src/
 - **Accents.** `ACCENTS` (`accent.ts`) names the colours; `index.css` gives each a hue and a chroma, and each theme gives the lightness. `data-accent` recolours an element and all it holds.
   - `App` sets it on `<html>` from the active Tab.
   - `contextTone(context, plain)` gives the props that colour one Context's name.
+
+### 8.3.8 Diagnostics (`features/diagnostics`, user-specs §20)
+
+- `DiagnosticsPanel` is drawn by `App` between the Tabs and the status bar, not in a Tab: a Primary view would hide the Pane that is slow, and the dock is emptied when its Tab changes Context. `useUi.diagnostics` says whether it is open; it isn't saved.
+- Two shared streams (`store.ts`), kept 20s after their last user: the tasks, always read by the status-bar badge, and the logs, read while the panel is open.
+- `ongoingRows` (`tasks.ts`) sorts the tasks and makes one row of a Context's queued requests. A task is `slow` after 5s and `stuck` after 20s.
 
 ### 8.4 `ui_state_json` (owned by the Frontend, versioned)
 ```ts

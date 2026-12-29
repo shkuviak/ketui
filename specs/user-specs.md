@@ -373,6 +373,7 @@ With rows marked, only the marked rows are copied.
 | `Shift+H` / `Alt+H` | Page history: search and reopen a page (US-5.9) |
 | `:pf` | Port-forward list (§17) |
 | `Ctrl+,` / `⌘,` | Settings |
+| `:diag` | Diagnostics: ongoing tasks and Backend logs (§20) |
 | `Alt+T` / `Alt+W` | New / close Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
@@ -546,3 +547,24 @@ Above the list, I can edit the pattern that protects Contexts by name (a regular
 - A fleet Tab takes a colour only when all its Contexts have the same one.
 - Dialogs that change a resource still show a Protected Context in red.
 - The accent doesn't change the protection.
+
+---
+
+## 20. Diagnostics
+
+When a view is slow: **what is KETUI waiting for?**
+
+**US-20.1** `:diag` (or "diagnostics" in the Command Bar) opens the diagnostics under the Tabs, and closes them. They cover every Context, and stay open when I change Tab or Context.
+
+**US-20.2** The left side lists the **ongoing tasks**, longest running first, with their Context and how long they have run:
+- the first load of a kind (`Fetch pods`), and that of the list of kinds, CRDs included;
+- each request to a cluster (`GET /api/v1/pods`);
+- how many requests wait for their turn, because KETUI limits its request rate.
+
+A task turns amber after 5 seconds and red after 20. One that fails and tries again shows its last error.
+
+**US-20.3** Below them are the last finished tasks, with their result, duration and error. Requests are listed there only if they failed or took more than a second.
+
+**US-20.4** The status bar shows a badge with the number of slow tasks (`2 slow tasks`), red when one has run for more than 20 seconds. It is hidden when there are none; a click opens the diagnostics.
+
+**US-20.5** The right side shows the **Backend logs** as they come, and follows them while scrolled to the end. A filter keeps the lines with every word I type, a toggle keeps only warnings and errors, and a button copies the lines left. It has the last 2000 lines since the Backend started; `~/.cache/ketui/backend.log` has them all.
