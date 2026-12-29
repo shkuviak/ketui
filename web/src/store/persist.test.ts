@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newTabState } from './tabs'
-import { migrateV1, parseState, serializeState } from './persist'
+import { isNewerState, migrateV1, parseState, serializeState } from './persist'
 import { equalTrees, mkPane, mkSplit } from '@/features/layout/tree'
 
 describe('ui_state_json v2', () => {
@@ -89,6 +89,10 @@ describe('ui_state_json v2', () => {
     expect(parseState('{nope')).toBeNull()
     expect(parseState('{"v":3,"tabs":[]}')).toBeNull()
     expect(parseState('[]')).toBeNull()
+  })
+
+  it('tells a newer version from the ones it reads and from garbage', () => {
+    expect(['{"v":3}', '{"v":2}', '{"v":1}', '', '{nope', 'null'].map(isNewerState)).toEqual([true, false, false, false, false, false])
   })
 
   it('skips malformed tabs, drafts and overrides', () => {
