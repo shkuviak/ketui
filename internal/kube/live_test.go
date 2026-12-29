@@ -159,3 +159,23 @@ func TestLeaseStages(t *testing.T) {
 		t.Error("what is no longer read is released")
 	}
 }
+
+// What loads while it is read may have been read too early: the content is not complete, whatever its
+// informers say afterwards.
+func TestLiveReadsAgainWhatLoadedMeanwhile(t *testing.T) {
+	v, _ := newCountingView(t, context.Background())
+	defer v.end()
+	key := informerKey{gvr: gvrWidgets, ns: "a"}
+	loaded := func() bool { ci := v.cs.informer(key); return ci != nil && ci.isSynced() }
+	saw := false
+	eval := func() reads {
+		if saw = loaded(); !saw {
+			v.leases.setDynamic(reads{needs: []informerKey{key}})
+			v.cs.informer(key).markSynced() // just after it was read
+		}
+		return reads{needs: []informerKey{key}}
+	}
+	if stage := v.read(eval); stage != allLoaded || !saw {
+		t.Fatalf("stage %v, content read after the load: %v", stage, saw)
+	}
+}
