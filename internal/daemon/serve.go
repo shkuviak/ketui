@@ -20,6 +20,9 @@ import (
 	"ketui/internal/server"
 )
 
+// DefaultPort is the TCP port of `ketui serve` without --port.
+const DefaultPort = 7787
+
 // ServeOptions configures `ketui serve`.
 type ServeOptions struct {
 	Port       int    // preferred TCP port; if busy (or 0), a random free port
@@ -104,6 +107,9 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		return err
 	}
 	port := tcpLn.Addr().(*net.TCPAddr).Port
+	if o.Port > 0 && port != o.Port {
+		log.Warn("preferred port is not available; using a random one", "preferred", o.Port, "port", port)
+	}
 	sockPath := filepath.Join(dir, SocketFile)
 	_ = os.Remove(sockPath) // stale socket: we hold the lock, so nobody else serves it
 	sockLn, err := net.Listen("unix", sockPath)

@@ -196,6 +196,33 @@ func TestLauncherSpawnsWhenNothingRuns(t *testing.T) {
 	}
 }
 
+func TestLauncherWarnsWhenDefaultPortIsTaken(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		port int
+		warn bool
+	}{{"default port", DefaultPort, false}, {"other port", 1234, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := shortDir(t)
+			procs := &fakeProcs{alive: map[int]bool{}}
+			l, _, _ := newTestLauncher(dir, procs)
+			warn := &bytes.Buffer{}
+			l.Warn = warn
+			l.Spawn = func() error {
+				startFakeBackend(t, dir, "1.0.0")
+				procs.alive[300] = true
+				return WriteInfo(dir, &Info{PID: 300, Port: c.port, Token: "t", Version: "1.0.0"})
+			}
+			if _, err := l.Run(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(warn.String(), "port 7787 is not available"); got != c.warn {
+				t.Fatalf("warned = %v, want %v: %q", got, c.warn, warn.String())
+			}
+		})
+	}
+}
+
 func TestLauncherDoesNotSignalRecycledPID(t *testing.T) {
 	dir := shortDir(t)
 	// backend.json names a live pid, but nothing answers and nobody holds the lock.

@@ -133,6 +133,12 @@ func (l *Launcher) Run(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Another program on the usual port gets the requests, and the session cookie, of KETUI tabs
+	// left open there: cookies ignore ports.
+	if info.Port != DefaultPort {
+		fmt.Fprintf(l.Warn, "ketui: port %d is not available, probably used by another program; using port %d. Close any KETUI tab still open on port %d\n",
+			DefaultPort, info.Port, DefaultPort)
+	}
 	return l.open(ctx, info)
 }
 

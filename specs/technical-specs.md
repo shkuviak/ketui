@@ -46,7 +46,7 @@ Module path: `ketui`. Go 1.25. Node 20 + pnpm.
 
 **`ketui serve` (Backend)**:
 - Takes the flock; if it's held, exits with code 3.
-- Listens on `127.0.0.1:<port>` (`--port`, default 7787; if that's busy, a random free port) and on the unix socket.
+- Listens on `127.0.0.1:<port>` (`--port`, default 7787; if that's busy, a random free port) and on the unix socket. The Backend logs a warning when it uses another port, and the launcher that started it prints one: the program on the usual port receives the requests, and the session cookie, of KETUI tabs left open there.
 - Writes `backend.json` atomically.
 
 **Idle shutdown**: every 30s the Backend checks three conditions:
