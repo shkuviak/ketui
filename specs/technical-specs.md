@@ -285,7 +285,7 @@ Every stream over the cache (a kind, a Relation, the Graph, Problems) is a `live
 
 - It leases the informers that the view reads, computes the view, and computes it again (debounced) when one of them changes.
 - A view only says how to start, what to send first and on a change, and what to do when its Context is dropped.
-- Its leases (`leases.go`) say what it `needs` before it can show anything, what is `named` in it, and what is `soft` (only completes it). They are loaded in that order.
+- Its leases (`leases.go`) say what it `needs` before it can show anything, what is `named` in it, and what is `soft` (only completes it). They are loaded in that order. What finishes loading while the view is computed may have been read too early, so the view is computed again before it is called complete (`live.read`).
 - A view never waits for a kind it only might read: listing a workload's pods needs no right on the other kinds of owners.
 
 ### 6.2.1 Search
