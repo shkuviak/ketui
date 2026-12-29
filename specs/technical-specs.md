@@ -137,6 +137,11 @@ Browsers allow only 6 HTTP/1.1 connections per host, and a tab keeps more server
 
 Directory: `$XDG_CONFIG_HOME/ketui/`, falling back to `~/.config/ketui/`. All files are watched with fsnotify and reloaded live; a write the Backend made itself doesn't trigger a reload.
 
+Each file is a `document` (`document.go`), which knows only how to parse and encode it. They all follow the same rules:
+- An invalid file keeps the last valid value (the defaults if there was none since the start), and the error is reported until the file is valid again.
+- A change re-reads the file first, so an edit made by hand is never lost, and is refused (`FailedPrecondition`) while the file is invalid. Only `state.json` is replaced whatever it holds: the Frontend can always start again.
+- Subscribers are told when the value or the error changes.
+
 **`config.yaml`**
 ```yaml
 protectPattern: "prod"        # regex, matched against the Context name; default "prod"
@@ -148,7 +153,7 @@ contexts:
 ```
 - Each setting stands alone; one that is absent has no effect on the others.
 - `UpdateContext` changes only the fields it is given, and removes an entry left without settings. `SetProtectPattern` refuses an invalid regex with `InvalidArgument`. Both rewrite the file, so its comments are lost.
-- `WatchContexts` sends the result: the settings in each `ContextInfo`, and `protect_pattern`.
+- `WatchContexts` sends the result: the settings in each `ContextInfo`, `protect_pattern`, and `settings_error` while the file is invalid. The Frontend shows the error in a toast and in the settings. Until it is fixed, a Backend started with a broken file protects Contexts by the default pattern only.
 - `accent` is a colour name of the Frontend's palette. The Backend doesn't interpret it, and the Frontend ignores a name it doesn't know.
 
 **`state.json`**: `{"ui": <ui_state_json string>}`, written atomically. The Frontend owns the content (§8.4).

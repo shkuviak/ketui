@@ -541,6 +541,8 @@ Later: keep events in the Backend beyond the API server's retention, mark rollou
 
 Above the list, I can edit the pattern that protects Contexts by name (a regular expression, `prod` by default). Empty means none. An invalid one is refused with the reason. A Context whose own **Confirm changes** box I set no longer follows the pattern.
 
+If I break `config.yaml` by hand, an error toast and the settings say why. Until I fix it, KETUI keeps the last valid settings (or the defaults, if it started with the broken file) and refuses to change them, so my file is never overwritten.
+
 **US-19.3 Contexts: accent.** I pick one of eight colours for a Context, or the default.
 - With a Tab of that Context active, the whole app takes the colour: focused Pane, selected row, buttons, status bar.
 - The Context's name has its colour in the tab bar, the Context picker, the Context column and the fleet strip. The active Tab stands out with a thick bar across its full width and a tinted background; the others keep a short mark in their colour.
