@@ -184,6 +184,7 @@ With rows marked, only the marked rows are copied.
 **US-7.1 Edit**: `e` opens the YAML in an editor Pane. `Ctrl+S` applies it.
 - If the resource changed in the cluster since I opened it, I get a **conflict** message showing what changed. I can re-open it on top of the latest version, keeping my edits as a diff, or discard them.
 - Schema errors are underlined before I apply.
+- KETUI asks before I lose an unsaved edit: closing its Pane or its Tab, switching the Tab's Context, reloading it or leaving the page.
 
 **US-7.2 Delete**: a confirmation dialog shows what will be deleted. `Enter` confirms in a normal Context.
 **US-7.3 Scale**: a small input pre-filled with the current number of replicas. `Enter` applies.

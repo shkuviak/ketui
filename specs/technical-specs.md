@@ -733,6 +733,10 @@ web/src/
 - **Cleanup**: `startRunsGc` (started with the state saver) cancels and forgets the dock runs that no dock pane references any more. Dock panes aren't persisted, so a reload drops them.
 - **Toasts**: one per run (success with the last output line; failure with the exit code, error or last line), or `showBulkToast` for several.
 
+### 8.3.4b Edit session (`features/editor/editSession.ts`, `unsaved.ts`, user-specs US-7.1)
+- An `EditSession` is the edit of one resource in one dock pane, without Monaco: load, change, apply, conflict, re-open on latest, discard. `EditPane` draws it and holds only what it shows (editor or diff).
+- `unsaved.ts` knows which dock panes hold unsaved edits. Everything the user does that removes dock panes calls `mayDiscard(panes)` first. A fleet Tab that loses a member (gone from the kubeconfig) closes its dock without asking.
+
 ### 8.3.5 Field docs (`features/editor/schemaDocs.ts`, `FieldDocs.tsx`, user-specs US-7.12)
 - **Source**: the `json_schema` of `GetSchema` (§7), through `useKindSchema`: when the docs open in a YAML pane, or with the edit pane.
 - **Path under the cursor**: `useCursorPath(editor, enabled)` listens to the Monaco editor's cursor, content and model changes (60 ms debounce). `yamlPathAt(text, offset)` parses the text with `yaml` and walks the node ranges down to the pair or item under the cursor. A cursor in a line's indentation, past its end or on a list dash counts as on the line's first key. Broken YAML still gives the path up to the broken node.
