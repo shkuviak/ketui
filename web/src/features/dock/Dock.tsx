@@ -4,7 +4,7 @@ import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { cn } from '@/lib/utils'
 import { tabActions, type DockPane, type Tab } from '@/store/tabs'
 import { Tip } from '@/components/ui/tooltip'
-import { confirmDiscard } from '@/features/editor/dirty'
+import { mayDiscard } from '@/features/editor/unsaved'
 import { ResourceTitle, Spinner, Toolbar } from '@/features/editor/common'
 import { dockKindOf } from './dockKinds'
 import { isChunkLoadError, reloadOnce } from '@/app/chunkReload'
@@ -64,7 +64,7 @@ export function Dock({ tab, active }: { tab: Tab; active: boolean }) {
   const current = panes.find((p) => p.id === tab.dock.active) ?? panes[0]
 
   const close = (id: string) => {
-    if (confirmDiscard(id)) tabActions.closeDock(tab.id, id)
+    if (mayDiscard([{ id }])) tabActions.closeDock(tab.id, id)
   }
   const cycle = (d: number) => {
     if (!current || panes.length < 2) return

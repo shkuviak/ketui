@@ -1,4 +1,4 @@
-import { isDockPaneDirty } from '@/features/editor/dirty'
+import { mayDiscard } from '@/features/editor/unsaved'
 import { fleetOf } from '@/store/scope'
 import { useCluster } from '@/store/cluster'
 import { newTabState, tabActions, useTabs } from '@/store/tabs'
@@ -22,8 +22,10 @@ export function newTab(context: string | readonly string[]): string {
   return t.id
 }
 
-/** Points a Tab at one or several Contexts, with their default namespaces. */
+/** Points a Tab at one or several Contexts, with their default namespaces. That closes its dock: asks first if an edit would be lost. */
 export function setTabContexts(tabId: string, contexts: readonly string[]) {
+  const t = useTabs.getState().tabs.find((x) => x.id === tabId)
+  if (!t || !mayDiscard(t.dock.panes, 'This Tab has unsaved edits. Switch Context anyway?')) return
   tabActions.setContexts(tabId, [...contexts], defaultNamespacesForAll(contexts))
 }
 
@@ -39,7 +41,6 @@ export function openContextTab(context: string) {
 
 export function closeTabWithConfirm(id: string) {
   const t = useTabs.getState().tabs.find((x) => x.id === id)
-  if (!t) return
-  if (t.dock.panes.some((p) => isDockPaneDirty(p.id)) && !window.confirm('This Tab has unsaved edits. Close it anyway?')) return
+  if (!t || !mayDiscard(t.dock.panes, 'This Tab has unsaved edits. Close it anyway?')) return
   tabActions.close(id)
 }

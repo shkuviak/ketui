@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 import Editor, { DiffEditor } from '@monaco-editor/react'
-import { parseDocument } from 'yaml'
 import { AlertTriangle, BookOpen, Check, CircleX, GitCompare, Loader2, RotateCw, Save, ShieldAlert, X } from 'lucide-react'
-import { toast } from 'sonner'
 import { editorOptions, monaco, setModelSchema, clearModelSchema } from './monaco'
 import { ErrorState, ResourceTitle, Spinner, Toolbar } from './common'
 import { useKindSchema, useMonacoTheme } from './hooks'
 import { editorScrollBindings, useEditorFocusMode } from './focusMode'
 import { EditorFocusHint } from './EditorFocusHint'
 import { FieldDocs, useCursorPath } from './FieldDocs'
-import { mergeEdits } from './merge'
-import { confirmDiscard, setDockPaneDirty } from './dirty'
-import { api } from '@/api/client'
-import { errorMessage } from '@/api/errors'
-import { refFromSel } from '@/features/actions/navigate'
-import { askConfirmName, ensureWritable, useProtection } from '@/features/actions/protection'
+import { createEditSession, isDirty, syntaxErrorCount } from './editSession'
+import { useProtection } from '@/features/actions/protection'
 import { dockScope, type DockPaneProps } from '@/features/dock/types'
 import { LEVEL, useKeys, useScope } from '@/keys/keys'
 import { tabActions } from '@/store/tabs'
@@ -22,29 +17,20 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-interface Conflict {
-  currentYaml: string
-  currentRv: string
-}
-
 /** Edit YAML and apply (`e`, US-7.1). */
 export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<'edit'>) {
   const theme = useMonacoTheme()
   const { target } = pane
   const protection = useProtection(target.context)
 
-  const [loadState, setLoadState] = useState<{ loading: boolean; error: string }>({ loading: true, error: '' })
-  const [original, setOriginal] = useState('') // the cluster YAML the edit is based on
-  const [baseRv, setBaseRv] = useState('')
+  const session = useMemo(() => createEditSession(tab.id, pane.id, target), [tab.id, pane.id, target])
+  useEffect(() => session.open(), [session])
+  const edit = useStore(session.store)
+  const { base, text, conflict, applying } = edit
   const schema = useKindSchema(target.context, target.kind, true) // validation starts once it is here
-  const [text, setText] = useState('')
   const [view, setView] = useState<'edit' | 'diff'>('edit')
   const [diffSeed, setDiffSeed] = useState('')
-  const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [applying, setApplying] = useState(false)
   const [markerCount, setMarkerCount] = useState(0)
-  const [armed, setArmed] = useState(false)
-  const [nonce, setNonce] = useState(0)
   const [diffKey, setDiffKey] = useState(0)
   // Field docs (US-7.12), following the cursor of the editor in use (edit, or diff's right side).
   const docsOpen = !!pane.opts.docs
@@ -56,28 +42,11 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
   const editUri = useMemo(() => monaco.Uri.parse(editPath).toString(), [editPath])
   const diffUri = useMemo(() => monaco.Uri.parse(diffPath).toString(), [diffPath])
 
-  // ---- load ----
+  // A new version starts in the editor, not in the diff.
+  const loading = edit.status === 'loading'
   useEffect(() => {
-    let alive = true
-    setLoadState({ loading: true, error: '' })
-    api()
-      .resources.getObject({ ref: refFromSel(target) })
-      .then(
-        (res) => {
-          if (!alive) return
-          setOriginal(res.yaml)
-          setText(res.yaml)
-          setBaseRv(res.resourceVersion)
-          setConflict(null)
-          setView('edit')
-          setLoadState({ loading: false, error: '' })
-        },
-        (e: unknown) => alive && setLoadState({ loading: false, error: errorMessage(e) }),
-      )
-    return () => {
-      alive = false
-    }
-  }, [target, nonce])
+    if (loading) setView('edit')
+  }, [loading])
 
   // ---- schema association ----
   useEffect(() => {
@@ -103,112 +72,33 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
     return () => d.dispose()
   }, [view, editUri, diffUri])
 
-  const syntaxErrors = useMemo(() => {
-    try {
-      return parseDocument(text).errors.length
-    } catch {
-      return 1
-    }
-  }, [text])
+  const syntaxErrors = useMemo(() => syntaxErrorCount(text), [text])
   const schemaIssues = Math.max(0, markerCount - syntaxErrors)
-  const dirty = !loadState.loading && text !== original
+  const dirty = isDirty(edit)
 
-  useEffect(() => {
-    setDockPaneDirty(pane.id, dirty)
-  }, [dirty, pane.id])
-  useEffect(() => () => setDockPaneDirty(pane.id, false), [pane.id])
-  useEffect(() => {
-    if (!dirty) return
-    const h = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
-  }, [dirty])
-  useEffect(() => setArmed(false), [text])
-
-  // ---- apply ----
-  const apply = useCallback(async () => {
-    if (applying || loadState.loading || conflict) return
-    if (syntaxErrors > 0) {
-      toast.error('Fix YAML syntax errors before applying')
-      return
-    }
-    if (schemaIssues > 0 && !armed) {
-      setArmed(true)
-      toast.warning(`${schemaIssues} schema issue${schemaIssues > 1 ? 's' : ''}`, { description: 'Press Ctrl+S again to apply anyway.' })
-      return
-    }
-    if (!ensureWritable(target.context)) return
-    const confirmName = await askConfirmName(tab.id, target, 'apply')
-    if (confirmName === null) return
-    setApplying(true)
-    try {
-      const res = await api().resources.apply({ ref: refFromSel(target), yaml: text, resourceVersion: baseRv, confirmName })
-      if (res.conflict) {
-        setConflict({ currentYaml: res.currentYaml, currentRv: res.currentResourceVersion })
-        toast.warning('Conflict: the resource changed in the cluster', { description: 'Review the changes, then re-open on the latest version or discard.' })
-        return
-      }
-      setBaseRv(res.resourceVersion)
-      setOriginal(text)
-      setView('edit')
-      toast.success(`Applied ${target.kind.kind.toLowerCase()}/${target.name}`, { description: res.resourceVersion ? `resourceVersion ${res.resourceVersion}` : undefined })
-    } catch (e) {
-      toast.error(`Apply failed`, { description: errorMessage(e) })
-    } finally {
-      setApplying(false)
-    }
-  }, [applying, loadState.loading, conflict, syntaxErrors, schemaIssues, armed, tab.id, target, text, baseRv])
-
+  const apply = async () => {
+    if (await session.apply(schemaIssues)) setView('edit')
+  }
   const applyRef = useRef(apply)
   applyRef.current = apply
 
-  const reopenOnLatest = () => {
-    if (!conflict) return
-    try {
-      const r = mergeEdits(original, text, conflict.currentYaml)
-      setOriginal(conflict.currentYaml)
-      setBaseRv(conflict.currentRv)
-      setText(r.text)
-      setDiffSeed(r.text)
-      setDiffKey((k) => k + 1)
-      setView('diff')
-      setConflict(null)
-      if (r.overlaps.length) {
-        toast.warning('Some of your edits override cluster changes', { description: r.overlaps.join(', ') })
-      } else {
-        toast.success('Re-opened on the latest version', { description: 'Your edits are kept and shown as a diff.' })
-      }
-    } catch (e) {
-      toast.error('Could not merge your edits', { description: errorMessage(e) })
-    }
+  const showDiff = (modified: string) => {
+    setDiffSeed(modified)
+    setDiffKey((k) => k + 1)
+    setView('diff')
   }
-
+  const reopenOnLatest = () => {
+    const merged = session.reopenOnLatest()
+    if (merged !== null) showDiff(merged)
+  }
   const discard = () => {
-    if (!conflict) {
-      setText(original)
-      return
-    }
-    setOriginal(conflict.currentYaml)
-    setText(conflict.currentYaml)
-    setBaseRv(conflict.currentRv)
-    setConflict(null)
+    session.discard()
     setView('edit')
   }
 
   const toggleDiff = () => {
-    if (view === 'edit') {
-      setDiffSeed(text)
-      setDiffKey((k) => k + 1)
-      setView('diff')
-    } else setView('edit')
-  }
-
-  const reload = () => {
-    if (!dirty || window.confirm('Discard edits and reload?')) setNonce((n) => n + 1)
-  }
-
-  const close = () => {
-    if (confirmDiscard(pane.id)) onClose()
+    if (view === 'edit') showDiff(text)
+    else setView('edit')
   }
 
   // Esc leaves the editor but stays on this pane; a second Esc goes back to the Primary Pane.
@@ -222,7 +112,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
     ...editorScrollBindings(focusMode.editorRef, 'Edit'),
     { keys: ['ctrl+s', 'meta+s'], description: 'Apply', group: 'Edit', inEditor: true, handler: () => void applyRef.current() },
     { keys: ['D'], description: 'Toggle diff view', group: 'Edit', handler: toggleDiff },
-    { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: reload },
+    { keys: ['R'], description: 'Reload from cluster (discards edits)', group: 'Edit', handler: session.reload },
     { keys: ['K'], description: 'Field docs for the field under the cursor (kubectl explain)', group: 'Edit', handler: toggleDocs },
   ])
   const cursorPath = useCursorPath(conflict ? null : editor, docsOpen)
@@ -233,8 +123,8 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
     setEditor(ed)
   }
 
-  if (loadState.error) return <ErrorState message={loadState.error} onRetry={() => setNonce((n) => n + 1)} />
-  if (loadState.loading) return <Spinner />
+  if (edit.status === 'error') return <ErrorState message={edit.error} onRetry={session.reload} />
+  if (loading) return <Spinner />
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -243,7 +133,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
           target={target}
           extra={
             <>
-              <span className="mono ml-1 text-2xs text-fg-subtle">rv {baseRv}</span>
+              <span className="mono ml-1 text-2xs text-fg-subtle">rv {base.rv}</span>
               {dirty && (
                 <span className="ml-1 inline-flex items-center gap-1 rounded bg-accent-soft px-1.5 text-2xs font-medium text-accent">
                   <span className="size-1.5 rounded-full bg-accent" /> modified
@@ -286,7 +176,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
             </Button>
           </Tip>
           <Tip content="Reload from cluster (Shift R)">
-            <Button size="icon" variant="ghost" aria-label="Reload" onClick={reload}>
+            <Button size="icon" variant="ghost" aria-label="Reload" onClick={session.reload}>
               <RotateCw />
             </Button>
           </Tip>
@@ -295,7 +185,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
             <span className="text-accent-fg/70">⌃S</span>
           </Button>
           <Tip content="Close">
-            <Button size="icon" variant="ghost" aria-label="Close editor" onClick={close}>
+            <Button size="icon" variant="ghost" aria-label="Close editor" onClick={onClose}>
               <X />
             </Button>
           </Tip>
@@ -308,7 +198,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
           <div className="min-w-0 flex-1 text-sm">
             <div className="font-medium">This resource changed in the cluster since you opened it.</div>
             <div className="text-xs text-fg-muted">
-              Left: current cluster version (rv {conflict.currentRv}). Right: your edits. Re-open on the latest version to keep your edits on top of it, or discard them.
+              Left: current cluster version (rv {conflict.rv}). Right: your edits. Re-open on the latest version to keep your edits on top of it, or discard them.
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -327,7 +217,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
           {conflict ? (
             <DiffEditor
               key="conflict"
-              original={conflict.currentYaml}
+              original={conflict.yaml}
               modified={text}
               language="yaml"
               theme={theme}
@@ -337,7 +227,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
           ) : view === 'diff' ? (
             <DiffEditor
               key={`diff-${diffKey}`}
-              original={original}
+              original={base.yaml}
               modified={diffSeed}
               modifiedModelPath={diffPath}
               originalModelPath={`ketui://edit/${pane.id}.base.yaml`}
@@ -348,7 +238,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
               onMount={(ed) => {
                 const m = ed.getModifiedEditor() as monaco.editor.IStandaloneCodeEditor
                 onMountCommon(m)
-                m.onDidChangeModelContent(() => setText(m.getValue()))
+                m.onDidChangeModelContent(() => session.change(m.getValue()))
               }}
             />
           ) : (
@@ -359,7 +249,7 @@ export default function EditPane({ tab, pane, focused, onClose }: DockPaneProps<
               path={editPath}
               loading={<Spinner />}
               options={{ ...editorOptions }}
-              onChange={(v) => setText(v ?? '')}
+              onChange={(v) => session.change(v ?? '')}
               onMount={(ed) => {
                 onMountCommon(ed)
                 if (focused) ed.focus()
