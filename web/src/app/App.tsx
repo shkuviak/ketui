@@ -18,6 +18,8 @@ import { Dialogs } from '@/features/dialogs/Dialogs'
 import { ContextPicker, NamespacePicker, SortPicker, UrlPicker } from '@/features/pickers/Pickers'
 import { HelpOverlay } from '@/features/help/HelpOverlay'
 import { HistoryPanel } from '@/features/history/HistoryPanel'
+import { BookmarksDialog } from '@/features/bookmarks/BookmarksDialog'
+import { bookmarkActions } from '@/store/bookmarks'
 import { startVisitRecorder, visitActions } from '@/store/visits'
 import { startRunsGc } from '@/store/commands'
 import { RunMenu } from '@/features/commands/RunMenu'
@@ -85,6 +87,7 @@ function useBoot() {
   useEffect(() => {
     if (hydrated || loaded === undefined) return
     if (loaded?.visits.length) visitActions.hydrate(loaded.visits)
+    if (loaded?.bookmarks.length) bookmarkActions.hydrate(loaded.bookmarks)
     if (loaded && loaded.tabs.length) {
       tabActions.hydrate(loaded.tabs, loaded.activeId)
       return
@@ -182,6 +185,7 @@ export default function App() {
       <RunMenu />
       <HelpOverlay />
       <HistoryPanel />
+      <BookmarksDialog />
       <SettingsDialog />
       <Dialogs />
       <BackendOverlay />

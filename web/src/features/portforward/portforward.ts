@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { PortForward_State, type PortForward } from '@/gen/ketui/v1/portforward_pb'
 import { api } from '@/api/client'
 import { errorMessage } from '@/api/errors'
-import { kindKey, sameKind, type KindId } from '@/lib/k8s'
+import { VIEW_GROUP, kindKey, sameKind, type KindId } from '@/lib/k8s'
 import { copyText } from '@/lib/utils'
 import type { SelRef, Tab } from '@/store/tabs'
 import { ui } from '@/store/ui'
@@ -14,7 +14,7 @@ import { refFromSel } from '@/features/actions/navigate'
  * The port-forward list is shown as the Primary Pane content of a Tab through this pseudo-kind
  * (like the Problems view): it lives in the Tab's history and saved state, so Esc goes back.
  */
-export const PORTFORWARDS: KindId = { group: 'ketui.dev', kind: 'PortForwards' }
+export const PORTFORWARDS: KindId = { group: VIEW_GROUP, kind: 'PortForwards' }
 export const PORTFORWARDS_KEY = kindKey(PORTFORWARDS)
 
 export function isPortForwards(k: { group: string; kind: string } | undefined): boolean {

@@ -1,8 +1,9 @@
 import { fleetOf } from './scope'
 import { create } from 'zustand'
 import { uid } from '@/lib/utils'
-import { POD, sameKind, type KindId } from '@/lib/k8s'
+import { POD, sameKind, VIEW_GROUP, type KindId } from '@/lib/k8s'
 import type { LayoutNode } from '@/gen/ketui/v1/services_pb'
+import { isBookmarkedFilter } from './bookmarks'
 import { back as goBack, go, withScope, type Page } from './pages'
 
 /**
@@ -319,9 +320,16 @@ export const tabActions = {
       return { overrides }
     })
   },
-  /** Switches the Primary Pane kind (Command Bar, `:kind`), optionally with a Namespace Scope. */
+  /**
+   * Switches the Primary Pane kind (Command Bar, `:kind`), optionally with a Namespace Scope. A
+   * bookmarked filter stays (US-5.12), except in Primary views (Problems must not hide any) and when
+   * a resource is selected (the filter could hide it).
+   */
   setPrimaryKind(id: string, kind: KindId, opts: { select?: SelRef; namespaces?: string[]; pushHistory?: boolean } = {}) {
-    patch(id, (t) => go(t, { kind, namespaces: opts.namespaces ?? t.namespaces, selected: opts.select }, !!opts.pushHistory))
+    patch(id, (t) => {
+      const keep = !opts.select && kind.group !== VIEW_GROUP && isBookmarkedFilter(t.primary.filter)
+      return go(t, { kind, namespaces: opts.namespaces ?? t.namespaces, filter: keep ? t.primary.filter : undefined, selected: opts.select }, !!opts.pushHistory)
+    })
   },
   /** Enter on a Linked Pane row (US-5.4). */
   drillIn(id: string, sel: SelRef) {

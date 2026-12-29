@@ -9,6 +9,7 @@ export type Overlay =
   | { type: 'command'; initial?: string }
   | { type: 'help' }
   | { type: 'history' }
+  | { type: 'bookmarks' }
   | { type: 'settings' }
   | { type: 'namespaces' }
   | { type: 'context'; mode: 'new-tab' | 'switch' }

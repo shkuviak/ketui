@@ -5,6 +5,7 @@ import { newTabState, useTabs, type Tab } from './tabs'
 import { useUi, ui, type Theme } from './ui'
 import type { JsonValue } from '@bufbuild/protobuf'
 import { treeFromJson, treeToJson } from '@/features/layout/tree'
+import { MAX_BOOKMARKS, useBookmarks, type Bookmark } from './bookmarks'
 import { MAX_VISITS, useVisits, type Visit } from './visits'
 
 /** ui_state_json, version 1 (before customisable Layouts). Only read, for migration. */
@@ -44,9 +45,11 @@ export interface UiStateV2 {
   theme?: Theme
   /** Page history, most recent first (US-5.9). Optional: older saves have none. */
   visits?: Visit[]
+  /** Saved filters, last used first (US-5.12). Optional: older saves have none. */
+  bookmarks?: Bookmark[]
 }
 
-export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme, visits: Visit[] = []): string {
+export function serializeState(tabs: Tab[], activeId: string | null, theme: Theme, visits: Visit[] = [], bookmarks: Bookmark[] = []): string {
   const s: UiStateV2 = {
     v: 2,
     activeTab: activeId ?? '',
@@ -66,6 +69,7 @@ export function serializeState(tabs: Tab[], activeId: string | null, theme: Them
     }),
     theme,
     ...(visits.length ? { visits } : {}),
+    ...(bookmarks.length ? { bookmarks } : {}),
   }
   return JSON.stringify(s)
 }
@@ -139,8 +143,23 @@ export function parseVisits(v: unknown): Visit[] {
   return out
 }
 
+/** Keeps the well-formed saved bookmarks. */
+export function parseBookmarks(v: unknown): Bookmark[] {
+  if (!Array.isArray(v)) return []
+  const out: Bookmark[] = []
+  for (const e of v) {
+    if (!isRecord(e) || typeof e.filter !== 'string') continue
+    if (e.page === undefined) {
+      if (e.filter) out.push({ filter: e.filter })
+    } else if (isRecord(e.page) && isKind(e.page.kind) && Array.isArray(e.page.namespaces)) {
+      out.push({ filter: e.filter, page: { kind: e.page.kind, namespaces: e.page.namespaces.filter((n): n is string => typeof n === 'string') } })
+    }
+  }
+  return out.slice(0, MAX_BOOKMARKS)
+}
+
 /** Parses ui_state_json (v2, or v1 migrated); returns null for empty/unknown/corrupt input. */
-export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[] } | null {
+export function parseState(json: string): { tabs: Tab[]; activeId: string | null; theme?: Theme; visits: Visit[]; bookmarks: Bookmark[] } | null {
   if (!json) return null
   let raw: unknown
   try {
@@ -174,7 +193,7 @@ export function parseState(json: string): { tabs: Tab[]; activeId: string | null
     tabs.push(tab)
   }
   const theme = s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : undefined
-  return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits) }
+  return { tabs, activeId: s.activeTab || null, theme, visits: parseVisits(s.visits), bookmarks: parseBookmarks(s.bookmarks) }
 }
 
 export async function loadState(): Promise<ReturnType<typeof parseState>> {
@@ -193,7 +212,7 @@ export function startStateSaver(): () => void {
   const flush = () => {
     const s = useTabs.getState()
     if (!s.hydrated) return
-    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits)
+    const json = serializeState(s.tabs, s.activeId, useUi.getState().theme, useVisits.getState().visits, useBookmarks.getState().bookmarks)
     if (json === last) return
     last = json
     api()
@@ -208,6 +227,7 @@ export function startStateSaver(): () => void {
   }
   const u1 = useTabs.subscribe(schedule)
   const u3 = useVisits.subscribe(schedule)
+  const u4 = useBookmarks.subscribe(schedule)
   const u2 = useUi.subscribe((s, p) => {
     if (s.theme !== p.theme) schedule()
   })
@@ -220,6 +240,7 @@ export function startStateSaver(): () => void {
     u1()
     u2()
     u3()
+    u4()
     window.removeEventListener('pagehide', onHide)
     clearTimeout(timer)
   }

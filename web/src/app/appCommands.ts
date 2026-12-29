@@ -61,6 +61,15 @@ const BASE: AppCommand[] = [
     run: () => ui.open({ type: 'history' }),
   },
   {
+    id: 'bookmarks',
+    label: 'Bookmarks: apply or save a filter',
+    keys: ['B', 'alt+b'],
+    inputKeys: ['alt+b'],
+    aliases: ['bookmarks', 'bookmark', 'bm'],
+    keywords: ['bookmarks', 'saved filters', 'favorites'],
+    run: () => ui.open({ type: 'bookmarks' }),
+  },
+  {
     id: 'settings',
     label: 'Settings',
     keys: ['ctrl+,', 'meta+,'],

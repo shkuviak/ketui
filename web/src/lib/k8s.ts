@@ -98,6 +98,9 @@ export function healthName(h: Health | undefined): HealthName {
   }
 }
 
+/** Group of the pseudo-kinds that stand for Primary views (Problems, Timeline, Port-forwards). */
+export const VIEW_GROUP = 'ketui.dev'
+
 export const healthRank: Record<HealthName, number> = { error: 0, warning: 1, progressing: 2, unknown: 3, ok: 4 }
 
 export function findKind(kinds: Kind[], q: string): Kind | undefined {

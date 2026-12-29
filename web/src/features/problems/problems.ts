@@ -1,7 +1,7 @@
 import { openPrimaryView, togglePrimaryView } from '@/features/panes/primaryNav'
 import { Health, type Problem } from '@/gen/ketui/v1/types_pb'
 import { fuzzyScore } from '@/lib/fuzzy'
-import { kindKey, sameKind, type KindId } from '@/lib/k8s'
+import { VIEW_GROUP, kindKey, sameKind, type KindId } from '@/lib/k8s'
 import { tsToMs } from '@/lib/time'
 import type { SelRef, SortSpec } from '@/store/tabs'
 import { selFromSummary } from '@/features/actions/navigate'
@@ -10,7 +10,7 @@ import { selFromSummary } from '@/features/actions/navigate'
  * The Problems view is shown as the Primary Pane content of a Tab, through this pseudo-kind:
  * it lives in the Tab's history and saved state like a kind, so Esc / Backspace go back.
  */
-export const PROBLEMS: KindId = { group: 'ketui.dev', kind: 'Problems' }
+export const PROBLEMS: KindId = { group: VIEW_GROUP, kind: 'Problems' }
 
 export function isProblems(k: { group: string; kind: string } | undefined): boolean {
   return sameKind(k, PROBLEMS)

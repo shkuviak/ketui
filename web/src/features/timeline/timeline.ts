@@ -1,7 +1,7 @@
 import { openPrimaryView, togglePrimaryView } from '@/features/panes/primaryNav'
 import type { Summary } from '@/gen/ketui/v1/types_pb'
 import { fuzzyScore } from '@/lib/fuzzy'
-import { kindKey, sameKind, toKindId, type KindId } from '@/lib/k8s'
+import { VIEW_GROUP, kindKey, sameKind, toKindId, type KindId } from '@/lib/k8s'
 import { tsToMs } from '@/lib/time'
 import type { SelRef } from '@/store/tabs'
 
@@ -9,7 +9,7 @@ import type { SelRef } from '@/store/tabs'
  * The Timeline view is shown as the Primary Pane content of a Tab through this pseudo-kind, like
  * the Problems view: it lives in the Tab's history and saved state, so Esc / Backspace go back.
  */
-export const TIMELINE: KindId = { group: 'ketui.dev', kind: 'Timeline' }
+export const TIMELINE: KindId = { group: VIEW_GROUP, kind: 'Timeline' }
 
 export function isTimeline(k: { group: string; kind: string } | undefined): boolean {
   return sameKind(k, TIMELINE)
