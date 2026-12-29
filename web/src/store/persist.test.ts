@@ -75,6 +75,15 @@ describe('ui_state_json v2', () => {
     expect(JSON.parse(serializeState(parsed.tabs, parsed.activeId, 'light')).v).toBe(2)
   })
 
+  it('keeps bookmarks, and drops malformed ones', () => {
+    const page = { kind: { group: '', version: 'v1', kind: 'Pod' }, namespaces: ['payments'] }
+    const good = [{ filter: 'api' }, { filter: '', page }]
+    expect(parseState(serializeState([], null, 'dark', [], good))!.bookmarks).toEqual(good)
+    const bad = [null, { filter: 3 }, { filter: '' }, { filter: 'x', page: { kind: 'Pod' } }]
+    expect(parseState(JSON.stringify({ v: 2, tabs: [], bookmarks: bad }))!.bookmarks).toEqual([])
+    expect(parseState('{"v":2,"tabs":[]}')!.bookmarks).toEqual([])
+  })
+
   it('rejects empty, corrupt or unknown versions', () => {
     expect(parseState('')).toBeNull()
     expect(parseState('{nope')).toBeNull()
