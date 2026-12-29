@@ -454,6 +454,7 @@ export function validate(root: LayoutNode | undefined, opts: ValidateOptions = {
       return
     }
     const where = `split at ${pathText(path)}`
+    if (s.direction !== SplitDirection.ROW && s.direction !== SplitDirection.COLUMN) issues.push({ where, message: 'needs a direction, row or column' })
     if (s.children.length < 2) issues.push({ where, message: `needs at least 2 children, has ${s.children.length}` })
     if (s.sizes.length !== s.children.length) issues.push({ where, message: `has ${s.sizes.length} sizes for ${s.children.length} children` })
     else if (s.sizes.some((x) => !(x > 0))) issues.push({ where, message: 'sizes must be greater than 0' })
@@ -485,17 +486,16 @@ export function validate(root: LayoutNode | undefined, opts: ValidateOptions = {
   }
   for (const [id, n] of ids) if (n > 1) issues.push({ paneId: id, where: `pane "${id}"`, message: `id is used by ${n} panes` })
 
-  // Cycles through explicit sources.
-  const byId = new Map(panes.map(({ p }) => [p.id, p]))
+  // Cycles, through default sources too.
   const reported = new Set<string>()
   for (const { p } of panes) {
     const seen: string[] = [p.id]
-    let cur = p.source ? byId.get(p.source) : undefined
-    while (cur && cur.source && cur.id !== p.id && !seen.includes(cur.id)) {
-      seen.push(cur.id)
-      cur = byId.get(cur.source)
+    let cur = effectiveSource(root, p.id)
+    while (cur && !seen.includes(cur)) {
+      seen.push(cur)
+      cur = effectiveSource(root, cur)
     }
-    if (cur && cur.id === p.id && seen.length > 1) {
+    if (cur === p.id && seen.length > 1) {
       const key = [...seen].sort().join(',')
       if (reported.has(key)) continue
       reported.add(key)
