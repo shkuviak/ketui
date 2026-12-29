@@ -70,34 +70,6 @@ func notFound(msg string) error {
 	return connect.NewError(connect.CodeNotFound, errors.New(msg))
 }
 
-// podReady: Running, not terminating, condition Ready=True.
-func podReady(p *corev1.Pod) bool {
-	if p.DeletionTimestamp != nil || p.Status.Phase != corev1.PodRunning {
-		return false
-	}
-	for _, c := range p.Status.Conditions {
-		if c.Type == corev1.PodReady {
-			return c.Status == corev1.ConditionTrue
-		}
-	}
-	return false
-}
-
-// podUsable is the weaker check for an explicitly chosen Pod: running and not terminating.
-func podUsable(p *corev1.Pod) error {
-	if p.DeletionTimestamp != nil {
-		return failedPrecondition(fmt.Sprintf("pod %q is terminating", p.Name))
-	}
-	if p.Status.Phase != corev1.PodRunning {
-		phase := string(p.Status.Phase)
-		if phase == "" {
-			phase = "Unknown"
-		}
-		return failedPrecondition(fmt.Sprintf("pod %q is not running (phase %s)", p.Name, phase))
-	}
-	return nil
-}
-
 // containerPort finds a TCP container port by name in a pod.
 func containerPort(p *corev1.Pod, name string) (int32, bool) {
 	for _, c := range p.Spec.Containers {
@@ -186,8 +158,8 @@ func (s *Server) pfResolve(ctx context.Context, cl *kube.Clients, ref *ketuiv1.R
 		if err != nil {
 			return nil, toConnect(err)
 		}
-		if err := podUsable(p); err != nil {
-			return nil, err
+		if why := podDown(p); why != "" {
+			return nil, failedPrecondition(why)
 		}
 		port, pname, err := podPort(p, spec)
 		if err != nil {

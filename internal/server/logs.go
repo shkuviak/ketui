@@ -39,7 +39,7 @@ type logItem struct {
 	info string
 }
 
-// podEvent is a change in a followed workload's pod list.
+// Logs streams the logs of pods and workloads, following them if asked (technical-specs §7).
 func (s *Server) Logs(ctx context.Context, req *connect.Request[ketuiv1.LogsRequest], stream *connect.ServerStream[ketuiv1.LogChunk]) error {
 	ref := req.Msg.GetRef()
 	if ref == nil || ref.GetContext() == "" || ref.GetName() == "" {
@@ -71,24 +71,29 @@ func (s *Server) Logs(ctx context.Context, req *connect.Request[ketuiv1.LogsRequ
 		return connect.NewError(connect.CodeNotFound, errors.New("no pods found"))
 	}
 	ls := &logSession{s: s, cl: cl, ctx: ctx, req: req.Msg, follow: follow, items: make(chan logItem, 1024), pods: map[podKey]*followedPod{}}
-	for _, e := range srcErrs {
-		ls.items <- logItem{err: e}
-	}
-	if len(pods) == 0 {
-		ls.items <- logItem{info: "no pods yet: waiting for new ones"}
-	}
-	for _, p := range pods {
-		if err := ls.addPod(p, false, len(pods) == 1 && events == nil); err != nil {
+	if len(pods) == 1 && events == nil {
+		if err := ls.addPod(pods[0], false); err != nil { // a single pod: its failure is the call's
 			return toConnect(err)
 		}
+		pods = nil
 	}
-	if events != nil {
-		ls.wg.Add(1)
-		go func() {
-			defer ls.wg.Done()
+	// The rest sends to the stream, so it runs beside the reader below: there may be more than items holds.
+	ls.wg.Add(1)
+	go func() {
+		defer ls.wg.Done()
+		for _, e := range srcErrs {
+			ls.send(logItem{err: e})
+		}
+		if len(pods) == 0 && events != nil {
+			ls.send(logItem{info: "no pods yet: waiting for new ones"})
+		}
+		for _, p := range pods {
+			ls.tryPod(p, false)
+		}
+		if events != nil {
 			ls.watchPods(events)
-		}()
-	}
+		}
+	}()
 	go func() {
 		ls.wg.Wait()
 		close(ls.items)
@@ -129,9 +134,8 @@ func (ls *logSession) send(it logItem) bool {
 }
 
 // addPod starts streaming a pod's containers. fresh = a pod created after the stream opened: its
-// containers may not have started yet, so it waits for them. With strict, a failure is returned
-// instead of shown inline (a single pod).
-func (ls *logSession) addPod(p podKey, fresh, strict bool) error {
+// containers may not have started yet, so it waits for them.
+func (ls *logSession) addPod(p podKey, fresh bool) error {
 	ls.mu.Lock()
 	if _, ok := ls.pods[p]; ok {
 		ls.mu.Unlock()
@@ -141,22 +145,25 @@ func (ls *logSession) addPod(p podKey, fresh, strict bool) error {
 	ls.pods[p] = &followedPod{cancel: cancel}
 	ls.mu.Unlock()
 
-	containers, err := ls.s.logContainers(pctx, ls.cl, p, ls.req.GetContainer())
+	containers, err := ls.containers(pctx, p)
 	if err != nil {
-		if strict {
-			return err
-		}
-		ls.send(logItem{err: fmt.Sprintf("%s: %v", p.name, err)})
-		return nil
+		return err
 	}
 	for _, c := range containers {
 		ls.wg.Add(1)
-		go func(c string) {
+		go func() {
 			defer ls.wg.Done()
 			ls.followContainer(pctx, p, c, fresh)
-		}(c)
+		}()
 	}
 	return nil
+}
+
+// tryPod is addPod for one pod among others: a failure is shown inline.
+func (ls *logSession) tryPod(p podKey, fresh bool) {
+	if err := ls.addPod(p, fresh); err != nil {
+		ls.send(logItem{err: fmt.Sprintf("%s: %v", p.name, err)})
+	}
 }
 
 // podGone reports a pod's deletion once and stops its streams.
@@ -196,7 +203,7 @@ func (ls *logSession) watchPods(events <-chan podEvent) {
 				continue
 			}
 			ls.send(logItem{info: fmt.Sprintf("new pod %s: following it", ev.pod.name)})
-			_ = ls.addPod(ev.pod, true, false)
+			ls.tryPod(ev.pod, true)
 		}
 	}
 }
@@ -247,24 +254,44 @@ func (s *Server) logPods(ctx context.Context, kctx string, refs []*ketuiv1.Resou
 	return pods, mergePodEvents(ctx, watches), errs, nil
 }
 
-// logContainers resolves the requested container name for one pod: "" = default container,
-// "*" = every container.
-func (s *Server) logContainers(ctx context.Context, cl *kube.Clients, p podKey, want string) ([]string, error) {
-	if want != "" && want != "*" {
-		return []string{want}, nil
+// logContainer is a container to stream.
+type logContainer struct {
+	name    string
+	started time.Time // its instance when the stream opened (zero = not known)
+}
+
+// containers resolves the requested container name for one pod: "" = default container, "*" = every
+// container.
+func (ls *logSession) containers(ctx context.Context, p podKey) ([]logContainer, error) {
+	want := ls.req.GetContainer()
+	named := want != "" && want != "*"
+	if named && !ls.follow {
+		return []logContainer{{name: want}}, nil
 	}
-	pod, err := cl.Typed.CoreV1().Pods(p.ns).Get(ctx, p.name, metav1.GetOptions{})
+	pod, err := ls.cl.Typed.CoreV1().Pods(p.ns).Get(ctx, p.name, metav1.GetOptions{})
 	if err != nil {
+		if named { // only the restarts need the pod: its logs may be readable without it
+			return []logContainer{{name: want}}, nil
+		}
 		return nil, err
 	}
-	if want == "*" {
-		out := make([]string, 0, len(pod.Spec.Containers))
+	var names []string
+	switch {
+	case named:
+		names = []string{want}
+	case want == "*":
 		for _, c := range pod.Spec.Containers {
-			out = append(out, c.Name)
+			names = append(names, c.Name)
 		}
-		return out, nil
+	default:
+		names = []string{defaultContainer(pod)}
 	}
-	return []string{defaultContainer(pod)}, nil
+	out := make([]logContainer, 0, len(names))
+	for _, n := range names {
+		started, _ := containerStart(pod, n)
+		out = append(out, logContainer{name: n, started: started})
+	}
+	return out, nil
 }
 
 func defaultContainer(pod *corev1.Pod) string {
@@ -284,10 +311,10 @@ func defaultContainer(pod *corev1.Pod) string {
 // followContainer streams one container. Following, it outlives the container: when its log
 // stream ends, it waits for the container to run again (a restart, or a dropped connection) and
 // resumes from where it stopped; it ends when the pod is deleted. fresh = wait for the first start.
-func (ls *logSession) followContainer(ctx context.Context, p podKey, container string, fresh bool) {
+func (ls *logSession) followContainer(ctx context.Context, p podKey, c logContainer, fresh bool) {
 	req := ls.req
 	opts := &corev1.PodLogOptions{
-		Container:  container,
+		Container:  c.name,
 		Follow:     req.GetFollow(),
 		Previous:   req.GetPrevious(),
 		Timestamps: req.GetTimestamps(),
@@ -302,9 +329,9 @@ func (ls *logSession) followContainer(ctx context.Context, p podKey, container s
 	if since := req.GetSinceSeconds(); since > 0 {
 		opts.SinceSeconds = &since
 	}
-	var started time.Time // StartedAt of the container instance being streamed
+	started := c.started // of the container instance being streamed
 	if fresh {
-		st, ok := ls.waitRunning(ctx, p, container, time.Time{})
+		st, ok := ls.waitRunning(ctx, p, c.name)
 		if !ok {
 			return
 		}
@@ -312,7 +339,7 @@ func (ls *logSession) followContainer(ctx context.Context, p podKey, container s
 	}
 	for {
 		begin := time.Now()
-		end := ls.streamOnce(ctx, p, container, opts)
+		end := ls.streamOnce(ctx, p, c.name, opts)
 		if !ls.follow || ctx.Err() != nil {
 			return
 		}
@@ -323,12 +350,12 @@ func (ls *logSession) followContainer(ctx context.Context, p podKey, container s
 			case <-time.After(logPollMin):
 			}
 		}
-		st, ok := ls.waitRunning(ctx, p, container, end)
+		st, ok := ls.waitRunning(ctx, p, c.name)
 		if !ok {
 			return
 		}
 		if !started.IsZero() && st.After(started) {
-			ls.send(logItem{info: fmt.Sprintf("%s/%s restarted", p.name, container)})
+			ls.send(logItem{info: fmt.Sprintf("%s/%s restarted", p.name, c.name)})
 		}
 		started = st
 		// Resume after the last streamed moment, so the tail isn't repeated.
@@ -379,10 +406,10 @@ func (ls *logSession) streamOnce(ctx context.Context, p podKey, container string
 	}
 }
 
-// waitRunning polls the pod until the container runs, in an instance started after `after`
-// unless the same instance is still running (the connection dropped). It returns false when the
-// pod is deleted or the stream is cancelled.
-func (ls *logSession) waitRunning(ctx context.Context, p podKey, container string, after time.Time) (time.Time, bool) {
+// waitRunning polls the pod until the container runs, and returns when that instance started: the same one
+// as before if only the connection dropped. It returns false when the pod is deleted or the stream is
+// cancelled.
+func (ls *logSession) waitRunning(ctx context.Context, p podKey, container string) (time.Time, bool) {
 	delay := logPollMin
 	for {
 		pod, err := ls.cl.Typed.CoreV1().Pods(p.ns).Get(ctx, p.name, metav1.GetOptions{})
@@ -393,10 +420,8 @@ func (ls *logSession) waitRunning(ctx context.Context, p podKey, container strin
 			ls.podGone(p)
 			return time.Time{}, false
 		case err == nil:
-			for _, cs := range pod.Status.ContainerStatuses {
-				if cs.Name == container && cs.State.Running != nil {
-					return cs.State.Running.StartedAt.Time, true
-				}
+			if started, running := containerStart(pod, container); running {
+				return started, true
 			}
 		}
 		select {

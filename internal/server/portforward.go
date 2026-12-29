@@ -389,17 +389,6 @@ func (s *pfSession) waitLost(t PFTunnel, pod *corev1.Pod) string {
 	}
 }
 
-// podGoneReason says why a pod can no longer be forwarded to ("" = still fine).
-func podGoneReason(p *corev1.Pod) string {
-	switch {
-	case p.DeletionTimestamp != nil:
-		return fmt.Sprintf("pod %q is terminating", p.Name)
-	case p.Status.Phase != corev1.PodRunning:
-		return fmt.Sprintf("pod %q is no longer running (phase %s)", p.Name, p.Status.Phase)
-	}
-	return ""
-}
-
 // watchPod watches one pod (by name and uid) and reports when it is deleted, terminating, replaced
 // or no longer running. A dropped watch is re-established after a live GET.
 func (s *pfSession) watchPod(ctx context.Context, pod *corev1.Pod, gone chan<- string) {
@@ -418,15 +407,12 @@ func (s *pfSession) watchPod(ctx context.Context, pod *corev1.Pod, gone chan<- s
 			return true
 		case err != nil:
 			return false
-		case p.UID != pod.UID:
-			report(fmt.Sprintf("pod %q was replaced", pod.Name))
-			return true
 		}
-		if r := podGoneReason(p); r != "" {
-			report(r)
-			return true
+		reason := podLost(pod, p)
+		if reason != "" {
+			report(reason)
 		}
-		return false
+		return reason != ""
 	}
 	for ctx.Err() == nil {
 		w, err := pods.Watch(ctx, metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("metadata.name", pod.Name).String()})
@@ -455,13 +441,8 @@ func (s *pfSession) watchPod(ctx context.Context, pod *corev1.Pod, gone chan<- s
 				w.Stop()
 				return
 			}
-			if p.UID != pod.UID {
-				report(fmt.Sprintf("pod %q was replaced", pod.Name))
-				w.Stop()
-				return
-			}
-			if r := podGoneReason(p); r != "" {
-				report(r)
+			if reason := podLost(pod, p); reason != "" {
+				report(reason)
 				w.Stop()
 				return
 			}

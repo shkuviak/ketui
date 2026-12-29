@@ -221,11 +221,11 @@ func TestDebugState(t *testing.T) {
 	p := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "p"}, Status: corev1.PodStatus{
 		Conditions: []corev1.PodCondition{{Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Message: "0/3 nodes are available"}},
 	}}
-	if done, msg, err := debugState(p, "debugger", false); done || err != nil || !strings.Contains(msg, "0/3 nodes") {
+	if done, msg, err := debugState(p, "debugger"); done || err != nil || !strings.Contains(msg, "0/3 nodes") {
 		t.Fatalf("unscheduled: %v %q %v", done, msg, err)
 	}
 	p.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: "debugger", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}}}}
-	if _, _, err := debugState(p, "debugger", false); err == nil || !strings.Contains(err.Error(), "exited (code 1)") {
+	if _, _, err := debugState(p, "debugger"); err == nil || !strings.Contains(err.Error(), "exited (code 1)") {
 		t.Fatalf("terminated: %v", err)
 	}
 }

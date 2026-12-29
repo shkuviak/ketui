@@ -49,15 +49,8 @@ func (s *Server) CheckExec(ctx context.Context, req *connect.Request[ketuiv1.Che
 	for _, c := range pod.Spec.Containers {
 		res.Containers = append(res.Containers, c.Name)
 	}
-	if pod.DeletionTimestamp != nil {
-		return deny(fmt.Sprintf("pod %q is terminating", pod.Name))
-	}
-	if pod.Status.Phase != corev1.PodRunning {
-		phase := string(pod.Status.Phase)
-		if phase == "" {
-			phase = "Unknown"
-		}
-		return deny(fmt.Sprintf("pod %q is not running (phase %s)", pod.Name, phase))
+	if why := podDown(pod); why != "" {
+		return deny(why)
 	}
 	container := req.Msg.GetContainer()
 	if container == "" {
@@ -66,10 +59,8 @@ func (s *Server) CheckExec(ctx context.Context, req *connect.Request[ketuiv1.Che
 	if !hasContainer(pod, container) {
 		return deny(fmt.Sprintf("container %q is not valid for pod %q", container, pod.Name))
 	}
-	for _, cst := range pod.Status.ContainerStatuses {
-		if cst.Name == container && cst.State.Running == nil {
-			return deny(fmt.Sprintf("container %q is not running", container))
-		}
+	if st := containerStatus(pod, container); st != nil && st.State.Running == nil {
+		return deny(fmt.Sprintf("container %q is not running", container))
 	}
 
 	if denied, err = podDenied(ctx, cl, ref.GetNamespace(), ref.GetName(), "exec", "exec into"); err != nil {

@@ -83,12 +83,8 @@ func debugPod(ctx context.Context, cl *kube.Clients, ns, name, image, target str
 	if err != nil {
 		return nil, toConnect(err)
 	}
-	if pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning {
-		phase := string(pod.Status.Phase)
-		if pod.DeletionTimestamp != nil {
-			phase = "Terminating"
-		}
-		return nil, failedPrecondition(fmt.Sprintf("pod %q is not running (%s)", name, phase))
+	if why := podDown(pod); why != "" {
+		return nil, failedPrecondition(why)
 	}
 	if target != "" && !hasRegularContainer(pod, target) {
 		return nil, invalidArg(fmt.Sprintf("container %q is not in pod %q", target, name))
@@ -114,7 +110,7 @@ func debugPod(ctx context.Context, cl *kube.Clients, ns, name, image, target str
 		}
 		return nil, toConnect(err)
 	}
-	if err := waitRunning(ctx, cl, ns, name, container, true); err != nil {
+	if err := waitRunning(ctx, cl, ns, name, container); err != nil {
 		return nil, err
 	}
 	return &ketuiv1.DebugResponse{Namespace: ns, Pod: name, Container: container}, nil
@@ -134,7 +130,7 @@ func debugNode(ctx context.Context, cl *kube.Clients, ns, node, image string, pr
 	if err != nil {
 		return nil, toConnect(err)
 	}
-	if err := waitRunning(ctx, cl, ns, pod.Name, debugContainer, false); err != nil {
+	if err := waitRunning(ctx, cl, ns, pod.Name, debugContainer); err != nil {
 		deletePod(cl, ns, pod.Name)
 		return nil, err
 	}
@@ -217,7 +213,7 @@ var debugStartFailures = map[string]bool{
 }
 
 // waitRunning polls the pod until the container runs, fails, or debugStartTimeout passes.
-func waitRunning(ctx context.Context, cl *kube.Clients, ns, pod, container string, ephemeral bool) error {
+func waitRunning(ctx context.Context, cl *kube.Clients, ns, pod, container string) error {
 	ctx, cancel := context.WithTimeout(ctx, debugStartTimeout)
 	defer cancel()
 	tick := time.NewTicker(debugPollInterval)
@@ -229,7 +225,7 @@ func waitRunning(ctx context.Context, cl *kube.Clients, ns, pod, container strin
 			return toConnect(err)
 		}
 		if err == nil {
-			done, msg, err := debugState(p, container, ephemeral)
+			done, msg, err := debugState(p, container)
 			if done || err != nil {
 				return err
 			}
@@ -249,11 +245,7 @@ func waitRunning(ctx context.Context, cl *kube.Clients, ns, pod, container strin
 }
 
 // debugState reports whether the container runs (done), why it waits (msg), or why it failed.
-func debugState(p *corev1.Pod, container string, ephemeral bool) (done bool, msg string, err error) {
-	statuses := p.Status.ContainerStatuses
-	if ephemeral {
-		statuses = p.Status.EphemeralContainerStatuses
-	}
+func debugState(p *corev1.Pod, container string) (done bool, msg string, err error) {
 	if p.Status.Phase == corev1.PodFailed || p.Status.Phase == corev1.PodSucceeded {
 		return false, "", failedPrecondition(fmt.Sprintf("pod %q ended (%s) before the debug container started", p.Name, p.Status.Phase))
 	}
@@ -262,10 +254,7 @@ func debugState(p *corev1.Pod, container string, ephemeral bool) (done bool, msg
 			msg = "not scheduled: " + c.Message
 		}
 	}
-	for _, st := range statuses {
-		if st.Name != container {
-			continue
-		}
+	if st := containerStatus(p, container); st != nil {
 		switch {
 		case st.State.Running != nil:
 			return true, "", nil
