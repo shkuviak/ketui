@@ -498,6 +498,7 @@ Local programs run by the Backend on one resource (user-specs US-7.8, ADR 0004).
   - `ref` needs a context, a kind and a name (else `InvalidArgument`);
   - the command id must exist (else `InvalidArgument`);
   - the command must apply to the kind (else `InvalidArgument`);
+  - no value of `ref` (name, namespace, Context, kind, group, version) may start with `-` (else `InvalidArgument`): the program would read it as an option. Kubernetes allows such names for RBAC objects;
   - a mutating command goes through the interceptor's check (§7): read-only → `PermissionDenied`, Protected → `confirm_name` must be the name, else `FailedPrecondition`;
   - the program must be found (else `FailedPrecondition`);
   - the templates must render (else `InvalidArgument`).

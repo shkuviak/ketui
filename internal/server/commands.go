@@ -94,6 +94,9 @@ func (s *Server) RunCommand(ctx context.Context, req *connect.Request[ketuiv1.Ru
 	if !cmd.AppliesTo(ref.GetKind().GetGroup(), ref.GetKind().GetKind()) {
 		return invalidArg(fmt.Sprintf("command %s does not apply to %s", cmd.ID, ref.GetKind().GetKind()))
 	}
+	if err := refuseOptionLike(ref); err != nil {
+		return err
+	}
 	path, err := s.opts.LookPath(cmd.Command)
 	if err != nil {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s not found on the Backend's PATH", cmd.Command))
@@ -105,6 +108,25 @@ func (s *Server) RunCommand(ctx context.Context, req *connect.Request[ketuiv1.Ru
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("command %s: %w", cmd.ID, err))
 	}
 	return s.runCommand(ctx, cmd, path, args, env, kubeconfig, ref, stream)
+}
+
+// refuseOptionLike refuses a ref with a value that starts with "-": rendered as an argument, the
+// program would read it as an option (`kubectl delete {{.Resource}} {{.Name}}` on a Role named
+// "--all"). Kubernetes allows such names for RBAC objects.
+func refuseOptionLike(ref *ketuiv1.ResourceRef) error {
+	for _, f := range []struct{ field, value string }{
+		{"name", ref.GetName()},
+		{"namespace", ref.GetNamespace()},
+		{"context", ref.GetContext()},
+		{"kind", ref.GetKind().GetKind()},
+		{"group", ref.GetKind().GetGroup()},
+		{"version", ref.GetKind().GetVersion()},
+	} {
+		if strings.HasPrefix(f.value, "-") {
+			return invalidArg(fmt.Sprintf("commands cannot run on a resource whose %s starts with \"-\": %q", f.field, f.value))
+		}
+	}
+	return nil
 }
 
 // commandKubeconfig is the KUBECONFIG of a command: the --kubeconfig file, or else a temporary

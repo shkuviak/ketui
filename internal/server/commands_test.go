@@ -109,6 +109,43 @@ func runCmd(t *testing.T, c ketuiv1connect.CommandServiceClient, id, contextName
 	return r
 }
 
+func TestRefuseOptionLike(t *testing.T) {
+	ref := func(mod func(*ketuiv1.ResourceRef)) *ketuiv1.ResourceRef {
+		r := &ketuiv1.ResourceRef{
+			Context: "dev", Namespace: "default", Name: "api-1",
+			Kind: &ketuiv1.KindRef{Group: "apps", Version: "v1", Kind: "Deployment"},
+		}
+		mod(r)
+		return r
+	}
+	if err := refuseOptionLike(ref(func(*ketuiv1.ResourceRef) {})); err != nil {
+		t.Fatalf("ordinary ref: %v", err)
+	}
+	if err := refuseOptionLike(ref(func(r *ketuiv1.ResourceRef) { r.Namespace = "" })); err != nil {
+		t.Fatalf("cluster-scoped ref: %v", err)
+	}
+	for field, mod := range map[string]func(*ketuiv1.ResourceRef){
+		"name":      func(r *ketuiv1.ResourceRef) { r.Name = "--all" },
+		"namespace": func(r *ketuiv1.ResourceRef) { r.Namespace = "-A" },
+		"context":   func(r *ketuiv1.ResourceRef) { r.Context = "--x" },
+		"kind":      func(r *ketuiv1.ResourceRef) { r.Kind.Kind = "--x" },
+		"group":     func(r *ketuiv1.ResourceRef) { r.Kind.Group = "--x" },
+		"version":   func(r *ketuiv1.ResourceRef) { r.Kind.Version = "--x" },
+	} {
+		if err := refuseOptionLike(ref(mod)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v, want InvalidArgument", field, err)
+		}
+	}
+}
+
+func TestRunCommandRefusesOptionLikeName(t *testing.T) {
+	_, c := commandsHarness(t, "")
+	r := runCmd(t, c, "echo", "dev", "Pod", "", "--all", "")
+	if connect.CodeOf(r.err) != connect.CodeInvalidArgument || r.argv != nil {
+		t.Fatalf("err = %v, argv = %v", r.err, r.argv)
+	}
+}
+
 func TestRunCommandStreamsOutput(t *testing.T) {
 	_, c := commandsHarness(t, "")
 	r := runCmd(t, c, "echo", "dev", "Deployment", "apps", "api", "")
