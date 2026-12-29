@@ -79,6 +79,7 @@ If all hold, it shuts down cleanly and removes `backend.json` and the socket. On
   - Static assets need no auth, but they contain no data.
   - Tokens are compared in constant time.
 - The unix socket requires no token; filesystem permissions protect it.
+- **Headers**: every response on the TCP listener, static assets included, has `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`. `SameSite` ignores ports, so without them a page on another port of `127.0.0.1`, such as a port-forwarded pod's, could frame a signed-in KETUI.
 
 ### 4.2 Connect
 - Unary and server-streaming only, so browsers can use them.

@@ -25,6 +25,7 @@ type security struct {
 }
 
 func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w.Header())
 	path := r.URL.Path
 	if path == "/healthz" {
 		h.next.ServeHTTP(w, r)
@@ -80,6 +81,15 @@ func (h *security) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.next.ServeHTTP(w, r)
+}
+
+// setSecurityHeaders forbids framing and content sniffing. SameSite ignores ports, so a page on
+// another port of 127.0.0.1 (a port-forwarded pod) could otherwise frame a signed-in KETUI and
+// steal clicks and keys.
+func setSecurityHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
 }
 
 func (h *security) authenticated(r *http.Request) bool {

@@ -248,6 +248,31 @@ func TestStaticFallback(t *testing.T) {
 	}
 }
 
+func TestSecurityHeaders(t *testing.T) {
+	h := newHarness(t, harnessOpts{static: map[string]string{
+		"index.html":    "<html>app</html>",
+		"assets/app.js": "console.log(1)",
+	}})
+	want := map[string]string{
+		"Content-Security-Policy": "frame-ancestors 'none'",
+		"X-Frame-Options":         "DENY",
+		"X-Content-Type-Options":  "nosniff",
+	}
+	// The page, an asset, the expired sign-in page and a refused API call.
+	for _, p := range []string{"/", "/assets/app.js", "/?code=wrong", helloPath} {
+		resp, err := http.Get(h.http.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		for k, v := range want {
+			if got := resp.Header.Get(k); got != v {
+				t.Errorf("%s: %s = %q, want %q", p, k, got, v)
+			}
+		}
+	}
+}
+
 func TestHelloAndActivity(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	c := ketuiv1connect.NewSystemServiceClient(h.bearer(), h.http.URL)
