@@ -187,7 +187,7 @@ func TestLiveReload(t *testing.T) {
 
 	// Invalid edits keep the previous content.
 	writeFile(t, dir, ConfigFile, "protectPattern: [\n")
-	time.Sleep(300 * time.Millisecond)
+	waitFor(t, cfgCh) // so that clients can report the error
 	if p, _ := s.Protection("x"); !p {
 		t.Fatal("invalid file should keep previous config")
 	}

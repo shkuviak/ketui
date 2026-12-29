@@ -77,6 +77,9 @@ message ListContextsRequest {}
 message ListContextsResponse {
   repeated ContextInfo contexts = 1;
   string protect_pattern = 2; // regex on Context names; "" = no Context is Protected by its name
+  // Why config.yaml is invalid ("" = valid). Meanwhile the last valid settings apply, or the defaults if
+  // there were none since the Backend started.
+  string settings_error = 3;
 }
 message WatchContextsRequest {}
 

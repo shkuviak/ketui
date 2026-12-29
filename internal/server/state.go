@@ -78,7 +78,7 @@ func layoutErr(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, config.ErrPresetExists):
 		return connect.NewError(connect.CodeAlreadyExists, err)
-	case errors.Is(err, config.ErrBuiltinPreset), errors.Is(err, config.ErrLayoutsFileBroken):
+	case errors.Is(err, config.ErrBuiltinPreset), errors.Is(err, config.ErrFileBroken):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, config.ErrPresetNotFound):
 		return connect.NewError(connect.CodeNotFound, err)

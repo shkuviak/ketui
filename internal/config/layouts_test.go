@@ -570,10 +570,10 @@ func TestSaveRefusesBrokenFile(t *testing.T) {
 	s := openTest(t, dir)
 	writeFile(t, dir, LayoutsFile, "version: 2\nlayouts: [ {kind: {kind: X}, presets: [ {name: BAD, root: {pane: {view: primary}}} ]} ]\n")
 	_, err := s.SaveLayoutPreset(&ketuiv1.KindRef{Kind: "Pod"}, primaryOnly("a"), false)
-	if !errors.Is(err, ErrLayoutsFileBroken) || !strings.Contains(err.Error(), `v1/X preset "BAD"`) {
+	if !errors.Is(err, ErrFileBroken) || !strings.Contains(err.Error(), `v1/X preset "BAD"`) {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := s.DeleteLayoutPreset(&ketuiv1.KindRef{Kind: "Pod"}, "a"); !errors.Is(err, ErrLayoutsFileBroken) {
+	if _, err := s.DeleteLayoutPreset(&ketuiv1.KindRef{Kind: "Pod"}, "a"); !errors.Is(err, ErrFileBroken) {
 		t.Fatalf("got %v", err)
 	}
 }

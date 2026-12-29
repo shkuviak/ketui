@@ -22,6 +22,8 @@ interface ClusterState {
   contextsLoaded: boolean
   /** Regex on Context names: the ones it matches are Protected unless their own setting says otherwise. */
   protectPattern: string
+  /** ListContextsResponse.settings_error: config.yaml is invalid (the last valid settings, or the defaults, apply). */
+  settingsError: string
   /** Kinds by Context, from its discovery. Read them through `knownKinds` unless only discovery's will do. */
   kinds: Record<string, Kind[]>
   /** The kinds the Backend knows without asking a cluster: the same for every Context. */
@@ -46,6 +48,7 @@ export const useCluster = create<ClusterState>(() => ({
   contexts: [],
   contextsLoaded: false,
   protectPattern: '',
+  settingsError: '',
   kinds: {},
   builtinKinds: undefined,
   openedKinds: {},
@@ -230,7 +233,8 @@ async function contextsLoop(signal: AbortSignal) {
       }
       attempt = 0
       for await (const res of api().contexts.watchContexts({}, { signal })) {
-        useCluster.setState({ contexts: res.contexts, contextsLoaded: true, protectPattern: res.protectPattern })
+        useCluster.setState({ contexts: res.contexts, contextsLoaded: true, protectPattern: res.protectPattern, settingsError: res.settingsError })
+        reportSettingsError(res.settingsError)
       }
     } catch (e) {
       if (signal.aborted || isAbort(e)) return
@@ -247,19 +251,20 @@ async function contextsLoop(signal: AbortSignal) {
   }
 }
 
-let lastLayoutsError = ''
-/** layouts.yaml is broken: one error toast per distinct message; cleared by a valid edit / save (US-16.6). */
-function reportLayoutsError(msg: string) {
-  if (msg && msg !== lastLayoutsError) toast.error('layouts.yaml is invalid, keeping the previous Layouts', { description: msg, duration: 10_000 })
-  lastLayoutsError = msg
+/** Shows why one of the user's files is invalid: one error toast per distinct message, until it is valid again. */
+function fileErrorReporter(title: string, advice = '') {
+  let last = ''
+  return (msg: string) => {
+    if (msg && msg !== last) toast.error(title, { description: advice ? `${msg}. ${advice}` : msg, duration: 10_000 })
+    last = msg
+  }
 }
 
-let lastCommandsError = ''
-/** commands.yaml is broken: one error toast per distinct message (US-7.8). */
-function reportCommandsError(msg: string) {
-  if (msg && msg !== lastCommandsError) toast.error('commands.yaml is invalid, keeping the previous commands', { description: msg, duration: 10_000 })
-  lastCommandsError = msg
-}
+const reportSettingsError = fileErrorReporter('config.yaml is invalid', 'Your protected and read-only Contexts may not be protected until you fix it.')
+/** US-16.6. */
+const reportLayoutsError = fileErrorReporter('layouts.yaml is invalid, keeping the previous Layouts')
+/** US-7.8. */
+const reportCommandsError = fileErrorReporter('commands.yaml is invalid, keeping the previous commands')
 
 async function commandsLoop(signal: AbortSignal) {
   let attempt = 0

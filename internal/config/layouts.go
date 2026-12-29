@@ -3,20 +3,17 @@ package config
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 
 	"google.golang.org/protobuf/proto"
 
 	ketuiv1 "ketui/gen/ketui/v1"
 )
 
-// Errors of SaveLayoutPreset / DeleteLayoutPreset besides *ValidationError.
+// Errors of SaveLayoutPreset / DeleteLayoutPreset besides *ValidationError and ErrFileBroken.
 var (
-	ErrPresetExists      = errors.New("already exists")
-	ErrPresetNotFound    = errors.New("not found")
-	ErrBuiltinPreset     = errors.New("is built-in and can't be deleted")
-	ErrLayoutsFileBroken = errors.New("can't save while the file is invalid")
+	ErrPresetExists   = errors.New("already exists")
+	ErrPresetNotFound = errors.New("not found")
+	ErrBuiltinPreset  = errors.New("is built-in and can't be deleted")
 )
 
 func layoutKey(k *ketuiv1.KindRef) string {
@@ -103,38 +100,21 @@ func layoutFor(doc *layoutsDoc, kind *ketuiv1.KindRef) *ketuiv1.Layout {
 	return &ketuiv1.Layout{Kind: &ketuiv1.KindRef{Group: kind.GetGroup(), Version: kind.GetVersion(), Kind: kind.GetKind()}}
 }
 
-// readLayoutsDoc parses the file currently on disk. Called with writeMu held.
-func (s *Store) readLayoutsDoc() (*layoutsDoc, error) {
-	data, err := os.ReadFile(s.Path(LayoutsFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		data, err = nil, nil
-	}
+// updateLayouts changes layouts.yaml, tells the subscribers and returns the kind's merged Layout.
+func (s *Store) updateLayouts(kind *ketuiv1.KindRef, change func(*layoutsDoc) error) (*ketuiv1.Layout, error) {
+	var l *ketuiv1.Layout
+	err := s.layouts.change(func(doc **layoutsDoc) error {
+		if err := change(*doc); err != nil {
+			return err
+		}
+		l = layoutFor(*doc, kind)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	doc, err := parseLayouts(data, s.relations)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrLayoutsFileBroken, err)
-	}
-	return doc, nil
-}
-
-// commitLayouts writes doc to layouts.yaml (atomically, without triggering the watcher's
-// reload), applies it and notifies TopicLayouts subscribers.
-func (s *Store) commitLayouts(doc *layoutsDoc) error {
-	data, err := encodeLayouts(doc)
-	if err != nil {
-		return err
-	}
-	if err := s.write(LayoutsFile, data, 0o600); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.layouts = mergeLayouts(builtinPresets(), doc.user)
-	s.layoutErr = ""
-	s.mu.Unlock()
 	s.notify(TopicLayouts)
-	return nil
+	return l, nil
 }
 
 // SaveLayoutPreset stores a preset for a kind (nil or empty kind = the default Layout) in
@@ -152,38 +132,31 @@ func (s *Store) SaveLayoutPreset(kind *ketuiv1.KindRef, preset *ketuiv1.LayoutPr
 	}
 	normalizePreset(p)
 
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	doc, err := s.readLayoutsDoc()
-	if err != nil {
-		return nil, err
-	}
-	if create {
-		for _, ex := range layoutFor(doc, kind).GetPresets() {
-			if ex.GetName() == p.GetName() {
-				return nil, fmt.Errorf("%s preset %q: %w", KindLabel(kind), p.GetName(), ErrPresetExists)
+	return s.updateLayouts(kind, func(doc *layoutsDoc) error {
+		if create {
+			for _, ex := range layoutFor(doc, kind).GetPresets() {
+				if ex.GetName() == p.GetName() {
+					return fmt.Errorf("%s preset %q: %w", KindLabel(kind), p.GetName(), ErrPresetExists)
+				}
 			}
 		}
-	}
-	_, u := doc.find(kind)
-	if u == nil {
-		u = &userLayout{kind: kind}
-		doc.user = append(doc.user, u)
-	}
-	replaced := false
-	for i, ex := range u.presets {
-		if ex.GetName() == p.GetName() {
-			u.presets[i], replaced = p, true
-			break
+		_, u := doc.find(kind)
+		if u == nil {
+			u = &userLayout{kind: kind}
+			doc.user = append(doc.user, u)
 		}
-	}
-	if !replaced {
-		u.presets = append(u.presets, p)
-	}
-	if err := s.commitLayouts(doc); err != nil {
-		return nil, err
-	}
-	return layoutFor(doc, kind), nil
+		replaced := false
+		for i, ex := range u.presets {
+			if ex.GetName() == p.GetName() {
+				u.presets[i], replaced = p, true
+				break
+			}
+		}
+		if !replaced {
+			u.presets = append(u.presets, p)
+		}
+		return nil
+	})
 }
 
 // DeleteLayoutPreset removes a user preset; for an overridden built-in that brings the built-in
@@ -193,35 +166,28 @@ func (s *Store) DeleteLayoutPreset(kind *ketuiv1.KindRef, name string) (*ketuiv1
 	if kind == nil {
 		kind = &ketuiv1.KindRef{}
 	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	doc, err := s.readLayoutsDoc()
-	if err != nil {
-		return nil, err
-	}
-	i, u := doc.find(kind)
-	idx := -1
-	if u != nil {
-		for j, p := range u.presets {
-			if p.GetName() == name {
-				idx = j
+	return s.updateLayouts(kind, func(doc *layoutsDoc) error {
+		i, u := doc.find(kind)
+		idx := -1
+		if u != nil {
+			for j, p := range u.presets {
+				if p.GetName() == name {
+					idx = j
+				}
 			}
 		}
-	}
-	if idx < 0 {
-		for _, b := range builtinFor(kind) {
-			if b.GetName() == name {
-				return nil, fmt.Errorf("%s preset %q: %w", KindLabel(kind), name, ErrBuiltinPreset)
+		if idx < 0 {
+			for _, b := range builtinFor(kind) {
+				if b.GetName() == name {
+					return fmt.Errorf("%s preset %q: %w", KindLabel(kind), name, ErrBuiltinPreset)
+				}
 			}
+			return fmt.Errorf("%s preset %q: %w", KindLabel(kind), name, ErrPresetNotFound)
 		}
-		return nil, fmt.Errorf("%s preset %q: %w", KindLabel(kind), name, ErrPresetNotFound)
-	}
-	u.presets = append(u.presets[:idx], u.presets[idx+1:]...)
-	if len(u.presets) == 0 {
-		doc.user = append(doc.user[:i], doc.user[i+1:]...)
-	}
-	if err := s.commitLayouts(doc); err != nil {
-		return nil, err
-	}
-	return layoutFor(doc, kind), nil
+		u.presets = append(u.presets[:idx], u.presets[idx+1:]...)
+		if len(u.presets) == 0 {
+			doc.user = append(doc.user[:i], doc.user[i+1:]...)
+		}
+		return nil
+	})
 }

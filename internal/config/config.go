@@ -9,17 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"google.golang.org/protobuf/proto"
 	"sigs.k8s.io/yaml"
 
 	ketuiv1 "ketui/gen/ketui/v1"
@@ -87,25 +86,32 @@ type Store struct {
 	dir string
 	log *slog.Logger
 
-	mu          sync.RWMutex
-	cfg         Config
-	protectRe   *regexp.Regexp
-	layouts     []*ketuiv1.Layout // merged (built-in + layouts.yaml)
-	layoutErr   string            // why layouts.yaml on disk is invalid ("" = valid)
-	relations   relationSet       // engine Relation names for Layout validation; nil = any
-	uiState     string
-	commands    []*Command
-	commandsErr string // why commands.yaml on disk is invalid ("" = valid)
-	// known holds the last content read from or written to each file, so that our own writes
-	// (and no-op touches) don't trigger reloads.
-	known map[string][]byte
+	config   *document[settings]
+	layouts  *document[*layoutsDoc]
+	commands *document[[]*Command]
+	state    *document[stateFile]
 
-	writeMu sync.Mutex // serializes writes
+	relations relationSet // engine Relation names for Layout validation; nil = any
 
 	subMu sync.Mutex
 	subs  map[chan struct{}]Topic
+}
 
-	watcher *fsnotify.Watcher
+// file is a document, whatever its value.
+type file interface {
+	name() string
+	load() (changed bool, err error)
+}
+
+// files lists the documents, each with the Topic of its changes.
+func (s *Store) files() []struct {
+	file
+	topic Topic
+} {
+	return []struct {
+		file
+		topic Topic
+	}{{s.config, TopicConfig}, {s.layouts, TopicLayouts}, {s.state, TopicState}, {s.commands, TopicCommands}}
 }
 
 // Option configures a Store.
@@ -126,16 +132,17 @@ func Open(dir string, log *slog.Logger, opts ...Option) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, log: log, known: map[string][]byte{}, subs: map[chan struct{}]Topic{}}
+	s := &Store{dir: dir, log: log, subs: map[chan struct{}]Topic{}}
 	for _, o := range opts {
 		o(s)
 	}
-	s.setConfig(Config{})
-	s.layouts = BuiltinLayouts()
-	s.commands, _ = parseCommands(nil, BuiltinCommands())
+	s.config = newDocument(s.Path(ConfigFile), settingsFormat)
+	s.layouts = newDocument(s.Path(LayoutsFile), layoutsFormat(s.relations))
+	s.commands = newDocument(s.Path(CommandsFile), commandsFormat)
+	s.state = newDocument(s.Path(StateFile), stateFormat)
 	var errs []error
-	for _, f := range []string{ConfigFile, LayoutsFile, StateFile, CommandsFile} {
-		if _, err := s.reload(f); err != nil {
+	for _, f := range s.files() {
+		if _, err := f.load(); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -145,24 +152,21 @@ func Open(dir string, log *slog.Logger, opts ...Option) (*Store, error) {
 // Path returns the absolute path of one of the files.
 func (s *Store) Path(name string) string { return filepath.Join(s.dir, name) }
 
-// Config returns a copy of the current config.yaml content.
+// Config returns a copy of the last valid config.yaml content.
 func (s *Store) Config() Config {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	c := s.cfg
-	c.Contexts = make(map[string]ContextSettings, len(s.cfg.Contexts))
-	for k, v := range s.cfg.Contexts {
-		c.Contexts[k] = v
-	}
+	c := s.config.get().Config
+	c.Contexts = maps.Clone(c.Contexts)
 	return c
 }
 
+// ConfigError returns why config.yaml on disk is invalid, or "" when it is valid. While it is invalid, the
+// last valid settings apply: the defaults if there were none since the start.
+func (s *Store) ConfigError() string { return s.config.problem() }
+
 // ContextIdleSeconds returns the configured idle timeout (default 600).
 func (s *Store) ContextIdleSeconds() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.cfg.ContextIdleSeconds > 0 {
-		return s.cfg.ContextIdleSeconds
+	if n := s.config.get().ContextIdleSeconds; n > 0 {
+		return n
 	}
 	return DefaultContextIdleSeconds
 }
@@ -170,31 +174,26 @@ func (s *Store) ContextIdleSeconds() int {
 // Protection returns whether a Context is Protected and/or read-only. An explicit setting
 // overrides protectPattern. A read-only Context is always reported as Protected too.
 func (s *Store) Protection(contextName string) (protected, readOnly bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	cs := s.cfg.Contexts[contextName]
+	c := s.config.get()
+	cs := c.Contexts[contextName]
 	switch {
 	case cs.ReadOnly:
 		return true, true
 	case cs.Protected != nil:
 		return *cs.Protected, false
 	default:
-		return s.protectRe != nil && s.protectRe.MatchString(contextName), false
+		return c.protectRe != nil && c.protectRe.MatchString(contextName), false
 	}
 }
 
 // Accent returns the Context's accent colour name, or "" when none is set.
 func (s *Store) Accent(contextName string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cfg.Contexts[contextName].Accent
+	return s.config.get().Contexts[contextName].Accent
 }
 
 // ProtectPattern returns the regex that protects Contexts by name ("" = none).
 func (s *Store) ProtectPattern() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cfg.protectPattern()
+	return s.config.get().protectPattern()
 }
 
 // UpdateContext stores a Context's changed settings in config.yaml.
@@ -227,58 +226,35 @@ func (s *Store) SetProtectPattern(pattern string) error {
 	return s.updateConfig(func(c *Config) { c.ProtectPattern = &pattern })
 }
 
-// updateConfig changes config.yaml, applies it and tells the subscribers.
+// updateConfig changes config.yaml and tells the subscribers.
 func (s *Store) updateConfig(change func(*Config)) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	c := s.Config()
-	change(&c)
-	data, err := yaml.Marshal(c)
+	err := s.config.change(func(c *settings) error {
+		change(&c.Config)
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	if err := s.write(ConfigFile, data, 0o600); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.setConfigLocked(c)
-	s.mu.Unlock()
 	s.notify(TopicConfig)
 	return nil
 }
 
 // Layouts returns the merged Layouts (built-in plus layouts.yaml). The result is a deep copy.
 func (s *Store) Layouts() []*ketuiv1.Layout {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make([]*ketuiv1.Layout, len(s.layouts))
-	for i, l := range s.layouts {
-		out[i] = proto.Clone(l).(*ketuiv1.Layout)
-	}
-	return out
+	return mergeLayouts(builtinPresets(), s.layouts.get().user)
 }
 
 // LayoutsError returns why layouts.yaml on disk is invalid, or "" when it is valid. While it is
 // invalid, Layouts returns the last valid set.
-func (s *Store) LayoutsError() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.layoutErr
-}
+func (s *Store) LayoutsError() string { return s.layouts.problem() }
 
 // Commands returns the custom commands (built-in presets merged with commands.yaml). The
 // commands are immutable; the slice is a copy.
-func (s *Store) Commands() []*Command {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return append([]*Command(nil), s.commands...)
-}
+func (s *Store) Commands() []*Command { return slices.Clone(s.commands.get()) }
 
 // Command returns one command by id.
 func (s *Store) Command(id string) (*Command, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, c := range s.commands {
+	for _, c := range s.commands.get() {
 		if c.ID == id {
 			return c, true
 		}
@@ -288,42 +264,18 @@ func (s *Store) Command(id string) (*Command, bool) {
 
 // CommandsError returns why commands.yaml on disk is invalid, or "" when it is valid. While it is
 // invalid, Commands returns the last valid set.
-func (s *Store) CommandsError() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.commandsErr
-}
+func (s *Store) CommandsError() string { return s.commands.problem() }
 
 // UIState returns the Frontend's opaque state string ("" if none saved).
-func (s *Store) UIState() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.uiState
-}
+func (s *Store) UIState() string { return s.state.get().UI }
 
-type stateFile struct {
-	UI string `json:"ui"`
-}
-
-// SaveUIState writes state.json atomically.
+// SaveUIState writes state.json. The Frontend owns the content: an unreadable one is replaced.
 func (s *Store) SaveUIState(ui string) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	data, err := json.Marshal(stateFile{UI: ui})
-	if err != nil {
-		return err
-	}
-	if err := s.write(StateFile, data, 0o600); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	changed := s.uiState != ui
-	s.uiState = ui
-	s.mu.Unlock()
+	changed, err := s.state.replace(stateFile{UI: ui})
 	if changed {
 		s.notify(TopicState)
 	}
-	return nil
+	return err
 }
 
 // Subscribe returns a channel that receives a value whenever one of the topics changes.
@@ -385,122 +337,83 @@ func (s *Store) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 			if !ok {
 				return
 			}
-			name := filepath.Base(ev.Name)
-			switch name {
-			case ConfigFile, LayoutsFile, StateFile, CommandsFile:
-				pending[name] = true
-				timer.Reset(debounce)
-			}
+			pending[filepath.Base(ev.Name)] = true
+			timer.Reset(debounce)
 		case err, ok := <-w.Errors:
 			if !ok {
 				return
 			}
 			s.log.Warn("config watcher error", "err", err)
 		case <-timer.C:
-			var changed Topic
-			for name := range pending {
-				t, err := s.reload(name)
-				if err != nil {
-					s.log.Warn("config reload failed; keeping previous", "file", name, "err", err)
-					changed |= t // an invalid layouts.yaml / commands.yaml still notifies, to report its error
+			var topics Topic
+			for _, f := range s.files() {
+				if !pending[f.name()] {
 					continue
 				}
-				changed |= t
+				changed, err := f.load()
+				if err != nil {
+					s.log.Warn("config reload failed; keeping previous", "file", f.name(), "err", err)
+				}
+				if changed { // also when the file broke, to report its error
+					topics |= f.topic
+				}
 			}
 			pending = map[string]bool{}
-			if changed != 0 {
-				s.notify(changed)
+			if topics != 0 {
+				s.notify(topics)
 			}
 		}
 	}
 }
 
-// reload reads one file and applies it. It returns the topic if the content changed.
-func (s *Store) reload(name string) (Topic, error) {
-	data, err := os.ReadFile(s.Path(name))
-	if errors.Is(err, fs.ErrNotExist) {
-		data, err = nil, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	s.mu.RLock()
-	prev, seen := s.known[name]
-	s.mu.RUnlock()
-	if seen && bytes.Equal(prev, data) {
-		return 0, nil
-	}
-	switch name {
-	case ConfigFile:
+// settings is the value of config.yaml: its content, with the pattern compiled.
+type settings struct {
+	Config
+	protectRe *regexp.Regexp
+}
+
+var settingsFormat = format[settings]{
+	parse: func(data []byte) (settings, error) {
 		var c Config
 		if err := yaml.UnmarshalStrict(data, &c); err != nil {
-			return 0, fmt.Errorf("%s: %w", name, err)
+			return settings{}, err
 		}
 		re, err := compilePattern(c)
 		if err != nil {
-			return 0, err
+			return settings{}, err
 		}
-		s.mu.Lock()
-		s.cfg, s.protectRe = normalize(c), re
-		s.known[name] = data
-		s.mu.Unlock()
-		return TopicConfig, nil
-	case LayoutsFile:
-		doc, err := parseLayouts(data, s.relations)
-		if err != nil {
-			if !strings.HasPrefix(err.Error(), name+":") {
-				err = fmt.Errorf("%s: %w", name, err)
-			}
-			s.mu.Lock()
-			changed := s.layoutErr != err.Error()
-			s.layoutErr = err.Error()
-			s.mu.Unlock()
-			if changed {
-				return TopicLayouts, err
-			}
-			return 0, err
+		if c.Contexts == nil {
+			c.Contexts = map[string]ContextSettings{}
 		}
-		s.mu.Lock()
-		s.layoutErr = ""
-		s.layouts = mergeLayouts(builtinPresets(), doc.user)
-		s.known[name] = data
-		s.mu.Unlock()
-		return TopicLayouts, nil
-	case CommandsFile:
-		cmds, err := parseCommands(data, BuiltinCommands())
-		if err != nil {
-			if !strings.HasPrefix(err.Error(), name+":") {
-				err = fmt.Errorf("%s: %w", name, err)
-			}
-			s.mu.Lock()
-			changed := s.commandsErr != err.Error()
-			s.commandsErr = err.Error()
-			s.mu.Unlock()
-			if changed {
-				return TopicCommands, err
-			}
-			return 0, err
-		}
-		s.mu.Lock()
-		s.commandsErr = ""
-		s.commands = cmds
-		s.known[name] = data
-		s.mu.Unlock()
-		return TopicCommands, nil
-	case StateFile:
-		var st stateFile
+		return settings{Config: c, protectRe: re}, nil
+	},
+	encode: func(s settings) ([]byte, error) { return yaml.Marshal(s.Config) },
+}
+
+// stateFile is the value of state.json.
+type stateFile struct {
+	UI string `json:"ui"`
+}
+
+var stateFormat = format[stateFile]{
+	parse: func(data []byte) (st stateFile, err error) {
 		if len(bytes.TrimSpace(data)) > 0 {
-			if err := json.Unmarshal(data, &st); err != nil {
-				return 0, fmt.Errorf("%s: %w", name, err)
-			}
+			err = json.Unmarshal(data, &st)
 		}
-		s.mu.Lock()
-		s.uiState = st.UI
-		s.known[name] = data
-		s.mu.Unlock()
-		return TopicState, nil
+		return st, err
+	},
+	encode: func(st stateFile) ([]byte, error) { return json.Marshal(st) },
+}
+
+var commandsFormat = format[[]*Command]{
+	parse: func(data []byte) ([]*Command, error) { return parseCommands(data, BuiltinCommands()) },
+}
+
+func layoutsFormat(relations relationSet) format[*layoutsDoc] {
+	return format[*layoutsDoc]{
+		parse:  func(data []byte) (*layoutsDoc, error) { return parseLayouts(data, relations) },
+		encode: encodeLayouts,
 	}
-	return 0, nil
 }
 
 func (c Config) protectPattern() string {
@@ -520,38 +433,6 @@ func compilePattern(c Config) (*regexp.Regexp, error) {
 		return nil, fmt.Errorf("%s: protectPattern: %w", ConfigFile, err)
 	}
 	return re, nil
-}
-
-func normalize(c Config) Config {
-	if c.Contexts == nil {
-		c.Contexts = map[string]ContextSettings{}
-	}
-	return c
-}
-
-func (s *Store) setConfig(c Config) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.setConfigLocked(c)
-}
-
-func (s *Store) setConfigLocked(c Config) {
-	re, err := compilePattern(c)
-	if err != nil {
-		re = regexp.MustCompile(DefaultProtectPattern)
-	}
-	s.cfg, s.protectRe = normalize(c), re
-}
-
-// write writes a file atomically (temp file + rename) and records its content as known.
-func (s *Store) write(name string, data []byte, perm os.FileMode) error {
-	if err := WriteFileAtomic(s.Path(name), data, perm); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.known[name] = append([]byte(nil), data...)
-	s.mu.Unlock()
-	return nil
 }
 
 // WriteFileAtomic writes data to a temp file in the same directory, fsyncs it and renames it over

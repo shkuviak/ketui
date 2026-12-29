@@ -207,14 +207,14 @@ func TestStoreCommandsReload(t *testing.T) {
 		t.Fatal("built-ins not loaded")
 	}
 	writeFile(t, dir, CommandsFile, "commands: [{id: a}]")
-	if _, err := s.reload(CommandsFile); err == nil || s.CommandsError() == "" {
+	if _, err := s.commands.load(); err == nil || s.CommandsError() == "" {
 		t.Fatal("invalid file accepted")
 	}
 	if _, ok := s.Command("a"); !ok {
 		t.Fatal("the last valid set must be kept")
 	}
 	writeFile(t, dir, CommandsFile, "")
-	if _, err := s.reload(CommandsFile); err != nil || s.CommandsError() != "" {
+	if _, err := s.commands.load(); err != nil || s.CommandsError() != "" {
 		t.Fatal(err)
 	}
 	if _, ok := s.Command("a"); ok {

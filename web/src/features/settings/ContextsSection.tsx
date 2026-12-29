@@ -11,6 +11,7 @@ import { useCluster } from '@/store/cluster'
 export function ContextsSection() {
   const contexts = useCluster((s) => s.contexts)
   const pattern = useCluster((s) => s.protectPattern)
+  const settingsError = useCluster((s) => s.settingsError)
   const [filter, setFilter] = useState('')
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase()
@@ -18,6 +19,11 @@ export function ContextsSection() {
   }, [contexts, filter])
   return (
     <>
+      {settingsError && (
+        <div role="alert" className="border-b border-border px-4 py-2 text-xs text-error">
+          {settingsError}. Fix the file to change settings: until then, these may not be yours.
+        </div>
+      )}
       <ProtectPatternForm key={pattern} pattern={pattern} />
       <div className="border-b border-border px-4 py-2">
         <Input data-autofocus aria-label="Filter Contexts" placeholder="Filter Contexts…" value={filter} onChange={(e) => setFilter(e.target.value)} />

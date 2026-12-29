@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"regexp"
 
 	"connectrpc.com/connect"
@@ -36,6 +37,7 @@ func (s *Server) contextList() *ketuiv1.ListContextsResponse {
 	res := &ketuiv1.ListContextsResponse{Contexts: s.contexts()}
 	if s.opts.Config != nil {
 		res.ProtectPattern = s.opts.Config.ProtectPattern()
+		res.SettingsError = s.opts.Config.ConfigError()
 	}
 	return res
 }
@@ -68,6 +70,14 @@ func (s *Server) WatchContexts(ctx context.Context, _ *connect.Request[ketuiv1.W
 	}
 }
 
+// settingsErr maps the config store's errors about config.yaml to Connect codes.
+func settingsErr(err error) error {
+	if errors.Is(err, config.ErrFileBroken) {
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
+}
+
 func (s *Server) UpdateContext(_ context.Context, req *connect.Request[ketuiv1.UpdateContextRequest]) (*connect.Response[ketuiv1.UpdateContextResponse], error) {
 	m := req.Msg
 	if m.GetContext() == "" {
@@ -78,7 +88,7 @@ func (s *Server) UpdateContext(_ context.Context, req *connect.Request[ketuiv1.U
 	}
 	patch := config.ContextPatch{Protected: m.Protected, ReadOnly: m.ReadOnly, Accent: m.Accent}
 	if err := s.opts.Config.UpdateContext(m.GetContext(), patch); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, settingsErr(err)
 	}
 	for _, c := range s.contexts() {
 		if c.Name == m.GetContext() {
@@ -98,7 +108,7 @@ func (s *Server) SetProtectPattern(_ context.Context, req *connect.Request[ketui
 		return nil, invalidArg(err.Error())
 	}
 	if err := s.opts.Config.SetProtectPattern(req.Msg.GetPattern()); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, settingsErr(err)
 	}
 	return connect.NewResponse(&ketuiv1.SetProtectPatternResponse{}), nil
 }
