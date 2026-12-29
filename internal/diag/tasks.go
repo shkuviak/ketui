@@ -41,13 +41,20 @@ const (
 	Cancelled
 )
 
+// Work says what a task does. It has facts only: how to word them is up to the Frontend.
+type Work struct {
+	Kind         Kind
+	Context      string
+	Subject      string // Load: the resource (`deployments.apps`); Request: its method and path
+	Namespace    string // Load: "" = all of them
+	MetadataOnly bool   // Load: not whole objects
+	Priority     string // Request, Queued: who waits for it
+}
+
 // TaskInfo describes a task at one moment.
 type TaskInfo struct {
+	Work
 	ID      uint64
-	Kind    Kind
-	Context string
-	Title   string
-	Detail  string
 	State   State
 	Started time.Time
 	Ended   time.Time // zero while it runs
@@ -74,16 +81,14 @@ type Task struct {
 	info  TaskInfo // guarded by tasks.mu
 }
 
-// Begin records a task of a Context. Call End once it is over.
-func (t *Tasks) Begin(kind Kind, contextName, title, detail string) *Task {
+// Begin records a task. Call End once it is over.
+func (t *Tasks) Begin(w Work) *Task {
 	if t == nil {
 		return nil
 	}
 	t.mu.Lock()
 	t.lastID++
-	task := &Task{tasks: t, info: TaskInfo{
-		ID: t.lastID, Kind: kind, Context: contextName, Title: title, Detail: detail, Started: t.now(),
-	}}
+	task := &Task{tasks: t, info: TaskInfo{Work: w, ID: t.lastID, Started: t.now()}}
 	t.running = append(t.running, task)
 	t.mu.Unlock()
 	t.notify()

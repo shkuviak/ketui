@@ -141,7 +141,7 @@ func (m *manager) realClients(contextName string) (*ctxClients, error) {
 	// Every other client of the Context goes through one scheduler (internal/server's too: they use
 	// Config).
 	requests := newScheduler(m.clock, m.opts.QPS, m.opts.Burst)
-	requests.tasks, requests.context = m.opts.Tasks, contextName
+	requests.onWait = m.trackWaits(contextName)
 	requests.schedule(cfg)
 	typed, err := kubernetes.NewForConfig(cfg)
 	if err != nil {

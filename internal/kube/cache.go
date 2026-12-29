@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -164,7 +163,7 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 	}
 	ci.started = true
 	ci.ctx, ci.stop = context.WithCancel(withPriorityFunc(context.Background(), ci.priority))
-	ci.loading = ci.cs.m.opts.Tasks.Begin(diag.Load, ci.cs.name, "Fetch "+ci.key.gvr.GroupResource().String(), ci.loadDetail())
+	ci.loading = ci.cs.beginLoad(ci.key)
 	indexers := indexersFor(ci.key.gvr)
 	var inf cache.SharedIndexInformer
 	if ci.key.meta || metadataOnly[ci.key.gvr] {
@@ -187,18 +186,6 @@ func (ci *cachedInformer) startLocked(cl *ctxClients) {
 		hasSynced = reg.HasSynced
 	}
 	go ci.waitSynced(hasSynced, ci.ctx.Done())
-}
-
-// loadDetail says what the informer reads, when it isn't whole objects of the whole cluster.
-func (ci *cachedInformer) loadDetail() string {
-	var parts []string
-	if ci.key.ns != "" {
-		parts = append(parts, "namespace "+ci.key.ns)
-	}
-	if ci.key.meta {
-		parts = append(parts, "metadata only")
-	}
-	return strings.Join(parts, ", ")
 }
 
 // priority is the Priority of the informer's requests. Its list is of the whole cluster: the rows a

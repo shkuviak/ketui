@@ -10,6 +10,27 @@ import (
 	"ketui/internal/diag"
 )
 
+// What the engine records for the diagnostics (Options.Tasks): the first load of each informer,
+// discovery, every request, and the requests that wait for their turn.
+
+func (cs *ctxState) beginLoad(key informerKey) *diag.Task {
+	return cs.m.opts.Tasks.Begin(diag.Work{
+		Kind: diag.Load, Context: cs.name, Subject: key.gvr.GroupResource().String(), Namespace: key.ns, MetadataOnly: key.meta,
+	})
+}
+
+func (cs *ctxState) beginDiscovery() *diag.Task {
+	return cs.m.opts.Tasks.Begin(diag.Work{Kind: diag.Discovery, Context: cs.name})
+}
+
+// trackWaits is the onWait of a Context's scheduler.
+func (m *manager) trackWaits(contextName string) func(Priority) (over func()) {
+	return func(p Priority) func() {
+		task := m.opts.Tasks.Begin(diag.Work{Kind: diag.Queued, Context: contextName, Priority: p.String()})
+		return func() { task.End(nil) }
+	}
+}
+
 // trackRequests records every request of the clients built from the config as a task.
 func (m *manager) trackRequests(contextName string, cfg *rest.Config) {
 	if m.opts.Tasks == nil {
@@ -30,7 +51,9 @@ type trackedTransport struct {
 
 func (t *trackedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	// The path only: a query can hold what the user typed (an exec's command).
-	task := t.tasks.Begin(diag.Request, t.context, r.Method+" "+r.URL.Path, priorityFunc(r.Context())().String())
+	task := t.tasks.Begin(diag.Work{
+		Kind: diag.Request, Context: t.context, Subject: r.Method + " " + r.URL.Path, Priority: priorityFunc(r.Context())().String(),
+	})
 	res, err := t.next.RoundTrip(r)
 	switch {
 	case err != nil:

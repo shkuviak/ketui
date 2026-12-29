@@ -27,7 +27,7 @@ message WatchTasksResponse {
   repeated Task finished = 2; // last finished first
 }
 
-// Something the Backend does on a cluster.
+// Something the Backend does on a cluster. It has facts only: how to word them is up to the Frontend.
 message Task {
   enum Kind {
     KIND_UNSPECIFIED = 0;
@@ -46,12 +46,14 @@ message Task {
   uint64 id = 1;
   Kind kind = 2;
   string context = 3;
-  string title = 4;  // "Fetch pods", "GET /api/v1/pods"
-  string detail = 5; // e.g. the namespace of a load, the priority of a request
-  State state = 6;
-  string error = 7;  // why it failed, or the last error of a running task that tries again
-  google.protobuf.Timestamp started = 8;
-  google.protobuf.Timestamp ended = 9; // unset while it runs
+  string subject = 4;     // LOAD: the resource ("deployments.apps"); REQUEST: "GET /api/v1/pods"
+  string namespace = 5;   // LOAD: empty = all namespaces
+  bool metadata_only = 6; // LOAD: not whole objects
+  string priority = 7;    // REQUEST, QUEUED: who waits for it: "user", "view" or "background"
+  State state = 8;
+  string error = 9;       // why it failed, or the last error of a running task that tries again
+  google.protobuf.Timestamp started = 10;
+  google.protobuf.Timestamp ended = 11; // unset while it runs
 }
 
 message WatchLogsRequest {}

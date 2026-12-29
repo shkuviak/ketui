@@ -14,7 +14,6 @@ import (
 	"k8s.io/client-go/discovery"
 
 	ketuiv1 "ketui/gen/ketui/v1"
-	"ketui/internal/diag"
 )
 
 // discoveryTTL is how long discovery results (and the CRD columns derived from them) are cached.
@@ -347,7 +346,7 @@ func (cs *ctxState) discover(force bool) ([]*kindInfo, error) {
 	if last != nil || force {
 		cl.pub.Discovery.Invalidate()
 	}
-	task := cs.m.opts.Tasks.Begin(diag.Discovery, cs.name, "Fetch the kinds (CRDs included)", "")
+	task := cs.beginDiscovery()
 	kinds, err := discoverKinds(cl)
 	task.End(err)
 	if err != nil {

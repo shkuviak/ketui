@@ -9,8 +9,6 @@ import (
 
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
-
-	"ketui/internal/diag"
 )
 
 const (
@@ -29,9 +27,9 @@ type scheduler struct {
 	qps   float64
 	burst float64
 
-	// tasks records the requests that wait, for the Context (nil = not recorded).
-	tasks   *diag.Tasks
-	context string
+	// onWait, if set, is told of each request that can't go at once; it returns what to call once the
+	// request goes or is given up.
+	onWait func(Priority) (over func())
 
 	mu       sync.Mutex
 	tokens   float64
@@ -78,8 +76,9 @@ func (s *scheduler) Wait(ctx context.Context) error {
 		return nil
 	default:
 	}
-	task := s.tasks.Begin(diag.Queued, s.context, "Request waiting for its turn", w.priority().String())
-	defer task.End(nil)
+	if s.onWait != nil {
+		defer s.onWait(w.priority())()
+	}
 	select {
 	case <-w.granted:
 		return nil

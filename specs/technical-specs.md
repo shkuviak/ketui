@@ -580,15 +580,16 @@ The mock (`web/src/api/mock/portforward.ts`) keeps the same rules and states; it
 
 What the Backend is doing (user-specs §20). Read-only, kept in memory only.
 
-- **Tasks** (`diag.Tasks`): `Begin` … `End(err)` around the work. `daemon.Serve` makes one and gives it to the engine (`kube.Options.Tasks`) and the server (`server.Options.Tasks`). A nil one records nothing.
+- **Tasks** (`diag.Tasks`): `Begin` … `End(err)` around the work. `daemon.Serve` makes one and gives it to the engine (`kube.Options.Tasks`) and the server (`server.Options.Tasks`). A nil one records nothing. A task has facts only (`diag.Work`: kind, resource or request, namespace, priority); the Frontend words them (`taskTitle`).
 
   | Kind | From | To |
   |---|---|---|
   | `LOAD` | an informer starts (`cache.go`) | its first list is in the cache, it stops, or the cluster refuses the kind (forbidden, not found). Any other error is shown while it tries again |
   | `DISCOVERY` | discovery starts (`kinds.go`) | every API group answered |
-  | `REQUEST` | a request is sent (`requests.go`, under both the scheduler's clients and discovery's) | its answer is read. A watch, a followed log and an exec end once their answer starts: they last by design |
+  | `REQUEST` | a request is sent (`trackedTransport`, under both the scheduler's clients and discovery's) | its answer is read. A watch, a followed log and an exec end once their answer starts: they last by design |
   | `QUEUED` | the scheduler doesn't let a request go at once (§6.1) | it is sent, or given up |
 
+  - All that the engine records is in `internal/kube/tasks.go`. The scheduler doesn't know about tasks: it calls `onWait`.
   - The last 100 finished tasks are kept, except `QUEUED` ones and requests that succeeded in under a second.
   - A request shows its method and path, never its query, which can hold an exec's command.
   - The time a kubeconfig credential plugin takes (`aws eks get-token`…) comes before the request: only the load or the discovery that waits for it is shown.

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ketui/v1/diagnostics.proto.
  */
 export const file_ketui_v1_diagnostics: GenFile = /*@__PURE__*/
-  fileDesc("ChprZXR1aS92MS9kaWFnbm9zdGljcy5wcm90bxIIa2V0dWkudjEiEwoRV2F0Y2hUYXNrc1JlcXVlc3QiVwoSV2F0Y2hUYXNrc1Jlc3BvbnNlEh8KB3J1bm5pbmcYASADKAsyDi5rZXR1aS52MS5UYXNrEiAKCGZpbmlzaGVkGAIgAygLMg4ua2V0dWkudjEuVGFzayK/AwoEVGFzaxIKCgJpZBgBIAEoBBIhCgRraW5kGAIgASgOMhMua2V0dWkudjEuVGFzay5LaW5kEg8KB2NvbnRleHQYAyABKAkSDQoFdGl0bGUYBCABKAkSDgoGZGV0YWlsGAUgASgJEiMKBXN0YXRlGAYgASgOMhQua2V0dWkudjEuVGFzay5TdGF0ZRINCgVlcnJvchgHIAEoCRIrCgdzdGFydGVkGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgVlbmRlZBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiYgoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDQoJS0lORF9MT0FEEAESEgoOS0lORF9ESVNDT1ZFUlkQAhIQCgxLSU5EX1JFUVVFU1QQAxIPCgtLSU5EX1FVRVVFRBAEImgKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEQoNU1RBVEVfUlVOTklORxABEg4KClNUQVRFX0RPTkUQAhIQCgxTVEFURV9GQUlMRUQQAxITCg9TVEFURV9DQU5DRUxMRUQQBCISChBXYXRjaExvZ3NSZXF1ZXN0IjgKEVdhdGNoTG9nc1Jlc3BvbnNlEiMKB2VudHJpZXMYASADKAsyEi5rZXR1aS52MS5Mb2dFbnRyeSL/AQoITG9nRW50cnkSCwoDc2VxGAEgASgEEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBWxldmVsGAMgASgOMhgua2V0dWkudjEuTG9nRW50cnkuTGV2ZWwSDwoHbWVzc2FnZRgEIAEoCRIgCgVhdHRycxgFIAMoCzIRLmtldHVpLnYxLkxvZ0F0dHIiYAoFTGV2ZWwSFQoRTEVWRUxfVU5TUEVDSUZJRUQQABIPCgtMRVZFTF9ERUJVRxABEg4KCkxFVkVMX0lORk8QAhIOCgpMRVZFTF9XQVJOEAMSDwoLTEVWRUxfRVJST1IQBCIlCgdMb2dBdHRyEgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCTKnAQoSRGlhZ25vc3RpY3NTZXJ2aWNlEkkKCldhdGNoVGFza3MSGy5rZXR1aS52MS5XYXRjaFRhc2tzUmVxdWVzdBocLmtldHVpLnYxLldhdGNoVGFza3NSZXNwb25zZTABEkYKCVdhdGNoTG9ncxIaLmtldHVpLnYxLldhdGNoTG9nc1JlcXVlc3QaGy5rZXR1aS52MS5XYXRjaExvZ3NSZXNwb25zZTABQhxaGmtldHVpL2dlbi9rZXR1aS92MTtrZXR1aXYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChprZXR1aS92MS9kaWFnbm9zdGljcy5wcm90bxIIa2V0dWkudjEiEwoRV2F0Y2hUYXNrc1JlcXVlc3QiVwoSV2F0Y2hUYXNrc1Jlc3BvbnNlEh8KB3J1bm5pbmcYASADKAsyDi5rZXR1aS52MS5UYXNrEiAKCGZpbmlzaGVkGAIgAygLMg4ua2V0dWkudjEuVGFzayLtAwoEVGFzaxIKCgJpZBgBIAEoBBIhCgRraW5kGAIgASgOMhMua2V0dWkudjEuVGFzay5LaW5kEg8KB2NvbnRleHQYAyABKAkSDwoHc3ViamVjdBgEIAEoCRIRCgluYW1lc3BhY2UYBSABKAkSFQoNbWV0YWRhdGFfb25seRgGIAEoCBIQCghwcmlvcml0eRgHIAEoCRIjCgVzdGF0ZRgIIAEoDjIULmtldHVpLnYxLlRhc2suU3RhdGUSDQoFZXJyb3IYCSABKAkSKwoHc3RhcnRlZBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFZW5kZWQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wImIKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg0KCUtJTkRfTE9BRBABEhIKDktJTkRfRElTQ09WRVJZEAISEAoMS0lORF9SRVFVRVNUEAMSDwoLS0lORF9RVUVVRUQQBCJoCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX1JVTk5JTkcQARIOCgpTVEFURV9ET05FEAISEAoMU1RBVEVfRkFJTEVEEAMSEwoPU1RBVEVfQ0FOQ0VMTEVEEAQiEgoQV2F0Y2hMb2dzUmVxdWVzdCI4ChFXYXRjaExvZ3NSZXNwb25zZRIjCgdlbnRyaWVzGAEgAygLMhIua2V0dWkudjEuTG9nRW50cnki/wEKCExvZ0VudHJ5EgsKA3NlcRgBIAEoBBIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgVsZXZlbBgDIAEoDjIYLmtldHVpLnYxLkxvZ0VudHJ5LkxldmVsEg8KB21lc3NhZ2UYBCABKAkSIAoFYXR0cnMYBSADKAsyES5rZXR1aS52MS5Mb2dBdHRyImAKBUxldmVsEhUKEUxFVkVMX1VOU1BFQ0lGSUVEEAASDwoLTEVWRUxfREVCVUcQARIOCgpMRVZFTF9JTkZPEAISDgoKTEVWRUxfV0FSThADEg8KC0xFVkVMX0VSUk9SEAQiJQoHTG9nQXR0chILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAkypwEKEkRpYWdub3N0aWNzU2VydmljZRJJCgpXYXRjaFRhc2tzEhsua2V0dWkudjEuV2F0Y2hUYXNrc1JlcXVlc3QaHC5rZXR1aS52MS5XYXRjaFRhc2tzUmVzcG9uc2UwARJGCglXYXRjaExvZ3MSGi5rZXR1aS52MS5XYXRjaExvZ3NSZXF1ZXN0Ghsua2V0dWkudjEuV2F0Y2hMb2dzUmVzcG9uc2UwAUIcWhprZXR1aS9nZW4va2V0dWkvdjE7a2V0dWl2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message ketui.v1.WatchTasksRequest
@@ -54,7 +54,7 @@ export const WatchTasksResponseSchema: GenMessage<WatchTasksResponse> = /*@__PUR
   messageDesc(file_ketui_v1_diagnostics, 1);
 
 /**
- * Something the Backend does on a cluster.
+ * Something the Backend does on a cluster. It has facts only: how to word them is up to the Frontend.
  *
  * @generated from message ketui.v1.Task
  */
@@ -75,40 +75,54 @@ export type Task = Message<"ketui.v1.Task"> & {
   context: string;
 
   /**
-   * "Fetch pods", "GET /api/v1/pods"
+   * LOAD: the resource ("deployments.apps"); REQUEST: "GET /api/v1/pods"
    *
-   * @generated from field: string title = 4;
+   * @generated from field: string subject = 4;
    */
-  title: string;
+  subject: string;
 
   /**
-   * e.g. the namespace of a load, the priority of a request
+   * LOAD: empty = all namespaces
    *
-   * @generated from field: string detail = 5;
+   * @generated from field: string namespace = 5;
    */
-  detail: string;
+  namespace: string;
 
   /**
-   * @generated from field: ketui.v1.Task.State state = 6;
+   * LOAD: not whole objects
+   *
+   * @generated from field: bool metadata_only = 6;
+   */
+  metadataOnly: boolean;
+
+  /**
+   * REQUEST, QUEUED: who waits for it: "user", "view" or "background"
+   *
+   * @generated from field: string priority = 7;
+   */
+  priority: string;
+
+  /**
+   * @generated from field: ketui.v1.Task.State state = 8;
    */
   state: Task_State;
 
   /**
    * why it failed, or the last error of a running task that tries again
    *
-   * @generated from field: string error = 7;
+   * @generated from field: string error = 9;
    */
   error: string;
 
   /**
-   * @generated from field: google.protobuf.Timestamp started = 8;
+   * @generated from field: google.protobuf.Timestamp started = 10;
    */
   started?: Timestamp;
 
   /**
    * unset while it runs
    *
-   * @generated from field: google.protobuf.Timestamp ended = 9;
+   * @generated from field: google.protobuf.Timestamp ended = 11;
    */
   ended?: Timestamp;
 };

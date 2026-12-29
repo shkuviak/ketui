@@ -12,18 +12,18 @@ import (
 	"ketui/internal/diag"
 )
 
-func runningTitles(tasks *diag.Tasks) []string {
+func runningSubjects(tasks *diag.Tasks) []string {
 	running, _ := tasks.List()
 	out := []string{}
 	for _, i := range running {
-		out = append(out, i.Title)
+		out = append(out, i.Subject)
 	}
 	return out
 }
 
-func finishedTask(tasks *diag.Tasks, title string) (diag.TaskInfo, bool) {
+func finishedTask(tasks *diag.Tasks, kind diag.Kind, subject string) (diag.TaskInfo, bool) {
 	_, finished := tasks.List()
-	i := slices.IndexFunc(finished, func(i diag.TaskInfo) bool { return i.Title == title })
+	i := slices.IndexFunc(finished, func(i diag.TaskInfo) bool { return i.Kind == kind && i.Subject == subject })
 	if i < 0 {
 		return diag.TaskInfo{}, false
 	}
@@ -52,23 +52,23 @@ func TestRequestsAreTasksUntilTheirAnswerIsRead(t *testing.T) {
 	}
 
 	res := get("/api/v1/pods?limit=500")
-	if got := runningTitles(tasks); !slices.Equal(got, []string{"GET /api/v1/pods"}) {
+	if got := runningSubjects(tasks); !slices.Equal(got, []string{"GET /api/v1/pods"}) {
 		t.Errorf("before the answer is read: %v", got)
 	}
 	if _, err := io.ReadAll(res.Body); err != nil {
 		t.Fatal(err)
 	}
-	if got := runningTitles(tasks); len(got) != 0 {
+	if got := runningSubjects(tasks); len(got) != 0 {
 		t.Errorf("once the answer is read: %v", got)
 	}
 
 	get("/api/v1/pods?watch=true")
-	if got := runningTitles(tasks); len(got) != 0 {
+	if got := runningSubjects(tasks); len(got) != 0 {
 		t.Errorf("an open watch: %v", got)
 	}
 
 	get("/denied")
-	if i, ok := finishedTask(tasks, "GET /denied"); !ok || i.State != diag.Failed || i.Error != "403 Forbidden" || i.Context != "dev" {
+	if i, ok := finishedTask(tasks, diag.Request, "GET /denied"); !ok || i.State != diag.Failed || i.Error != "403 Forbidden" || i.Context != "dev" {
 		t.Errorf("refused: %+v (%v)", i, ok)
 	}
 }
@@ -77,11 +77,11 @@ func TestWaitingRequestsAreTasks(t *testing.T) {
 	clock := newFakeClock()
 	tasks := diag.NewTasks(clock.Now)
 	s := newScheduler(clock, 1, 1)
-	s.tasks, s.context = tasks, "dev"
+	s.onWait = (&manager{opts: Options{Tasks: tasks}}).trackWaits("dev")
 	if err := s.Wait(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := runningTitles(tasks); len(got) != 0 {
+	if got := runningSubjects(tasks); len(got) != 0 {
 		t.Errorf("a request sent at once: %v", got)
 	}
 	sent := make(chan error, 1)
@@ -94,7 +94,7 @@ func TestWaitingRequestsAreTasks(t *testing.T) {
 	if err := <-sent; err != nil {
 		t.Fatal(err)
 	}
-	if got := runningTitles(tasks); len(got) != 0 {
+	if got := runningSubjects(tasks); len(got) != 0 {
 		t.Errorf("once sent: %v", got)
 	}
 }
@@ -106,9 +106,9 @@ func TestLoadsAndDiscoveryAreTasks(t *testing.T) {
 	if _, err := cs.kindsOf(true); err != nil {
 		t.Fatal(err)
 	}
-	for _, title := range []string{"Fetch pods", "Fetch deployments.apps", "Fetch the kinds (CRDs included)"} {
-		if i, ok := finishedTask(tasks, title); !ok || i.State != diag.Done || i.Context != testCtx {
-			t.Errorf("%s: %+v (%v)", title, i, ok)
+	for _, want := range []diag.Work{{Kind: diag.Load, Subject: "pods"}, {Kind: diag.Load, Subject: "deployments.apps"}, {Kind: diag.Discovery}} {
+		if i, ok := finishedTask(tasks, want.Kind, want.Subject); !ok || i.State != diag.Done || i.Context != testCtx {
+			t.Errorf("%+v: %+v (%v)", want, i, ok)
 		}
 	}
 }

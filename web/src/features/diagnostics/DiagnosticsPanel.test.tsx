@@ -37,10 +37,10 @@ async function openApp() {
 
 describe('Diagnostics panel', () => {
   it(':diag shows the ongoing tasks, then what they became', async () => {
-    const endPods = beginMockTask('staging', 'Fetch pods', { agoMs: 8000 })
+    const endPods = beginMockTask('staging', 'pods', { agoMs: 8000 })
     await openApp()
     expect(screen.queryByTestId('diagnostics')).toBeNull()
-    act(() => void beginMockTask('staging', 'Fetch nodes'))
+    act(() => void beginMockTask('staging', 'nodes'))
     await diag()
     const panel = await screen.findByTestId('diagnostics')
     const ongoing = within(panel).getByRole('list', { name: 'Ongoing tasks' })
@@ -60,7 +60,7 @@ describe('Diagnostics panel', () => {
   }, 20000)
 
   it('the status bar counts the slow tasks, and opens the panel', async () => {
-    const end = beginMockTask('staging', 'Fetch pods', { agoMs: 8000 })
+    const end = beginMockTask('staging', 'pods', { agoMs: 8000 })
     await openApp()
     fireEvent.click(await screen.findByRole('button', { name: /^1 slow task/ }, { timeout: 5000 }))
     expect(await screen.findByTestId('diagnostics')).toBeTruthy()

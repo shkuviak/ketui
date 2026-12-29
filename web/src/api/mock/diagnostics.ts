@@ -29,9 +29,9 @@ const logListeners = new Set<(e: LogEntry) => void>();
 const notifyTasks = () => taskListeners.forEach((l) => l());
 
 /** Mock-only: starts a task, `agoMs` ago. Call the result to end it, with an error if it failed. */
-export function beginMockTask(context: string, title: string, o: { kind?: Task_Kind; detail?: string; agoMs?: number } = {}): (error?: string) => void {
+export function beginMockTask(context: string, subject: string, o: { kind?: Task_Kind; priority?: string; agoMs?: number } = {}): (error?: string) => void {
   const started = timestampFromDate(new Date(Date.now() - (o.agoMs ?? 0)));
-  const task = create(TaskSchema, { id: ++lastId, kind: o.kind ?? Task_Kind.LOAD, context, title, detail: o.detail ?? "", state: Task_State.RUNNING, started });
+  const task = create(TaskSchema, { id: ++lastId, kind: o.kind ?? Task_Kind.LOAD, context, subject, priority: o.priority ?? "", state: Task_State.RUNNING, started });
   running = [...running, task];
   notifyTasks();
   return (error = "") => {
@@ -72,10 +72,10 @@ function seed() {
   seeded = true;
   addMockLog(LogEntry_Level.INFO, "ketui backend listening", { url: "http://127.0.0.1:7787/", version: "mock" });
   const during = (ms: number, end: (error?: string) => void, error?: string) => setTimeout(() => end(error), ms);
-  during(1500, beginMockTask("staging", "Fetch pods"));
-  during(2500, beginMockTask("staging", "Fetch events"));
-  during(9000, beginMockTask("staging", "GET /apis/metrics.k8s.io/v1beta1", { kind: Task_Kind.REQUEST, detail: "user" }), "503 Service Unavailable");
-  const endDiscovery = beginMockTask("staging", "Fetch the kinds (CRDs included)", { kind: Task_Kind.DISCOVERY });
+  during(1500, beginMockTask("staging", "pods"));
+  during(2500, beginMockTask("staging", "events"));
+  during(9000, beginMockTask("staging", "GET /apis/metrics.k8s.io/v1beta1", { kind: Task_Kind.REQUEST, priority: "user" }), "503 Service Unavailable");
+  const endDiscovery = beginMockTask("staging", "", { kind: Task_Kind.DISCOVERY });
   setTimeout(() => {
     endDiscovery();
     addMockLog(LogEntry_Level.INFO, "kinds discovered", { context: "staging", kinds: "84", took: "9.02s" });

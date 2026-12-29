@@ -78,9 +78,9 @@ func taskMessages(tasks []diag.TaskInfo) []*ketuiv1.Task {
 	out := make([]*ketuiv1.Task, len(tasks))
 	for i, t := range tasks {
 		out[i] = &ketuiv1.Task{
-			Id: t.ID, Kind: taskKinds[t.Kind], State: taskStates[t.State],
-			Context: validText(t.Context), Title: validText(t.Title), Detail: validText(t.Detail), Error: validText(t.Error),
-			Started: timestamppb.New(t.Started),
+			Id: t.ID, Kind: taskKinds[t.Kind], Context: validText(t.Context), Subject: validText(t.Subject),
+			Namespace: t.Namespace, MetadataOnly: t.MetadataOnly, Priority: t.Priority,
+			State: taskStates[t.State], Error: validText(t.Error), Started: timestamppb.New(t.Started),
 		}
 		if !t.Ended.IsZero() {
 			out[i].Ended = timestamppb.New(t.Ended)

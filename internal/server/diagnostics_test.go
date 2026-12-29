@@ -18,7 +18,7 @@ func TestWatchTasks(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pods := h.srv.opts.Tasks.Begin(diag.Load, "dev", "Fetch pods", "namespace a")
+	pods := h.srv.opts.Tasks.Begin(diag.Work{Kind: diag.Load, Context: "dev", Subject: "pods", Namespace: "a", MetadataOnly: true})
 
 	stream, err := ketuiv1connect.NewDiagnosticsServiceClient(h.bearer(), h.http.URL).WatchTasks(ctx, connect.NewRequest(&ketuiv1.WatchTasksRequest{}))
 	if err != nil {
@@ -32,7 +32,7 @@ func TestWatchTasks(t *testing.T) {
 		t.Fatalf("first list: %v", msg)
 	}
 	if r := msg.Running[0]; r.Kind != ketuiv1.Task_KIND_LOAD || r.State != ketuiv1.Task_STATE_RUNNING || r.Context != "dev" ||
-		r.Title != "Fetch pods" || r.Detail != "namespace a" || r.Started == nil || r.Ended != nil {
+		r.Subject != "pods" || r.Namespace != "a" || !r.MetadataOnly || r.Started == nil || r.Ended != nil {
 		t.Errorf("running: %v", r)
 	}
 
