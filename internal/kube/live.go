@@ -135,11 +135,18 @@ func (l *live) end() {
 	l.cs.release()
 }
 
-// relation evaluates a Relation and leases what it reads: when that loads, the view is poked.
-func (l *live) relation(from node, rel string) relResult {
-	r := l.cs.evalRelation(l.ctx, from, rel)
-	l.leases.setDynamic(r.reads)
-	return r
+// read computes content with eval, leases what it read, and returns what that content still lacks. An
+// informer that finishes loading while eval runs may have been read too early, and would then count as
+// loaded: eval runs again until none did.
+func (l *live) read(eval func() reads) loadStage {
+	for {
+		before := l.cs.loads.Load()
+		l.leases.setDynamic(eval())
+		stage := l.leases.loading()
+		if l.cs.loads.Load() == before {
+			return stage
+		}
+	}
 }
 
 func notify(ch chan struct{}) {

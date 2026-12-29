@@ -222,6 +222,15 @@ func (ci *cachedInformer) isStopped() bool {
 	return ci.stopped
 }
 
+// markSynced says that the initial list is in. It is counted first: who sees it synced sees the count too
+// (live.read).
+func (ci *cachedInformer) markSynced() {
+	ci.cs.loads.Add(1)
+	ci.mu.Lock()
+	ci.synced = true
+	ci.mu.Unlock()
+}
+
 func (ci *cachedInformer) waitSynced(hasSynced func() bool, stop <-chan struct{}) {
 	t := time.NewTicker(pollInterval)
 	defer t.Stop()
@@ -234,9 +243,7 @@ func (ci *cachedInformer) waitSynced(hasSynced func() bool, stop <-chan struct{}
 		}
 	}
 	ci.loading.End(nil)
-	ci.mu.Lock()
-	ci.synced = true
-	ci.mu.Unlock()
+	ci.markSynced()
 	close(ci.syncedCh)
 	ci.cs.loadCore()
 	ci.cs.publish(change{typ: changeSynced, key: ci.key})

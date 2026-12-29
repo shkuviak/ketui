@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -33,6 +34,8 @@ type ctxState struct {
 	// prefetching is held by the running Prefetch, so that one runs at a time.
 	prefetching sync.Mutex
 	owned       ownedState // learned owner kinds, denied lists, owner GET cache (relations_owned.go)
+
+	loads atomic.Int64 // informers that finished their initial list, ever
 
 	mu           sync.Mutex
 	warm         bool

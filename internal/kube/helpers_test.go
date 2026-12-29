@@ -596,8 +596,10 @@ func settleRelation(t *testing.T, cs *ctxState, from *ketuiv1.ResourceRef, rel s
 		if !ok {
 			return false
 		}
-		r = l.relation(n, rel)
-		return l.leases.synced()
+		return l.read(func() reads {
+			r = cs.evalRelation(l.ctx, n, rel)
+			return r.reads
+		}) == allLoaded
 	})
 	return r
 }

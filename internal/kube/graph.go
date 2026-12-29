@@ -154,16 +154,19 @@ func (s *graphStream) start() bool {
 	return true
 }
 
-func (s *graphStream) build() *ketuiv1.Graph {
+// build returns the graph, and what it still lacks.
+func (s *graphStream) build() (g *ketuiv1.Graph, stage loadStage) {
 	root := s.req.GetRoot()
-	from, ok := s.cs.findObject(s.ki.gvr, root.GetNamespace(), root.GetName(), root.GetUid())
-	if !ok {
-		s.leases.setDynamic(reads{})
-		return &ketuiv1.Graph{RootUid: root.GetUid()}
-	}
-	g, rd := s.cs.buildGraph(s.ctx, from, int(s.req.GetDepth()), s.req.GetNamespaces())
-	s.leases.setDynamic(rd)
-	return g
+	stage = s.read(func() (rd reads) {
+		from, ok := s.cs.findObject(s.ki.gvr, root.GetNamespace(), root.GetName(), root.GetUid())
+		if !ok {
+			g = &ketuiv1.Graph{RootUid: root.GetUid()}
+			return reads{}
+		}
+		g, rd = s.cs.buildGraph(s.ctx, from, int(s.req.GetDepth()), s.req.GetNamespaces())
+		return rd
+	})
+	return g, stage
 }
 
 func (s *graphStream) send(g *ketuiv1.Graph) bool {
@@ -178,12 +181,12 @@ func (s *graphStream) send(g *ketuiv1.Graph) bool {
 
 // first waits for the objects that specs name; those found through `owned` candidates come in later graphs.
 func (s *graphStream) first() bool {
-	g := s.build()
-	return s.leases.loading() >= loadingSoft && s.send(g)
+	g, stage := s.build()
+	return stage >= loadingSoft && s.send(g)
 }
 
 func (s *graphStream) update() {
-	if g := s.build(); graphFingerprint(g) != s.lastFP {
+	if g, _ := s.build(); graphFingerprint(g) != s.lastFP {
 		s.send(g)
 	}
 }

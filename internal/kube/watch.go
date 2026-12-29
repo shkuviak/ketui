@@ -232,25 +232,29 @@ func (s *relatedStream) start() bool {
 	return true
 }
 
-func (s *relatedStream) compute() map[types.UID]*ketuiv1.Summary {
-	set := map[types.UID]*ketuiv1.Summary{}
-	from, ok := s.cs.findObject(s.fromKI.gvr, s.from.GetNamespace(), s.from.GetName(), s.from.GetUid())
-	if !ok {
-		s.leases.setDynamic(reads{})
-		s.notices = nil
-		if s.leases.synced() {
-			s.extra = &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_NOT_FOUND,
-				Message: fmt.Sprintf("%s %s not found", s.fromKI.gvk.Kind, refName(s.from))}
+// compute returns the members, and what they still lack.
+func (s *relatedStream) compute() (map[types.UID]*ketuiv1.Summary, loadStage) {
+	var r relResult
+	found := false
+	stage := s.read(func() reads {
+		var from node
+		if from, found = s.cs.findObject(s.fromKI.gvr, s.from.GetNamespace(), s.from.GetName(), s.from.GetUid()); !found {
+			r = relResult{}
+			return reads{}
 		}
-		return set
+		r = s.cs.evalRelation(s.ctx, from, s.rel)
+		return r.reads
+	})
+	s.extra, s.notices = nil, r.notices
+	if !found && stage == allLoaded {
+		s.extra = &ketuiv1.StreamStatus{Code: ketuiv1.StreamStatus_CODE_NOT_FOUND,
+			Message: fmt.Sprintf("%s %s not found", s.fromKI.gvk.Kind, refName(s.from))}
 	}
-	s.extra = nil
-	r := s.relation(from, s.rel)
-	s.notices = r.notices
+	set := map[types.UID]*ketuiv1.Summary{}
 	for _, n := range r.members {
 		set[n.uid()] = n.summary()
 	}
-	return set
+	return set, stage
 }
 
 // first sends members as soon as what the Relation needs synced (ADDED), and SYNCED once the rest is done.
@@ -258,8 +262,7 @@ func (s *relatedStream) first() bool {
 	if !s.emitStatus() {
 		return false
 	}
-	set := s.compute()
-	stage := s.leases.loading()
+	set, stage := s.compute()
 	if stage == loadingNeeds || !s.emitStatus() || !s.replace(set) {
 		return false
 	}
@@ -268,7 +271,7 @@ func (s *relatedStream) first() bool {
 
 func (s *relatedStream) update() {
 	if s.emitStatus() {
-		set := s.compute()
+		set, _ := s.compute()
 		_ = s.emitStatus() && s.replace(set)
 	}
 }
