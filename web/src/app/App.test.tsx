@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { setTransport } from '@/api/client'
 import { createMockTransport } from '@/api/mock'
@@ -158,4 +158,51 @@ describe('Layout edit mode by keyboard', () => {
     await waitFor(() => expect(screen.getAllByText('debug').length).toBeGreaterThan(0))
     resetUserLayouts()
   }, 20000)
+})
+
+describe('Tabs by keyboard', () => {
+  it('Alt+D duplicates the Tab, once per press; Alt+T opens the Context picker with no Tab left', async () => {
+    render(<App />)
+    await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
+    const before = useTabs.getState().tabs.length
+    key('d', { altKey: true, code: 'KeyD' })
+    key('d', { altKey: true, code: 'KeyD', repeat: true })
+    expect(useTabs.getState().tabs).toHaveLength(before + 1)
+
+    for (let i = 0; i <= before; i++) key('w', { altKey: true, code: 'KeyW' })
+    expect(useTabs.getState().tabs).toHaveLength(0)
+    expect(screen.getByText('No Tabs open')).toBeInTheDocument()
+
+    key('d', { altKey: true, code: 'KeyD' })
+    expect(useTabs.getState().tabs).toHaveLength(0)
+    key('t', { altKey: true, code: 'KeyT' })
+    const input = await screen.findByPlaceholderText(/New Tab on Context/)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(useTabs.getState().tabs.map((t) => t.context)).toEqual(['staging']))
+  }, 20000)
+})
+
+describe('With no Tab open', () => {
+  beforeEach(async () => {
+    render(<App />)
+    await waitFor(() => expect(useTabs.getState().hydrated).toBe(true), { timeout: 5000 })
+    act(() => useTabs.setState({ tabs: [], activeId: null }))
+  })
+
+  it('? opens the help', async () => {
+    key('?')
+    await waitFor(() => expect(screen.getAllByText('Keyboard shortcuts').length).toBeGreaterThan(0))
+  })
+
+  it('the Command Bar opens a Tab on a Context, and offers only commands that need no Tab', async () => {
+    key('k', { ctrlKey: true })
+    const input = await screen.findByPlaceholderText(/Kinds, resources/)
+    const bar = within(screen.getByRole('dialog'))
+    expect(bar.getByText('New Tab')).toBeInTheDocument()
+    expect(bar.queryByText('Close Tab')).toBeNull()
+    fireEvent.change(input, { target: { value: 'ctx prod-eu' } })
+    await waitFor(() => expect(bar.getAllByRole('option')[0]).toHaveTextContent('prod-eu'))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(useTabs.getState().tabs.map((t) => t.context)).toEqual(['prod-eu']))
+  })
 })
