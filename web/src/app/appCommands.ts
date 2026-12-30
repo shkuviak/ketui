@@ -100,6 +100,17 @@ const BASE: AppCommand[] = [
     withoutTab: true,
     run: () => ui.open({ type: 'context', mode: 'new-tab' }),
   },
+  {
+    id: 'duplicate-tab',
+    label: 'Duplicate Tab',
+    group: 'Tabs',
+    keys: ['alt+d'],
+    inputKeys: ['alt+d'],
+    keywords: ['tab duplicate', 'copy tab', 'clone tab'],
+    run: tabActions.duplicate,
+    // Holding the key must not open a Tab per repeat.
+    onKey: (id, e) => id && !e.repeat && tabActions.duplicate(id),
+  },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
   { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },
   { id: 'prev-tab', label: 'Previous Tab', group: 'Tabs', keys: ['alt+arrowleft'], onKey: () => tabActions.cycle(-1) },

@@ -256,6 +256,19 @@ export const tabActions = {
   add(tab: Tab) {
     useTabs.setState((s) => ({ tabs: [...s.tabs, tab], activeId: tab.id }))
   },
+  /**
+   * Opens a copy of a Tab right after it: same Contexts, Namespace Scope, kind, filter, sort and
+   * Layout. The name, back history, selections and dock stay with the original.
+   */
+  duplicate(id: string) {
+    useTabs.setState((s) => {
+      const i = s.tabs.findIndex((t) => t.id === id)
+      if (i < 0) return s
+      const { context, fleet, namespaces, primary, overrides, presets, drafts, sort } = s.tabs[i]
+      const copy: Tab = { ...newTabState(context, namespaces), fleet, primary, overrides, presets, drafts, sort }
+      return { tabs: [...s.tabs.slice(0, i + 1), copy, ...s.tabs.slice(i + 1)], activeId: copy.id }
+    })
+  },
   close(id: string) {
     useTabs.setState((s) => {
       const idx = s.tabs.findIndex((t) => t.id === id)
