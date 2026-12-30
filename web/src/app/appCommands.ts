@@ -34,6 +34,8 @@ export interface AppCommand {
   keywords?: string[]
   /** What the Command Bar entry does; `tabId` is the active Tab. Absent: key only. */
   run?: (tabId: string) => void
+  /** Also works with no Tab open; `run` then gets an empty `tabId`, which it must not use. */
+  withoutTab?: boolean
   /** What the key does, when it differs from `run` (Problems' `!` toggles; the entry only opens). */
   onKey?: (tabId: string | undefined, e: KeyEventLike) => void
 }
@@ -50,7 +52,7 @@ const BASE: AppCommand[] = [
     onKey: () => ui.open({ type: 'command' }),
   },
   { id: 'command-bar-k9s', label: 'Command Bar (k9s style)', keys: [':'], onKey: () => ui.open({ type: 'command' }) },
-  { id: 'help', label: 'Keyboard shortcuts', keys: ['?'], keywords: ['help', 'keys', '?'], run: () => ui.open({ type: 'help' }) },
+  { id: 'help', label: 'Keyboard shortcuts', keys: ['?'], keywords: ['help', 'keys', '?'], withoutTab: true, run: () => ui.open({ type: 'help' }) },
   {
     id: 'history',
     label: 'Page history: search and reopen a page',
@@ -76,8 +78,8 @@ const BASE: AppCommand[] = [
     inputKeys: ['ctrl+,', 'meta+,'],
     aliases: ['settings', 'preferences'],
     keywords: ['settings', 'preferences', 'config', 'accent color', 'read-only contexts'],
+    withoutTab: true,
     run: () => ui.open({ type: 'settings' }),
-    onKey: () => ui.open({ type: 'settings' }), // also without a Tab
   },
   {
     id: 'diagnostics',
@@ -85,9 +87,19 @@ const BASE: AppCommand[] = [
     hint: ':diag',
     aliases: ['diagnostics', 'diag'],
     keywords: ['diagnostics', 'debug window', 'ongoing tasks', 'backend logs', 'slow'],
+    withoutTab: true,
     run: () => ui.toggleDiagnostics(),
   },
-  { id: 'new-tab', label: 'New Tab', group: 'Tabs', keys: ['alt+t'], inputKeys: ['alt+t'], keywords: ['tab new', 'open tab'], run: () => ui.open({ type: 'context', mode: 'new-tab' }) },
+  {
+    id: 'new-tab',
+    label: 'New Tab',
+    group: 'Tabs',
+    keys: ['alt+t'],
+    inputKeys: ['alt+t'],
+    keywords: ['tab new', 'open tab'],
+    withoutTab: true,
+    run: () => ui.open({ type: 'context', mode: 'new-tab' }),
+  },
   { id: 'close-tab', label: 'Close Tab', group: 'Tabs', keys: ['alt+w'], inputKeys: ['alt+w'], keywords: ['tab close'], run: closeTabWithConfirm },
   { id: 'next-tab', label: 'Next Tab', group: 'Tabs', keys: ['alt+arrowright'], onKey: () => tabActions.cycle(1) },
   { id: 'prev-tab', label: 'Previous Tab', group: 'Tabs', keys: ['alt+arrowleft'], onKey: () => tabActions.cycle(-1) },
@@ -112,10 +124,10 @@ const BASE: AppCommand[] = [
     keywords: ['fleet', 'multi context', 'contexts together'],
     run: () => ui.open({ type: 'context', mode: 'switch' }),
   },
-  { id: 'theme', label: 'Toggle theme (system → light → dark)', keywords: ['theme', 'dark', 'light'], run: () => ui.cycleTheme() },
-  { id: 'theme-dark', label: 'Theme: dark', aliases: ['theme dark'], keywords: ['theme dark'], run: () => ui.setTheme('dark') },
-  { id: 'theme-light', label: 'Theme: light', aliases: ['theme light'], keywords: ['theme light'], run: () => ui.setTheme('light') },
-  { id: 'theme-system', label: 'Theme: follow system', aliases: ['theme system'], keywords: ['theme system'], run: () => ui.setTheme('system') },
+  { id: 'theme', label: 'Toggle theme (system → light → dark)', keywords: ['theme', 'dark', 'light'], withoutTab: true, run: () => ui.cycleTheme() },
+  { id: 'theme-dark', label: 'Theme: dark', aliases: ['theme dark'], keywords: ['theme dark'], withoutTab: true, run: () => ui.setTheme('dark') },
+  { id: 'theme-light', label: 'Theme: light', aliases: ['theme light'], keywords: ['theme light'], withoutTab: true, run: () => ui.setTheme('light') },
+  { id: 'theme-system', label: 'Theme: follow system', aliases: ['theme system'], keywords: ['theme system'], withoutTab: true, run: () => ui.setTheme('system') },
 ]
 
 /** Every App Command: the app's own, then each Primary view's (Problems, Timeline, Port-forwards). */
@@ -142,7 +154,7 @@ export function appKeyBindings(commands: AppCommand[] = appCommands()): BindingS
       if (c.onKey) c.onKey(active(), e)
       else {
         const id = active()
-        if (id) c.run?.(id)
+        if (id || c.withoutTab) c.run?.(id ?? '')
       }
     }
     const inInput = !!c.inputKeys && c.inputKeys.length === c.keys.length && c.inputKeys.every((k) => c.keys!.includes(k))
@@ -158,11 +170,11 @@ function normalize(q: string): string {
   return q.trim().replace(/^:/, '').toLowerCase().replace(/\s+/g, ' ')
 }
 
-/** The Command Bar's App Command entries for the active Tab; an exact alias ranks first. */
-export function appPaletteItems(tabId: string, query: string, commands: AppCommand[] = appCommands()): PaletteItem[] {
+/** The Command Bar's App Command entries for the active Tab (or for no Tab); an exact alias ranks first. */
+export function appPaletteItems(tabId: string | undefined, query: string, commands: AppCommand[] = appCommands()): PaletteItem[] {
   const q = normalize(query)
   return commands
-    .filter((c) => c.run)
+    .filter((c) => c.run && (tabId || c.withoutTab))
     .map((c) => ({
       id: `cmd:${c.id}`,
       group: 'Commands' as const,
@@ -170,6 +182,6 @@ export function appPaletteItems(tabId: string, query: string, commands: AppComma
       keywords: c.keywords ?? [],
       hint: c.keys?.length ? keyLabel(c.keys[0]) : c.hint,
       boost: c.aliases?.includes(q) ? 5000 : 0,
-      run: () => c.run!(tabId),
+      run: () => c.run!(tabId ?? ''),
     }))
 }

@@ -139,8 +139,23 @@ export function CommandBar() {
   const searchQuery = query.trim().replace(/^:/, '')
   const found = useResourceSearch(tab, open, searchQuery.length >= 2 && parsed.type === 'none' ? searchQuery : '')
 
+  const contextItems = useMemo<PaletteItem[]>(() => {
+    const ctxQuery = parsed.type === 'context' ? parsed.query : null
+    return contexts.map((c) => ({
+      id: `ctx:${c.name}`,
+      group: 'Contexts' as const,
+      title: c.name,
+      subtitle: [c.protected ? (c.readOnly ? 'protected · read-only' : 'protected') : '', c.cluster].filter(Boolean).join(' · '),
+      keywords: [`ctx ${c.name}`, `context ${c.name}`],
+      boost: ctxQuery !== null ? (ctxQuery ? (c.name.includes(ctxQuery) ? 3000 : -1e6) : 2000) : 0,
+      run: () => openContextTab(c.name),
+    }))
+  }, [contexts, parsed])
+
   const items = useMemo<PaletteItem[]>(() => {
-    if (!open || !tab) return []
+    if (!open) return []
+    // No Tab: a Context to open one on, and the commands that need none.
+    if (!tab) return [...contextItems, ...appPaletteItems(undefined, query)]
     const out: PaletteItem[] = []
     const ctx = scope.key
     // Kinds
@@ -174,19 +189,7 @@ export function CommandBar() {
         run: () => tabActions.setPrimaryKind(tab.id, toKindId(k), { pushHistory: true, namespaces: ns === 'all' || ns === '-A' ? [] : [ns] }),
       })
     }
-    // Contexts
-    const ctxQuery = parsed.type === 'context' ? parsed.query : null
-    for (const c of contexts) {
-      out.push({
-        id: `ctx:${c.name}`,
-        group: 'Contexts',
-        title: c.name,
-        subtitle: [c.protected ? (c.readOnly ? 'protected · read-only' : 'protected') : '', c.cluster].filter(Boolean).join(' · '),
-        keywords: [`ctx ${c.name}`, `context ${c.name}`],
-        boost: ctxQuery !== null ? (ctxQuery ? (c.name.includes(ctxQuery) ? 3000 : -1e6) : 2000) : 0,
-        run: () => openContextTab(c.name),
-      })
-    }
+    out.push(...contextItems)
     // Namespaces
     for (const ns of namespaces ?? []) {
       out.push({
@@ -250,7 +253,7 @@ export function CommandBar() {
       })
     }
     return out
-  }, [open, tab, scope, kinds, contexts, namespaces, parsed, query, found, commands])
+  }, [open, tab, scope, kinds, contexts, contextItems, namespaces, parsed, query, found, commands])
 
   const ranked = useMemo(() => {
     const q = query.trim().replace(/^:/, '')
