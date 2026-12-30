@@ -98,6 +98,7 @@ VITE_MOCK=1 pnpm -C web dev      # open http://localhost:5173
 | `l` `s` `y` `e` `g` | Logs, shell, YAML, edit, graph |
 | `.` | Run a command (`. r` = `flux reconcile`) |
 | `Alt+T` | New tab on another Context |
+| `Alt+D` | Duplicate the tab |
 | `Ctrl+,` | Settings |
 | `?` | All shortcuts |
 

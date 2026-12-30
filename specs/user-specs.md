@@ -49,6 +49,8 @@ Guiding rule: **every action can be done from the keyboard in a few keystrokes**
 ## 3. Tabs
 
 **US-3.1** I open a new Tab with `Alt+T`. It asks for a Context through a fuzzy picker, with the current Context preselected.
+- With no Tab open, `Alt+T`, `?`, Settings and the Command Bar still work. The Command Bar then lists the Contexts (picking one opens a Tab on it) and the commands that need no Tab.
+- `Alt+D` duplicates the current Tab: a copy opens right after it, on the same Contexts, Namespace Scope, kind, filter, sort and Layout. The name, back history, selection and dock stay with the original.
 **US-3.2** I switch Tabs with `Alt+1…9` or `Alt+←/→`, and close one with `Alt+W`. While I type in a field, `Alt+←/→` and `Alt+1…9` keep their text meaning (move by word, a typed character).
 - In a shell or the YAML editor, keys belong to them: a shell's `Ctrl+K` or `Alt+T` is the shell's. Only `Alt+Q` (leave the shell), `Alt+R` (reconnect), `Ctrl+S` (apply an edit) and the Command Bar on `Ctrl+Shift+K` / `⌘K` reach KETUI.
 - An `Alt` key that types a character (`⌥5` is `[` on a Mac with a French layout) types it; it is never a shortcut while typing.
@@ -376,6 +378,7 @@ With rows marked, only the marked rows are copied.
 | `Ctrl+,` / `⌘,` | Settings |
 | `:diag` | Diagnostics: ongoing tasks and Backend logs (§20) |
 | `Alt+T` / `Alt+W` | New / close Tab |
+| `Alt+D` | Duplicate Tab |
 | `Alt+1…9`, `Alt+←/→` | Switch Tab |
 | `n` | Namespace picker |
 | `Shift+B` / `Alt+B` | Bookmarks (US-5.12); `Alt+B` also while typing |
